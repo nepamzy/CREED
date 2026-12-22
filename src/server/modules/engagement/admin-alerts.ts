@@ -29,11 +29,9 @@ export type AdminAlertEvent =
   | { type: 'return_requested'; orderId: string }
   | { type: 'support_case'; caseNo: string; kind: string }
   | { type: 'contact_message' }
-  | { type: 'delivery_fee'; step: 'reported' | 'confirmed' | 'disputed' }
   | { type: 'payout_failed'; count: number }
   | { type: 'split_refused'; reason: string }
   | { type: 'subaccount_created'; shopName: string }
-  | { type: 'cofounder'; title: string; text: string }
 
 export type AdminAlertConfig = { apiKey: string; to: string; from: string; fromName: string }
 export type AdminAlertResult = 'sent' | 'disabled' | 'capped' | 'failed'
@@ -80,23 +78,6 @@ export function maskEmail(email: string): string {
 const IDENT = /[^A-Za-z0-9._-]/g
 const ident = (s: string, max: number) => clean(s, max).replace(IDENT, '')
 
-const ALERT_EMOJI: Record<AdminAlertEvent['type'], string> = {
-  signup: '\uD83D\uDC4B',
-  vendor_application: '\uD83C\uDFEA',
-  rider_application: '\uD83D\uDEB4',
-  order_placed: '\uD83D\uDECD\uFE0F',
-  payment: '\uD83D\uDCB3',
-  refund_requested: '\uD83D\uDCB8',
-  return_requested: '\uD83D\uDCE6',
-  support_case: '\uD83D\uDCDD',
-  contact_message: '\u2709\uFE0F',
-  delivery_fee: '\uD83D\uDEB2',
-  payout_failed: '\u26A0\uFE0F',
-  split_refused: '\u26A0\uFE0F',
-  subaccount_created: '\uD83C\uDFE6',
-  cofounder: '\uD83E\uDD1D',
-}
-
 /** Subject and body for an event. Pure function: nothing here touches the network or the environment. */
 export function buildAdminAlert(
   event: AdminAlertEvent,
@@ -113,17 +94,17 @@ export function buildAdminAlert(
     case 'signup':
       subject = '[Creed] New sign-up'
       lines.push(`A new account was created (not yet confirmed): ${maskEmail(event.email)}`)
-      link = '/admin/roles'
+      link = '/admin/users'
       break
     case 'vendor_application':
-      subject = '[Creed] New vendor application'
-      lines.push(`Business: ${clean(event.businessName, 80)}`, 'It is waiting for your decision.')
+      subject = '[Creed] A new shop wants to open'
+      lines.push(`Shop: ${clean(event.businessName, 80)}`, 'It is waiting for your decision.')
       link = '/admin/applications'
       break
     case 'rider_application':
       subject = '[Creed] New rider application'
       lines.push('A rider application is waiting for your decision.')
-      link = '/admin/riders'
+      link = '/admin/applications'
       break
     case 'order_placed':
       subject = '[Creed] New order placed'
@@ -154,24 +135,13 @@ export function buildAdminAlert(
       lines.push('A message from the public contact form is waiting.')
       link = '/admin/messages'
       break
-    case 'delivery_fee':
-      subject = '[Creed] Delivery fee update'
-      lines.push(
-        event.step === 'reported'
-          ? 'A customer says they sent the delivery fee to their rider. The rider has been asked to confirm.'
-          : event.step === 'confirmed'
-            ? 'A rider confirmed they received the delivery fee. A receipt was issued.'
-            : 'A rider says a delivery fee did NOT arrive. It needs your decision.',
-      )
-      link = '/admin/delivery-fee-payments'
-      break
     case 'payout_failed':
       subject = '[Creed] A shop split did not go through'
       lines.push(
         `${Math.max(1, Math.floor(event.count))} split(s) failed. They will be tried again automatically.`,
         'If this keeps happening, check that the shop’s Paystack sub-account is verified and its bank details are right.',
       )
-      link = '/admin/payouts'
+      link = '/admin/shop-pay'
       break
     case 'split_refused':
       subject = '[Creed] Paystack refused a shop split'
@@ -180,7 +150,7 @@ export function buildAdminAlert(
         'The shop’s share is still in your Paystack balance. Check that each shop has a verified sub-account and correct bank details, then pay the shop by hand if needed.',
         `Reason from Paystack: ${clean(event.reason, 200)}`,
       )
-      link = '/admin/payouts'
+      link = '/admin/shop-pay'
       break
     case 'subaccount_created':
       subject = '[Creed] Verify a new shop sub-account in Paystack'
@@ -199,11 +169,6 @@ export function buildAdminAlert(
       }
       link = '/admin/vendors'
       break
-    case 'cofounder':
-      subject = `[Creed] ${clean(event.title, 60)}`
-      lines.push(clean(event.text, 200))
-      link = '/admin/cofounder'
-      break
     case 'support_case':
       subject = '[Creed] New support report'
       lines.push(`Case: ${ident(event.caseNo, 30)}`, `Type: ${ident(event.kind, 30)}`)
@@ -215,11 +180,10 @@ export function buildAdminAlert(
   const branded = renderEmail({
     subject,
     preheader: lines[0] ?? subject,
-    emoji: ALERT_EMOJI[event.type],
     heading: subject.replace(/^\[Creed\]\s*/, ''),
     paragraphs: lines,
     details: [...extraDetails, ['Time (Lagos)', when]],
-    button: external ?? { label: 'Open in the admin area', url: `${base}${link}` },
+    button: external ?? { label: 'Open administration', url: `${base}${link}` },
     note: 'Automatic alert from Creed.',
     siteUrl,
   })

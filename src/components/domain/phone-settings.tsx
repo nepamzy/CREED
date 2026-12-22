@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icons'
 import { pushWords, usePush } from '@/lib/use-push'
 
 type InstallEvent = Event & {
@@ -96,25 +97,18 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
   return (
     <div className="space-y-5">
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-plum-900">Phone alerts</h2>
-        <p className="text-sm text-muted">
-          Get a buzz on this phone when an order moves. {pushWords(push.phase)}.
-        </p>
+        <h2 className="text-lg font-bold">Alerts on this phone</h2>
+        <p className="text-muted">Get a buzz when an order moves, even when Creed is closed.</p>
         {push.phase === 'on' ? (
           <Button type="button" variant="secondary" onClick={push.turnOff}>
             Turn off alerts
           </Button>
         ) : push.phase === 'unsupported' || push.phase === 'blocked' ? (
-          <p role="status" className="text-sm">
+          <p role="status" className="font-semibold">
             {pushWords(push.phase)}
           </p>
         ) : (
-          <Button
-            type="button"
-            variant="fresh"
-            onClick={push.turnOn}
-            disabled={push.phase === 'working'}
-          >
+          <Button type="button" onClick={push.turnOn} disabled={push.phase === 'working'}>
             Turn on alerts
           </Button>
         )}
@@ -125,26 +119,34 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
         )}
       </Card>
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-plum-900">The app</h2>
+        <h2 className="text-lg font-bold">Creed on your home screen</h2>
         {installed ? (
-          <p className="font-semibold">✓ The app is on this phone.</p>
+          <p className="flex items-center gap-2 font-semibold text-leaf-600">
+            <Icon name="check-circle" size={20} /> It is on this phone.
+          </p>
         ) : (
-          <Button type="button" variant="fresh" onClick={install}>
-            Download app
-          </Button>
+          <>
+            <p className="text-muted">Opens like any other app. It takes almost no space.</p>
+            <Button type="button" onClick={install}>
+              Add Creed to my phone
+            </Button>
+          </>
         )}
       </Card>
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-plum-900">Location</h2>
-        <p className="text-sm text-muted">
-          Riders use this to show where they are; shops and customers only need it for delivery
-          screens.
+        <h2 className="text-lg font-bold">Location</h2>
+        <p className="text-muted">
+          Riders and shops show each other where they are. Customers use it to put their house on
+          the map.
         </p>
         {perm === 'granted' ? (
-          <p className="font-semibold">✓ Location is allowed.</p>
+          <p className="flex items-center gap-2 font-semibold text-leaf-600">
+            <Icon name="check-circle" size={20} /> Your location is allowed.
+          </p>
         ) : (
-          <Button type="button" variant="fresh" onClick={askLocation} disabled={busy}>
-            {busy ? 'Waiting for your phone…' : '📍 Allow location'}
+          <Button type="button" onClick={askLocation} disabled={busy}>
+            <Icon name="target" size={20} />
+            {busy ? 'Waiting for your phone…' : 'Allow my location'}
           </Button>
         )}
         {perm === 'denied' && (

@@ -25,6 +25,8 @@ export type NewAccount = {
   password: string
   fullName: string
   phone: string
+  /** 1998-03-14, already checked: nobody under 18 gets here */
+  birthday: string
   /** Kept with the account until the address is confirmed: what the person came to do. */
   metadata: Record<string, unknown>
   /** Where to take them once they are in. */
@@ -95,7 +97,10 @@ export async function openAccount(a: NewAccount): Promise<Opened> {
   if (outcome === 'weak_password')
     return { state: 'refused', field: 'password', error: 'Choose a stronger password.' }
   if (outcome === 'unavailable')
-    return { state: 'refused', error: 'We could not open your account right now. Please try again.' }
+    return {
+      state: 'refused',
+      error: 'We could not open your account right now. Please try again.',
+    }
   if (outcome === 'exists')
     return {
       state: 'refused',
@@ -105,8 +110,8 @@ export async function openAccount(a: NewAccount): Promise<Opened> {
 
   if (!error && user) {
     notifyAdmin({ type: 'signup', email: a.email })
-    if (!(await saveProfileDetails(user.id, { fullName: a.fullName, phone: a.phone })))
-      logger.warn('name and phone not saved at sign-up')
+    if (!(await saveProfileDetails(user.id, a)))
+      logger.warn('name, birthday and phone not saved at sign-up')
   }
   await rememberJoiner(a.email, a.next)
   // Outside our own mailer a taken address answers like a new one, so nobody can find out who has an account.

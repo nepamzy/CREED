@@ -1,39 +1,48 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
-import { Card, PageHeader } from '@/components/ui/card'
+import { PageHeader } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/states'
+import { caseStatus, caseTone, caseType } from '@/lib/case-words'
+import { lagosDate } from '@/lib/time'
 import { listMyCases } from '@/server/modules/support/queries'
 
-export const metadata: Metadata = { title: 'Reports' }
+export const metadata: Metadata = { title: 'Problems reported' }
 
 export default async function Cases() {
   const cases = await listMyCases()
   return (
-    <>
+    <div className="mx-auto max-w-2xl">
       <PageHeader
-        title="Reports"
-        subtitle="Problems you reported, or reports about orders you handled."
+        title="Problems reported"
+        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Problems reported' }]}
       />
       {cases.length === 0 ? (
-        <EmptyState title="No reports">
-          When an order has a problem, the report appears here.
+        <EmptyState title="No problems, good" icon="check-circle">
+          If something is wrong with an order, open the order and tap “Something is wrong”.
         </EmptyState>
       ) : (
-        <div className="space-y-3">
+        <ul className="divide-y divide-line overflow-hidden rounded-[1.35rem] border border-line">
           {cases.map((c) => (
-            <Card key={c.id} className="flex flex-wrap items-center gap-3">
-              <Link className="font-bold text-brand-700 underline" href={`/cases/${c.id}`}>
-                {c.case_no}
+            <li key={c.id}>
+              <Link
+                href={`/cases/${c.id}`}
+                className="flex items-center gap-3 px-4 py-4 hover:bg-surface"
+              >
+                <span className="min-w-0 flex-1">
+                  <b className="block">{caseType(c.case_type)}</b>
+                  <span className="text-sm text-muted">
+                    Order {c.order_number}, {lagosDate(c.created_at)}
+                  </span>
+                </span>
+                <Badge tone={caseTone(c.status)}>{caseStatus(c.status)}</Badge>
+                <Icon name="chevron-right" size={20} className="text-muted" />
               </Link>
-              <span>{c.order_number}</span>
-              <span>{c.case_type.replaceAll('_', ' ')}</span>
-              <Badge tone="info">{c.status.replaceAll('_', ' ')}</Badge>
-              <span className="text-sm text-muted">as {c.role}</span>
-            </Card>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-    </>
+    </div>
   )
 }

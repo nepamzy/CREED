@@ -7,7 +7,7 @@
 -- Everyone can switch these messages off in one tap; order messages always arrive.
 
 insert into public.platform_settings (key, value) values
-  ('boost_enabled', 'false'), ('boost_day_price_kobo', '50000'), ('cart_reminders_enabled', 'false'), ('monthly_goal_kobo', '100000000000')
+  ('boost_enabled', 'false'), ('boost_day_price_kobo', '50000'), ('cart_reminders_enabled', 'false'), ('birthday_gift_kobo', '0'), ('monthly_goal_kobo', '100000000000')
 on conflict (key) do nothing;
 
 alter table public.notification_preferences add column offers_enabled boolean not null default true;
@@ -149,6 +149,29 @@ begin
   return n;
 end $$;
 
+-- ---------------------------------------------------------------- birthdays
+-- a wish from Creed once a year, with store credit in it when the owner has set an amount
+create function public.birthdays_run() returns integer
+language plpgsql security definer set search_path to '' as $$
+declare r record; n int := 0; v_day date := (now() at time zone 'Africa/Lagos')::date; v_gift bigint := app_private.setting_int('birthday_gift_kobo', 0);
+begin
+  for r in select d.user_id, split_part(d.full_name, ' ', 1) as name from public.profile_details d
+            where (to_char(d.birthday, 'MMDD') = to_char(v_day, 'MMDD') or (to_char(d.birthday, 'MMDD') = '0229' and to_char(v_day, 'MMDD') = '0228' and to_char(v_day + 1, 'MMDD') = '0301'))
+              and (d.birthday_wished_on is null or d.birthday_wished_on < v_day - 300)
+              and exists (select 1 from public.role_assignments a where a.user_id = d.user_id and a.role = 'customer' and a.status = 'active')
+            for update of d skip locked loop
+    update public.profile_details set birthday_wished_on = v_day where user_id = r.user_id;
+    if v_gift > 0 then
+      insert into public.credit_entries (user_id, amount_kobo, reason, note) values (r.user_id, v_gift, 'gift', 'Happy birthday from Creed');
+      perform app_private.notify(r.user_id, 'offer', 'Happy birthday, ' || r.name, 'We put ' || app_private.naira(v_gift) || ' in your account. Spend it on anything you like.', '/account/rewards', 'birthday:' || r.user_id::text || ':' || to_char(v_day, 'YYYY'));
+    else
+      perform app_private.notify_offer(r.user_id, 'Happy birthday, ' || r.name, 'All of us at Creed wish you a good one.', '/deals', 'birthday:' || r.user_id::text || ':' || to_char(v_day, 'YYYY'));
+    end if;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+
 -- ---------------------------------------------------------------- paid places
 create function public.boost_list(p_vendor uuid) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
@@ -264,4 +287,4 @@ $$;
 grant execute on function public.shop_follow_state(uuid) to anon, authenticated;
 grant execute on function public.set_offers_preference(boolean), public.shop_follow_toggle(uuid), public.my_followed_shops(uuid), public.boost_list(uuid), public.boost_prepare(uuid, integer),
   public.boost_from_balance(uuid, integer), public.boost_stop(uuid) to authenticated;
-grant execute on function public.cart_reminders_run(), public.boost_tap(uuid), public.payment_apply_event(text, text, text, bigint, text, jsonb) to service_role;
+grant execute on function public.cart_reminders_run(), public.birthdays_run(), public.boost_tap(uuid), public.payment_apply_event(text, text, text, bigint, text, jsonb) to service_role;

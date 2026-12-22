@@ -4,6 +4,7 @@ import { pickupCodeSecret } from '@/lib/env'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { decryptField } from '@/server/security/field-crypto'
 import { derivePickupCode, hashPickupCode } from './pickup-code'
 
 export type OrderRow = {
@@ -13,26 +14,43 @@ export type OrderRow = {
   vendor_id: string
   vendor_name: string
   fulfilment: 'pickup' | 'delivery'
+  /** who brings it: Creed's riders, or the shop's own */
+  delivery_by: 'creed' | 'shop'
+  /** where it goes, in one line */
   delivery_point_label: string | null
+  area_id: string | null
+  distance_m: number | null
   pickup_location_snapshot: string | null
   prep_minutes_snapshot: number | null
   status: string
   items_total_kobo: number
   delivery_fee_kobo: number
-  delivery_fee_collection: 'paystack' | 'direct_to_rider'
   platform_fee_kobo: number
+  /** money off that the shop gave */
   discount_kobo: number
+  /** money off that Creed gave, welcome gift included */
+  creed_discount_kobo: number
+  gift_kobo: number
+  credit_kobo: number
+  promo_code: string | null
   total_kobo: number
   expires_at: string | null
-  payment_timing?: 'now' | 'on_delivery'
-  /** the shop's rider chosen for this delivery (empty: any of the shop's riders may take it) */
-  assigned_rider_id?: string | null
+  payment_timing: 'now' | 'on_delivery'
+  checkout_id: string | null
+  /** what the customer wants the rider to know */
+  rider_note: string | null
+  /** the shop's own rider chosen for this delivery (empty: any of them may take it) */
+  assigned_rider_id: string | null
   created_at: string
 }
 export type OrderItemRow = {
   id: string
+  product_id: string | null
   product_name: string
   quantity: number
+  /** the price before a deal, the price that counted, and the same with the chosen extras */
+  regular_price_kobo: number | null
+  base_price_kobo: number
   unit_price_kobo: number
   line_total_kobo: number
   options: { group: string; name: string; price_delta_kobo: number }[]
@@ -46,7 +64,9 @@ export type HistoryRow = {
 }
 
 const COLS =
-  'id, order_number, customer_id, vendor_id, vendor_name, fulfilment, delivery_point_label, pickup_location_snapshot, prep_minutes_snapshot, status, items_total_kobo, delivery_fee_kobo, delivery_fee_collection, platform_fee_kobo, discount_kobo, total_kobo, expires_at, payment_timing, assigned_rider_id, created_at'
+  'id, order_number, customer_id, vendor_id, vendor_name, fulfilment, delivery_by, delivery_point_label, area_id, distance_m, pickup_location_snapshot, prep_minutes_snapshot, status, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, discount_kobo, creed_discount_kobo, gift_kobo, credit_kobo, promo_code, total_kobo, expires_at, payment_timing, checkout_id, rider_note, assigned_rider_id, created_at'
+const ITEM_COLS =
+  'id, order_id, product_id, product_name, quantity, regular_price_kobo, base_price_kobo, unit_price_kobo, line_total_kobo, options'
 
 /** Orders that no longer need anyone's attention (everything else is "unfinished"). */
 export const FINISHED_ORDER_STATUSES = [
@@ -120,11 +140,7 @@ export async function getOrder(id: string) {
   const { data: order } = await sb.from('orders').select(COLS).eq('id', id).maybeSingle()
   if (!order) return null
   const [items, history, pay] = await Promise.all([
-    sb
-      .from('order_items')
-      .select('id, product_name, quantity, unit_price_kobo, line_total_kobo, options')
-      .eq('order_id', id)
-      .order('product_name'),
+    sb.from('order_items').select(ITEM_COLS).eq('order_id', id).order('product_name'),
     sb
       .from('order_status_history')
       .select('id, from_status, to_status, reason, created_at')
@@ -144,6 +160,52 @@ export async function getOrder(id: string) {
         { provider: string; status: string; amount_kobo: number; created_at: string }[] | null) ??
       [],
   }
+}
+
+export type Destination = {
+  area: string
+  zone: string | null
+  street: string | null
+  landmark: string | null
+  spot: string | null
+  instructions: string | null
+  receiver_name: string | null
+  receiver_phone: string | null
+  lat: number | null
+  lng: number | null
+  /** how exact the point on the map is: a pin, a known spot, or only the middle of the area */
+  kind: 'pin' | 'spot' | 'area' | null
+}
+
+/** Where a delivery goes. The database decides who may see it; the receiver's number is stored encrypted and opened here. */
+export async function getDestination(orderId: string): Promise<Destination | null> {
+  if (!z.uuid().safeParse(orderId).success) return null
+  const { data, error } = await (
+    await createSupabaseServerClient()
+  ).rpc('order_destination', { p_order: orderId })
+  if (error || !data) return null
+  const { receiver_phone_cipher, ...d } = data as Omit<Destination, 'receiver_phone'> & {
+    receiver_phone_cipher: string | null
+  }
+  let receiver_phone: string | null = null
+  try {
+    receiver_phone = receiver_phone_cipher ? decryptField(receiver_phone_cipher) : null
+  } catch {
+    receiver_phone = null
+  }
+  return { ...d, receiver_phone }
+}
+
+/** The public addresses of shops, to link to them from orders. Shops that are not open to the public are left out. */
+export async function shopSlugs(vendorIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(vendorIds)]
+  if (ids.length === 0) return new Map()
+  const { data } = await createSupabaseServiceClient()
+    .from('vendors')
+    .select('id, slug')
+    .in('id', ids)
+    .eq('status', 'approved')
+  return new Map((data ?? []).map((v) => [v.id as string, v.slug as string]))
 }
 
 /**
@@ -231,7 +293,7 @@ export async function listItemsForOrders(orderIds: string[]) {
   const sb = await createSupabaseServerClient()
   const { data } = await sb
     .from('order_items')
-    .select('id, order_id, product_name, quantity, unit_price_kobo, line_total_kobo, options')
+    .select(ITEM_COLS)
     .in('order_id', orderIds)
     .order('product_name')
   for (const r of (data as (OrderItemRow & { order_id: string })[] | null) ?? []) {

@@ -73,7 +73,8 @@ const PATHS = {
   ticket: 'M4 7h16v3.5a1.5 1.5 0 0 0 0 3V17H4v-3.5a1.5 1.5 0 0 0 0-3zM14 7v2M14 11v2M14 15v2',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
   bank: 'M4 10l8-6 8 6zM6 10v7M10 10v7M14 10v7M18 10v7M4 20h16',
-  target: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0M11.4 12a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0',
+  target:
+    'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0M11.4 12a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0',
   map: 'M9 4 3.5 6.5V20L9 17.5l6 2.5 5.5-2.5V4L15 6.5zM9 4v13.5M15 6.5V20',
   grain:
     'M12 21V8M12 8c1.6-1.6 1.6-3.6 0-5-1.6 1.4-1.6 3.4 0 5M12 13.5c-3 0-4.6-1.6-5-4.5 3 0 4.6 1.6 5 4.5M12 13.5c3 0 4.6-1.6 5-4.5-3 0-4.6 1.6-5 4.5M12 19c-3 0-4.6-1.6-5-4.5 3 0 4.6 1.6 5 4.5M12 19c3 0 4.6-1.6 5-4.5-3 0-4.6 1.6-5 4.5',
@@ -90,6 +91,8 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS
 export const ICON_NAMES = Object.keys(PATHS) as IconName[]
+/** The drawing of an icon, for places that need plain markup (a pin on the map). */
+export const iconPath = (name: IconName) => PATHS[name]
 
 export function Icon({
   name,

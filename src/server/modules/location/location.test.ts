@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkFix, haversineM, insideGeofence } from './geo'
-import {
-  FakeRoutingProvider,
-  describeEstimate,
-  estimateTrip,
-  straightLineEstimate,
-} from './routing'
+import { describeEstimate, estimateTrip } from './routing'
 
 const A = { lat: 0.01, lng: 0.01 }
 const T = { maxAccuracyM: 100, maxAgeSeconds: 120 }
@@ -56,39 +51,23 @@ describe('geofence', () => {
   })
 })
 
-describe('routing adapter', () => {
-  const B = { lat: 0.0, lng: 0.01 }
-  it('the fake provider returns a labelled synthetic route longer than the straight line', async () => {
-    const e = await new FakeRoutingProvider().estimate(A, B)
-    expect(e).toMatchObject({ basis: 'route', approximate: true, source: 'fake-provider' })
-    expect(e.distanceM).toBeGreaterThan(straightLineEstimate(A, B).distanceM)
+describe('travel estimate', () => {
+  const barnawa = { lat: 10.4745, lng: 7.4279 }
+  const kawo = { lat: 10.5837, lng: 7.4482 }
+  it('is longer than the straight line, because roads bend', () => {
+    const e = estimateTrip(barnawa, kawo)
+    expect(e.distanceM).toBeGreaterThan(haversineM(barnawa, kawo))
+    expect(e.distanceM).toBeLessThan(haversineM(barnawa, kawo) * 1.5)
   })
-  it('without a provider the estimate is a straight line and says so', async () => {
-    const e = await estimateTrip(A, B, null)
-    expect(e).toMatchObject({
-      basis: 'straight_line',
-      approximate: true,
-      source: 'straight-line-fallback',
-    })
-    expect(describeEstimate(e).note).toMatch(/approximate/i)
+  it('gives a believable time across town and never says zero', () => {
+    const e = estimateTrip(barnawa, kawo)
+    expect(e.minutes).toBeGreaterThan(25)
+    expect(e.minutes).toBeLessThan(60)
+    expect(estimateTrip(kawo, kawo).minutes).toBe(2)
   })
-  it('a failing provider falls back to the labelled straight line', async () => {
-    const broken = {
-      estimate: async () => {
-        throw new Error('down')
-      },
-    }
-    expect((await estimateTrip(A, B, broken)).basis).toBe('straight_line')
-  })
-  it('the fake route is never described as a real route', () => {
-    const d = describeEstimate({
-      distanceM: 1500,
-      durationS: 400,
-      basis: 'route',
-      approximate: true,
-      source: 'fake-provider',
-    })
-    expect(d.note).toMatch(/SAMPLE|synthetic/i)
-    expect(d.distance).toBe('1.5 km')
+  it('is always shown as a guess', () => {
+    const d = describeEstimate({ distanceM: 1500, minutes: 5 })
+    expect(d).toMatchObject({ distance: '1.5 km away', eta: 'about 5 minutes' })
+    expect(d.note).toMatch(/guess/)
   })
 })

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
+import { BirthdayField } from '@/components/ui/birthday-field'
 import { Checkbox, Input } from '@/components/ui/fields'
 import { PasswordInput } from '@/components/ui/password-input'
 import type { FormState } from '@/server/modules/identity-and-access/actions'
@@ -10,7 +11,7 @@ export const LegalLink = ({ href, children }: { href: string; children: ReactNod
   </Link>
 )
 
-/** The boxes every new account has: a name, a phone number, an email and a password. */
+/** The boxes every new account has: a name, a birthday, a phone number, an email and a password. */
 export function AccountFields({ state, phoneHint }: { state: FormState; phoneHint: string }) {
   const at = (field: string) => (state.field === field ? state.error : undefined)
   return (
@@ -23,6 +24,10 @@ export function AccountFields({ state, phoneHint }: { state: FormState; phoneHin
         maxLength={80}
         required
         error={at('fullName')}
+      />
+      <BirthdayField
+        hint="You have to be 18 or older. Only you can see it."
+        error={at('birthday')}
       />
       <Input
         label="Phone number"
@@ -63,12 +68,12 @@ export function AccountFields({ state, phoneHint }: { state: FormState; phoneHin
 export function AgeAndTerms({ state, children }: { state: FormState; children?: ReactNode }) {
   return (
     <Checkbox
-      name="adult"
+      name="agree"
       required
-      error={state.field === 'adult' ? state.error : undefined}
+      error={state.field === 'agree' ? state.error : undefined}
       label={
         <>
-          I am 18 or older and I agree to the <LegalLink href="/terms">terms</LegalLink>
+          I agree to the <LegalLink href="/terms">terms</LegalLink>
           {children ? ', ' : ' and '}
           the <LegalLink href="/privacy">privacy notice</LegalLink>
           {children ? <> and {children}</> : null}.

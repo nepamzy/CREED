@@ -6962,7 +6962,7 @@ CREATE TABLE public.job_runs (
     finished_at timestamp with time zone DEFAULT now() NOT NULL,
     ok boolean NOT NULL,
     detail jsonb DEFAULT '{}'::jsonb NOT NULL,
-    CONSTRAINT job_runs_job_check CHECK ((job = ANY (ARRAY['expire-orders'::text, 'purge-location'::text, 'process-notifications'::text, 'release-payouts'::text, 'dispatch-notifications'::text, 'settle-refunds'::text])))
+    CONSTRAINT job_runs_job_check CHECK ((job = ANY (ARRAY['expire-orders'::text, 'purge-location'::text, 'process-notifications'::text, 'release-payouts'::text, 'dispatch-notifications'::text, 'settle-refunds'::text, 'birthdays'::text, 'cart-reminders'::text])))
 );
 
 -- sequence: job_runs_id_seq
@@ -7431,7 +7431,10 @@ CREATE TABLE public.profile_details (
     user_id uuid NOT NULL,
     full_name text NOT NULL,
     phone_cipher text NOT NULL,
+    birthday date,
+    birthday_wished_on date,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT profile_details_birthday_check CHECK ((birthday >= '1900-01-01'::date)),
     CONSTRAINT profile_details_full_name_check CHECK (((char_length(full_name) >= 2) AND (char_length(full_name) <= 80)))
 );
 

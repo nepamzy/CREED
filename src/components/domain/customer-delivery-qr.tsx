@@ -15,40 +15,39 @@ export function CustomerDeliveryQr({ orderId }: { orderId: string }) {
   const [qr, setQr] = useState<CustomerQr | null>(null)
   const [pending, start] = useTransition()
   return (
-    <div className="mt-3 space-y-3">
-      <CustomerScanButton label="Scan the rider’s QR code" />
-      <Button
-        type="button"
-        variant="fresh"
-        disabled={pending}
-        onClick={() => start(async () => setQr(await customerOpenDeliveryQrAction(orderId)))}
-      >
-        {pending ? 'Making code…' : qr?.ok ? 'Show a new code' : 'Show my QR code to the rider'}
-      </Button>
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-3">
+        <CustomerScanButton label="Scan the rider’s code" />
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={pending}
+          onClick={() => start(async () => setQr(await customerOpenDeliveryQrAction(orderId)))}
+        >
+          {pending ? 'Making your code…' : qr?.ok ? 'Make a new code' : 'Show my code'}
+        </Button>
+      </div>
       {qr && !qr.ok && (
-        <p role="alert" className="font-medium text-danger-700">
+        <p role="alert" className="font-semibold text-danger-700">
           {qr.error}
         </p>
       )}
       {qr?.ok && (
-        <div
-          role="status"
-          className="space-y-2 rounded-[var(--radius-control)] bg-brand-50 p-3 text-center"
-        >
-          <p className="text-sm font-semibold">Let the rider scan this with their phone</p>
+        <div role="status" className="rounded-[1.35rem] bg-brand-50 p-5 text-center">
+          <p className="mb-3 font-bold">Hold this in front of the rider’s phone</p>
           <QrImage
             value={`${DELIVERY_QR_PREFIX}${orderId}.${qr.token}`}
-            label="QR code for the rider to scan"
+            label="Your code, for the rider to scan"
           />
-          <p className="text-sm">
-            Or the rider types:{' '}
-            <strong className="text-xl tracking-widest" data-testid="delivery-code">
+          <p className="mt-3">
+            Or the rider types{' '}
+            <strong className="display text-2xl tracking-widest" data-testid="delivery-code">
               {qr.token}
             </strong>
           </p>
-          <p className="text-sm text-muted">
-            Works once, until {lagosTime(qr.expiresAt)}. When the rider scans it, the delivery is
-            confirmed.
+          <p className="mt-1 text-sm text-muted">
+            It works once, until {lagosTime(qr.expiresAt)}. Show it only when you have your order:
+            the scan ends the delivery.
           </p>
         </div>
       )}

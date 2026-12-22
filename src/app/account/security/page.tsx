@@ -1,71 +1,72 @@
 import type { Metadata } from 'next'
-import { MatricForm } from '@/components/auth/forms'
 import { EnrollFlow, FactorList, type FactorRow } from '@/components/auth/mfa'
+import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { matricForOwner } from '@/server/modules/identity-and-access/identity'
 import { isPrivilegedRole } from '@/server/modules/identity-and-access/policy'
 
-export const metadata: Metadata = { title: 'Security' }
+export const metadata: Metadata = { title: 'Password and security' }
 
 export default async function SecurityPage() {
   const who = await loadPrincipal()
-  const supabase = await createSupabaseServerClient()
-  const { data } = await supabase.auth.mfa.listFactors()
+  const { data } = await (await createSupabaseServerClient()).auth.mfa.listFactors()
   const factors: FactorRow[] = (data?.totp ?? []).map((f) => ({
     id: f.id,
     name: f.friendly_name ?? 'Authenticator',
     status: f.status,
     createdAt: f.created_at,
   }))
-  const verified = factors.filter((f) => f.status === 'verified').length
+  const on = factors.some((f) => f.status === 'verified')
   const privileged = who.roles.some(isPrivilegedRole)
-  const matric = who.userId ? await matricForOwner(who.userId) : null
   return (
-    <>
-      <PageHeader title="Security" subtitle="Two-step sign-in with an authenticator app" />
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        title="Password and security"
+        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Security' }]}
+      />
       <div className="space-y-5">
         <Card>
-          <h2 className="text-lg font-bold">Matric number</h2>
-          <p className="mb-3 mt-1 text-muted">
-            If you are a student, keep your matriculation number on your account. You can add or
-            change it here at any time.
+          <h2 className="text-lg font-bold">Password</h2>
+          <p className="mb-4 mt-1 text-muted">
+            We send a code to your email, then you choose a new password.
           </p>
-          <MatricForm current={matric} />
+          <ButtonLink href="/forgot-password" variant="secondary">
+            Change my password
+          </ButtonLink>
         </Card>
-        {verified === 0 ? (
-          <Card>
-            <h2 className="text-lg font-bold">Turn on two-step sign-in (optional)</h2>
-            <p className="mb-4 mt-1 text-muted">
-              Add an extra lock to your account: after your password, you type a 6-digit code from
-              an authenticator app on your phone. You do not need this to use Creed. If you
-              turn it on and lose your phone, we cannot restore access, so also add a backup.
-            </p>
-            <EnrollFlow kind="primary" next="/account/security" />
-          </Card>
-        ) : (
+        {on ? (
           <>
             <Card>
-              <h2 className="mb-3 text-lg font-bold">Your authenticators</h2>
+              <h2 className="mb-3 text-lg font-bold">Your authenticator apps</h2>
               <FactorList factors={factors} canRemoveLast={!privileged} />
               {!privileged && (
                 <p className="mt-2 text-sm text-muted">
-                  Removing your last authenticator turns two-step sign-in off.
+                  When you remove the last one, only your password is asked again.
                 </p>
               )}
             </Card>
             <Card>
-              <h2 className="text-lg font-bold">Add a backup authenticator</h2>
+              <h2 className="text-lg font-bold">Add a second phone</h2>
               <p className="mb-4 mt-1 text-muted">
-                Use a different phone or app. If you lose your main phone, the backup lets you in.
-                We cannot restore access if you lose every authenticator.
+                If you lose the first phone, this one lets you in. We cannot open an account when
+                every phone is lost.
               </p>
               <EnrollFlow kind="backup" next="/account/security" />
             </Card>
           </>
+        ) : (
+          <Card>
+            <h2 className="text-lg font-bold">Add a second lock</h2>
+            <p className="mb-4 mt-1 text-muted">
+              After your password you type six numbers from an app on your phone, for example Google
+              Authenticator. You do not need this to use Creed. If you switch it on, add a second
+              phone too: we cannot open your account if you lose the only one.
+            </p>
+            <EnrollFlow kind="primary" next="/account/security" />
+          </Card>
         )}
       </div>
-    </>
+    </div>
   )
 }

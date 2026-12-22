@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icons'
 
 type Perm = 'granted' | 'prompt' | 'denied' | 'unknown'
 
@@ -60,7 +61,8 @@ export function AllowLocationButton({ className }: { className?: string }) {
         </p>
       ) : null}
       <Button type="button" variant="fresh" onClick={ask} disabled={busy} className="mt-2">
-        {busy ? 'Waiting for your phone…' : '📍 Allow location'}
+        <Icon name="target" size={20} />
+        {busy ? 'Waiting for your phone…' : 'Allow my location'}
       </Button>
     </div>
   )

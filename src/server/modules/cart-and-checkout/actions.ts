@@ -19,7 +19,6 @@ import {
   dbFailed,
   failed,
   gate,
-  gateOrRedirect,
   text,
   type ActionState,
 } from '@/server/modules/shared/action-helpers'
@@ -159,7 +158,10 @@ export async function placeOrdersAction(_p: CheckoutState, fd: FormData): Promis
   }
   if (!(await hasSignature(userId))) {
     if (!(await saveSignature(userId, String(fd.get('signature') ?? ''))))
-      return { ...failed('Sign in the box, so nobody else can receive your order.'), addressId: address }
+      return {
+        ...failed('Sign in the box, so nobody else can receive your order.'),
+        addressId: address,
+      }
   }
 
   const sb = await createSupabaseServerClient()
@@ -197,7 +199,9 @@ export async function orderAgainAction(_p: ActionState, fd: FormData): Promise<A
   if (!uuid.safeParse(id).success) return failed('That order was not found.')
   const g = await gate({ roles: ['customer'], aal: 'aal2' })
   if ('state' in g) return g.state
-  const { data, error } = await (await createSupabaseServerClient()).rpc('order_again', {
+  const { data, error } = await (
+    await createSupabaseServerClient()
+  ).rpc('order_again', {
     p_order: id,
   })
   if (error) return dbFailed(error)
@@ -207,19 +211,25 @@ export async function orderAgainAction(_p: ActionState, fd: FormData): Promise<A
 }
 
 /** Test payment: exists only when APP_ENV=local AND the database flag is on. Never real money. */
-export async function mockPayAction(fd: FormData): Promise<void> {
-  const id = String(fd.get('orderId') ?? '')
-  if (!uuid.safeParse(id).success || !mockPaymentsAllowed()) redirect('/orders')
-  await gateOrRedirect({ roles: ['customer'], aal: 'aal2' }, `/orders/${id}`)
-  await (await createSupabaseServerClient()).rpc('mock_pay_order', { p_order: id })
-  revalidatePath(`/orders/${id}`)
-  redirect(`/orders/${id}`)
+export async function mockPayAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, 'orderId', 40)
+  if (!uuid.safeParse(id).success || !mockPaymentsAllowed())
+    return failed('That is not possible here.')
+  const g = await gate({ roles: ['customer'], aal: 'aal2' })
+  if ('state' in g) return g.state
+  const { error } = await (
+    await createSupabaseServerClient()
+  ).rpc('mock_pay_order', { p_order: id })
+  if (error) return dbFailed(error)
+  refresh()
+  return { ok: true }
 }
 
 /** The same test payment, for every unpaid order of a checkout. */
 export async function mockPayCheckoutAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = String(fd.get('checkoutId') ?? '')
-  if (!uuid.safeParse(id).success || !mockPaymentsAllowed()) return failed('That is not possible here.')
+  if (!uuid.safeParse(id).success || !mockPaymentsAllowed())
+    return failed('That is not possible here.')
   const g = await gate({ roles: ['customer'], aal: 'aal2' })
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
@@ -236,11 +246,16 @@ export async function mockPayCheckoutAction(_p: ActionState, fd: FormData): Prom
   redirect(`/checkout/placed/${id}`)
 }
 
-export async function cancelOrderAction(fd: FormData): Promise<void> {
-  const id = String(fd.get('orderId') ?? '')
-  if (!uuid.safeParse(id).success) redirect('/orders')
-  await gateOrRedirect({ roles: ['customer'], aal: 'aal2' }, `/orders/${id}`)
-  await (await createSupabaseServerClient()).rpc('cancel_unpaid_order', { p_order: id })
-  revalidatePath(`/orders/${id}`)
-  redirect(`/orders/${id}`)
+/** Cancels an order that was never paid. */
+export async function cancelOrderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, 'orderId', 40)
+  if (!uuid.safeParse(id).success) return failed('That order was not found.')
+  const g = await gate({ roles: ['customer'], aal: 'aal2' })
+  if ('state' in g) return g.state
+  const { error } = await (
+    await createSupabaseServerClient()
+  ).rpc('cancel_unpaid_order', { p_order: id })
+  if (error) return dbFailed(error, 'This order cannot be cancelled any more.')
+  refresh()
+  return { ok: true }
 }

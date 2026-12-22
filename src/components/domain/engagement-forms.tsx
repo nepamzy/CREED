@@ -1,5 +1,6 @@
 'use client'
 import { ActionForm } from '@/components/forms/action-form'
+import { StarInput } from '@/components/shop/star-input'
 import { Checkbox, Select, Textarea } from '@/components/ui/fields'
 import {
   createReviewAction,
@@ -16,25 +17,20 @@ import {
   eraseAccountAction,
 } from '@/server/modules/engagement/actions'
 
-export function ReviewForm({ orderId }: { orderId: string }) {
+export function ReviewForm({ orderId, shop }: { orderId: string; shop: string }) {
   return (
-    <ActionForm action={createReviewAction} submitLabel="Publish review" pendingLabel="Saving…">
+    <ActionForm
+      action={createReviewAction}
+      submitLabel="Publish my review"
+      pendingLabel="Publishing…"
+    >
       <input type="hidden" name="orderId" value={orderId} />
-      <Select label="Rating" name="rating" required defaultValue="">
-        <option value="" disabled>
-          Choose…
-        </option>
-        {[5, 4, 3, 2, 1].map((n) => (
-          <option key={n} value={n}>
-            {n} out of 5
-          </option>
-        ))}
-      </Select>
+      <StarInput />
       <Textarea
-        label="Comment (optional)"
+        label={`Tell others about ${shop} (you can leave this empty)`}
         name="comment"
         maxLength={500}
-        hint="Do not include phone numbers, addresses or other personal details. Reviews cannot be edited."
+        hint="Everybody can read it. Leave out phone numbers and addresses. You cannot change it later."
       />
     </ActionForm>
   )
@@ -46,24 +42,32 @@ export function MarkReadButton({ id }: { id?: string }) {
       action={markNotificationsReadAction}
       submitLabel={id ? 'Mark as read' : 'Mark all as read'}
       pendingLabel="Saving…"
+      variant="secondary"
+      size="sm"
     >
       {id && <input type="hidden" name="id" value={id} />}
     </ActionForm>
   )
 }
 
-export function PreferenceForm({ emailEnabled }: { emailEnabled: boolean }) {
+export function PreferenceForm({ email, offers }: { email: boolean; offers: boolean }) {
   return (
-    <ActionForm action={setNotificationPreferenceAction} submitLabel="Save" pendingLabel="Saving…">
+    <ActionForm
+      action={setNotificationPreferenceAction}
+      submitLabel="Save"
+      pendingLabel="Saving…"
+      variant="secondary"
+    >
       <Checkbox
-        label="Email me about my orders and reports"
+        label="Email me when something happens with my orders"
         name="email_enabled"
-        defaultChecked={emailEnabled}
+        defaultChecked={email}
       />
-      <p className="text-sm text-muted">
-        We email the address on your account. Emails never contain payment details, codes or
-        locations. Turn this off to stop them; the notifications above stay in your account.
-      </p>
+      <Checkbox
+        label="Tell me about deals, price drops and new items in shops I follow"
+        name="offers_enabled"
+        defaultChecked={offers}
+      />
     </ActionForm>
   )
 }
@@ -198,7 +202,7 @@ export function DataRequestForm() {
         <option value="other">Something else</option>
       </Select>
       <Textarea
-        label="Details (optional, please do not include passwords or codes)"
+        label="Anything we should know? Leave out passwords and codes."
         name="detail"
         maxLength={500}
       />

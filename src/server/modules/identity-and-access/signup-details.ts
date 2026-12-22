@@ -1,10 +1,11 @@
+import { parseBirthday } from '@/lib/birthday'
 import { normalizePhone } from '@/lib/phone'
 
 /** An answer that cannot be used: what is wrong, and which field of the form it belongs to. */
 export type Refused = { ok: false; error: string; field: string }
 
-/** What everybody gives when they open an account: a name and a phone number. Nothing else about the person is asked. */
-export function parsePerson(input: {
+/** A name and a phone number, as every form that asks for them checks them. */
+export function parseContact(input: {
   fullName: string
   phone: string
 }): { ok: true; fullName: string; phone: string } | Refused {
@@ -21,6 +22,19 @@ export function parsePerson(input: {
   return { ok: true, fullName, phone }
 }
 
+/** What everybody gives when they open an account: a name, a birthday and a phone number. Nothing else about the person is asked. */
+export function parsePerson(input: {
+  fullName: string
+  phone: string
+  birthday: { day: string; month: string; year: string }
+}): { ok: true; fullName: string; phone: string; birthday: string } | Refused {
+  const contact = parseContact(input)
+  if (!contact.ok && contact.field === 'fullName') return contact
+  const born = parseBirthday(input.birthday)
+  if (!born.ok) return { ok: false, field: 'birthday', error: born.error }
+  return contact.ok ? { ...contact, birthday: born.birthday } : contact
+}
+
 /** Passwords that people try first when they guess someone else's. */
 const COMMON = /^(?:password|passw0rd|qwerty|abc|iloveyou|welcome|nigeria|kaduna|creed)\d*$/i
 
@@ -30,7 +44,8 @@ export function passwordProblem(password: string): string | null {
   if (password.length > 72) return 'Use 72 characters or fewer.'
   if (!/\p{L}/u.test(password)) return 'Add at least one letter.'
   if (!/\d/.test(password)) return 'Add at least one number.'
-  if (COMMON.test(password) || /^(.)\1+$/.test(password)) return 'That one is easy to guess. Try another.'
+  if (COMMON.test(password) || /^(.)\1+$/.test(password))
+    return 'That one is easy to guess. Try another.'
   return null
 }
 

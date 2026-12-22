@@ -10,7 +10,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
-import { parsePerson } from '@/server/modules/identity-and-access/signup-details'
+import { parseContact } from '@/server/modules/identity-and-access/signup-details'
 import { checkFix } from '@/server/modules/location/geo'
 import {
   dbFailed,
@@ -37,7 +37,7 @@ export async function submitRiderApplicationAction(
   if ('state' in g) return g.state
   const r = parseRiderDetails(fd, await listAreas())
   if (!r.ok) return failed(r.error, r.field)
-  const person = parsePerson({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
+  const person = parseContact({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
   if (!person.ok) return failed(person.error, person.field)
   if (fd.get('accept') !== 'on')
     return failed('Tick the box to agree to the rider agreement.', 'accept')
@@ -267,13 +267,12 @@ export async function joinShopWithCodeAction(_p: ActionState, fd: FormData): Pro
   if ('state' in g) return g.state
   const code = parseShopCode(fd.get('shopCode'))
   if (!code) return failed('Enter the six numbers the shop gave you.', 'shopCode')
-  const person = parsePerson({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
+  const person = parseContact({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
   if (!person.ok) return failed(person.error, person.field)
   if (!g.who.userId || !(await rateLimit(`joinshop:${g.who.userId}`, 3600, 8)))
     return failed('Too many tries. Please wait a while and ask the shop for a new code.')
   const joined = await joinShopAsRider(g.who.userId, code, person)
-  if (!joined.ok)
-    return failed('That code did not work. Ask the shop for a new one.', 'shopCode')
+  if (!joined.ok) return failed('That code did not work. Ask the shop for a new one.', 'shopCode')
   await saveProfileDetails(g.who.userId, person)
   revalidatePath('/rider-apply')
   revalidatePath('/rider')

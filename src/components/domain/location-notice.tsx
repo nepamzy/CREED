@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { Icon } from '@/components/ui/icons'
 
 /**
  * A short pop-up that says the platform is using the person's location while their order is open. It asks nothing: it
@@ -27,9 +28,9 @@ export function LocationNotice({ text, id }: { text: string; id: string }) {
       type="button"
       role="status"
       onClick={() => setShow(false)}
-      className="fixed inset-x-3 bottom-20 z-[2000] mx-auto max-w-md rounded-[var(--radius-card)] bg-plum-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-lg"
+      className="fixed inset-x-3 bottom-20 z-[2000] mx-auto flex max-w-md items-center gap-3 rounded-[var(--radius-card)] bg-plum-900 px-4 py-3 text-left font-semibold text-white shadow-[var(--shadow-pop)]"
     >
-      <span aria-hidden="true">📍 </span>
+      <Icon name="target" size={22} className="shrink-0" />
       {text}
     </button>
   )

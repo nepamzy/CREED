@@ -182,10 +182,10 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 10
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-password_requirements = "lower_upper_letters_digits"
+password_requirements = "letters_digits"
 
 # Configure passkey sign-ins.
 # [auth.passkey]
@@ -266,11 +266,11 @@ host = "127.0.0.1"
 port = 2525
 user = "sink"
 pass = "sink"
-admin_email = "no-reply@afit-market.test"
-sender_name = "AFIT Market (local)"
+admin_email = "no-reply@creed.test"
+sender_name = "Creed (local)"
 
 [auth.email.template.confirmation]
-subject = "Your AFIT Market code: {{ .Token }}"
+subject = "Your Creed code: {{ .Token }}"
 content_path = "./supabase/templates/confirmation.html"
 
 [auth.sms]

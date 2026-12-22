@@ -33,7 +33,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   let estimate = null
   if (t.tracking && t.rider && t.destination?.lat != null && t.destination.lng != null) {
     estimate = describeEstimate(
-      await estimateTrip(t.rider, { lat: t.destination.lat, lng: t.destination.lng }),
+      estimateTrip(t.rider, { lat: t.destination.lat, lng: t.destination.lng }),
     )
   }
   return NextResponse.json({ ...t, estimate }, { headers: noStore })

@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import 'leaflet/dist/leaflet.css'
-import { Icon } from '@/components/ui/icons'
+import { Icon, iconPath, type IconName } from '@/components/ui/icons'
 import { addTiles, TILE_CREDIT } from './map-tiles'
 
 export type MapPin = {
@@ -28,15 +28,17 @@ const CLASS: Record<MapPin['id'], string> = {
   customer: 'creed-pin creed-pin-customer',
   me: 'creed-pin creed-pin-customer',
   destination: 'creed-pin creed-pin-destination',
-  shop: 'creed-pin creed-pin-destination',
+  shop: 'creed-pin creed-pin-shop',
 }
-const TEXT: Record<MapPin['id'], string> = {
-  rider: 'R',
-  customer: 'C',
-  me: 'Me',
-  shop: 'S',
-  destination: '⚑',
+const ICON: Record<MapPin['id'], IconName> = {
+  rider: 'bike',
+  customer: 'user',
+  me: 'user',
+  shop: 'store',
+  destination: 'pin',
 }
+const pinHtml = (p: MapPin) =>
+  `<span class="${CLASS[p.id]}${p.stale ? ' creed-pin-stale' : ''}"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${iconPath(ICON[p.id])}"/></svg></span>`
 
 /**
  * Satellite map with a pin for each person or place. Pins move as the props
@@ -103,9 +105,9 @@ export function LiveMap({
     for (const p of now) {
       const icon = L.divIcon({
         className: '',
-        html: `<span class="${CLASS[p.id]}${p.stale ? ' creed-pin-stale' : ''}">${TEXT[p.id]}</span>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17],
+        html: pinHtml(p),
+        iconSize: [42, 42],
+        iconAnchor: [21, 21],
       })
       const m = markers.get(p.id)
       if (m) {
@@ -195,9 +197,9 @@ export function LiveMap({
         type="button"
         onClick={toggle}
         aria-label={full ? 'Close the full-screen map' : 'Expand the map to fill the screen'}
-        className="touch-target absolute right-2 top-2 z-[1000] inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-bold shadow-lg"
+        className="touch-target absolute right-2 top-2 z-[1000] inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-bold shadow-[var(--shadow-pop)]"
       >
-        <Icon name={full ? 'close' : 'grid'} size={16} /> {full ? 'Close map' : 'Bigger map'}
+        <Icon name={full ? 'close' : 'map'} size={18} /> {full ? 'Close map' : 'Bigger map'}
       </button>
       {/* The map element's class name must never change after the map starts: React would overwrite the classes Leaflet put
           on it and the map would turn into a blank blue box. Only the style changes when the map is expanded. */}

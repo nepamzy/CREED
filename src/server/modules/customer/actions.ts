@@ -3,9 +3,12 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
+import { parseBirthday } from '@/lib/birthday'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { listAddresses, saveAddress, type Address } from './addresses'
+import { profileDetails, saveProfileDetails } from '@/server/modules/identity-and-access/identity'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { parseContact } from '@/server/modules/identity-and-access/signup-details'
 import {
   dbFailed,
   done,
@@ -37,9 +40,7 @@ export async function deleteAddressAction(_p: ActionState, fd: FormData): Promis
   if ('state' in g) return g.state
   const id = text(fd, 'id', 40)
   if (!uuid.safeParse(id).success) return failed('That address was not found.')
-  const { error } = await (
-    await createSupabaseServerClient()
-  ).rpc('address_delete', { p_id: id })
+  const { error } = await (await createSupabaseServerClient()).rpc('address_delete', { p_id: id })
   if (error) return dbFailed(error, 'Could not remove this address.')
   revalidatePath('/account/addresses')
   return done('Address removed.')
@@ -55,21 +56,29 @@ export async function areaSpotsAction(area: string): Promise<Spot[]> {
   return error ? [] : (data as Spot[])
 }
 
+/** Name, phone number and, when it was never given, the birthday. */
 export async function updateProfileAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate({ aal: 'aal2' })
   if ('state' in g) return g.state
-  const name = text(fd, 'displayName', 80)
-  if (name.length < 1) return failed('Enter the name you want us to use.')
-  if (!(await rateLimit(`profile:${g.who.userId}`, 600, 20)))
+  const me = g.who.userId!
+  const contact = parseContact({ fullName: text(fd, 'fullName', 80), phone: text(fd, 'phone', 30) })
+  if (!contact.ok) return failed(contact.error, contact.field)
+  const known = (await profileDetails(me))?.birthday ?? null
+  const born = known
+    ? null
+    : parseBirthday({
+        day: text(fd, 'birthDay', 4),
+        month: text(fd, 'birthMonth', 4),
+        year: text(fd, 'birthYear', 6),
+      })
+  if (born && !born.ok) return failed(born.error, 'birthday')
+  if (!(await rateLimit(`profile:${me}`, 600, 20)))
     return failed('Too many changes. Please wait a moment.')
-  const sb = await createSupabaseServerClient()
-  const { data, error } = await sb
-    .from('profiles')
-    .update({ display_name: name })
-    .eq('id', g.who.userId!)
-    .select('id')
-  if (error || !data || data.length === 0)
-    return failed('Could not save your name. Please try again.')
-  revalidatePath('/account')
+  const saved = await saveProfileDetails(me, {
+    ...contact,
+    birthday: born?.ok ? born.birthday : undefined,
+  })
+  if (!saved) return failed('We could not save that. Please try again.')
+  revalidatePath('/account', 'layout')
   return done('Saved.')
 }

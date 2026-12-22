@@ -1,57 +1,61 @@
-import { lagosDate } from '@/lib/time'
 import type { Metadata } from 'next'
 import { DataRequestForm } from '@/components/domain/engagement-forms'
 import { Badge } from '@/components/ui/badge'
 import { Card, PageHeader } from '@/components/ui/card'
+import { lagosDate } from '@/lib/time'
 import { myDataRequests } from '@/server/modules/engagement/queries'
 
 export const metadata: Metadata = { title: 'Your data' }
 
+const KIND: Record<string, string> = {
+  access: 'A copy of your data',
+  correction: 'A correction',
+  deletion: 'Delete your data',
+  closure: 'Close your account',
+  other: 'Something else',
+}
+const STATUS: Record<string, [string, 'info' | 'success' | 'danger']> = {
+  open: ['Sent', 'info'],
+  in_progress: ['Being worked on', 'info'],
+  completed: ['Done', 'success'],
+  declined: ['Not possible', 'danger'],
+}
+
 export default async function DataRequests() {
   const rows = await myDataRequests()
   return (
-    <>
+    <div className="mx-auto max-w-2xl">
       <PageHeader
-        title="Your data and your account"
-        subtitle="Ask for a copy of your data, a correction, deletion, or to close your account."
+        title="Your data"
+        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Your data' }]}
       />
-      <Card className="mb-6 space-y-3">
-        <p className="text-sm">
-          A person reviews every request; nothing happens automatically. Records the law or our
-          dispute process requires us to keep, such as payments, may have to be kept. We will tell
-          you what was done and what was kept.
-        </p>
-        <DataRequestForm />
-      </Card>
-      <h2 className="mb-2 text-lg font-bold">Your requests</h2>
-      {rows.length === 0 ? (
-        <p className="text-muted">You have not made any requests.</p>
-      ) : (
-        <ul className="space-y-3">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <Card className="space-y-1">
-                <p className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold">{r.kind}</span>
-                  <Badge
-                    tone={
-                      r.status === 'completed'
-                        ? 'success'
-                        : r.status === 'declined'
-                          ? 'danger'
-                          : 'info'
-                    }
-                  >
-                    {r.status.replaceAll('_', ' ')}
-                  </Badge>
-                  <span className="text-sm text-muted">{lagosDate(r.created_at)}</span>
-                </p>
-                {r.response_note && <p className="text-sm">Reply: {r.response_note}</p>}
-              </Card>
-            </li>
-          ))}
-        </ul>
+      <p className="mb-6 text-muted">
+        Ask for a copy of what we keep about you, a correction, or to close your account. A person
+        reads every request. We have to keep some records, such as payments; we tell you which.
+      </p>
+      <DataRequestForm />
+      {rows.length > 0 && (
+        <section className="mt-10">
+          <h2 className="mb-3 text-lg font-bold">What you asked for</h2>
+          <ul className="space-y-3">
+            {rows.map((r) => {
+              const [label, tone] = STATUS[r.status] ?? [r.status, 'info']
+              return (
+                <li key={r.id}>
+                  <Card>
+                    <p className="flex flex-wrap items-center gap-2">
+                      <b>{KIND[r.kind] ?? r.kind}</b>
+                      <Badge tone={tone}>{label}</Badge>
+                      <span className="text-sm text-muted">{lagosDate(r.created_at)}</span>
+                    </p>
+                    {r.response_note && <p className="mt-1">We said: {r.response_note}</p>}
+                  </Card>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
-    </>
+    </div>
   )
 }

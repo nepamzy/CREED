@@ -84,7 +84,7 @@ describe('templates', () => {
   it('welcome mail greets and links to the shops', () => {
     const m = welcomeEmail('https://x.test')
     expect(m.subject).toMatch(/Welcome/)
-    expect(m.html).toContain('https://x.test/vendors')
+    expect(m.html).toContain('href="https://x.test"')
   })
 })
 
@@ -94,7 +94,7 @@ describe('reset code e-mail', () => {
     expect(m.subject).toMatch(/reset code/i)
     expect(m.html).toContain('042917')
     expect(m.text).toContain('042917')
-    expect(m.text).toMatch(/ignore/i)
+    expect(m.text).toMatch(/did not ask/i)
   })
 })
 

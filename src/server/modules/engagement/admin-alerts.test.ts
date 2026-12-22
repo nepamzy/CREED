@@ -59,12 +59,12 @@ describe('message content', () => {
     const m = buildAdminAlert({ type: 'signup', email: 'jane.doe@gmail.com' }, 'https://x.test/')
     expect(m.text).toContain('j***@gmail.com')
     expect(m.text).not.toContain('jane.doe')
-    expect(m.text).toContain('Open: https://x.test/admin/roles')
+    expect(m.text).toContain('Open: https://x.test/admin/users')
     const v = buildAdminAlert(
       { type: 'vendor_application', businessName: 'Evil\r\nBcc: x@y.z' },
       'https://x.test',
     )
-    expect(v.subject).toBe('[Creed] New vendor application')
+    expect(v.subject).toBe('[Creed] A new shop wants to open')
     expect(v.text).not.toMatch(/\r|Evil\nBcc/)
   })
 
@@ -97,21 +97,6 @@ describe('message content', () => {
   })
 })
 
-describe('delivery fee alerts', () => {
-  it('say what happened, point at the delivery fee page and carry no personal data', () => {
-    for (const [step, words] of [
-      ['reported', /customer says they sent/],
-      ['confirmed', /rider confirmed/],
-      ['disputed', /did NOT arrive/],
-    ] as const) {
-      const m = buildAdminAlert({ type: 'delivery_fee', step }, 'https://x.test/')
-      expect(m.subject).toBe('[Creed] Delivery fee update')
-      expect(m.text).toMatch(words)
-      expect(m.text).toContain('https://x.test/admin/delivery-fee-payments')
-    }
-  })
-})
-
 describe('sub-account verification alert', () => {
   it('names the shop, says how to verify it and links to the Paystack sub-accounts page', () => {
     const m = buildAdminAlert(
@@ -123,11 +108,11 @@ describe('sub-account verification alert', () => {
     expect(m.text).toMatch(/Verify Subaccounts/)
     expect(m.text).toContain('Open: https://dashboard.paystack.com/v2/subaccounts')
     expect(m.html).toContain('Open Paystack Subaccounts')
-    expect(m.html).toContain('AFIT')
+    expect(m.html).toContain('/brand/creed-email.png')
   })
   it('keeps the admin-area button for every other alert', () => {
     const m = buildAdminAlert({ type: 'payout_failed', count: 1 }, 'https://x.test/')
-    expect(m.text).toContain('Open: https://x.test/admin/payouts')
+    expect(m.text).toContain('Open: https://x.test/admin/shop-pay')
   })
 })
 

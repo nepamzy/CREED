@@ -1,9 +1,19 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { Icon } from '@/components/ui/icons'
 import { LiveMap, type MapPin } from './live-map'
 
 type Tracking =
-  | { tracking: false; reason: string; status?: string }
+  | {
+      tracking: false
+      reason: string
+      destination?: {
+        label: string | null
+        lat: number | null
+        lng: number | null
+        approximate: boolean
+      }
+    }
   | {
       tracking: true
       status: string
@@ -12,21 +22,21 @@ type Tracking =
         label: string | null
         lat: number | null
         lng: number | null
-        radius_m?: number
-        synthetic: boolean
+        approximate: boolean
       }
       arrival_detected: boolean
       estimate?: { distance: string; eta: string; note: string } | null
     }
 
 const WHY: Record<string, string> = {
-  not_in_transit: 'Live tracking starts once your rider has collected your order from the shop.',
+  not_in_transit: 'The map starts when your rider has your order.',
   no_active_assignment: 'No rider is carrying your order right now.',
-  rider_not_sharing: 'The rider is not sharing a location at the moment.',
-  no_location_yet: 'Waiting for the rider’s first location update…',
+  rider_not_sharing: 'Your rider’s phone is not showing where they are at the moment.',
+  no_location_yet: 'Waiting for the first word from your rider’s phone…',
 }
+const ago = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`)
 
-/** Polls a protected server route (no direct database access, no Realtime) every 15 seconds. */
+/** Your rider on the map. Asks this site every ten seconds; the database only answers the person who placed the order. */
 export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
   const [t, setT] = useState<Tracking | null>(null)
   const [err, setErr] = useState(false)
@@ -36,16 +46,16 @@ export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: s
       try {
         const r = await fetch(`/api/orders/${orderId}/tracking`, { cache: 'no-store' })
         if (!r.ok) throw new Error(String(r.status))
-        if (!stop) {
-          setT((await r.json()) as Tracking)
-          setErr(false)
-        }
+        const next = (await r.json()) as Tracking
+        if (stop) return
+        setT(next)
+        setErr(false)
       } catch {
         if (!stop) setErr(true)
       }
     }
     void load()
-    const id = setInterval(load, 15_000)
+    const id = setInterval(load, 10_000)
     return () => {
       stop = true
       clearInterval(id)
@@ -53,7 +63,7 @@ export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: s
   }, [orderId])
 
   const pins: MapPin[] = []
-  if (t && t.tracking)
+  if (t?.tracking)
     pins.push({
       id: 'rider',
       lat: t.rider.lat,
@@ -61,56 +71,53 @@ export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: s
       label: 'Your rider',
       stale: t.rider.stale,
     })
-  const dest = t && 'destination' in t ? t.destination : undefined
-  if (dest && dest.lat != null && dest.lng != null)
+  const to = t?.destination
+  if (to && to.lat != null && to.lng != null)
     pins.push({
       id: 'destination',
-      lat: dest.lat,
-      lng: dest.lng,
-      label: dest.label ?? 'Delivery point',
+      lat: to.lat,
+      lng: to.lng,
+      label: to.label ?? 'Your address',
+      // without a pin of their own only the middle of the area is known
+      radiusM: to.approximate ? 700 : undefined,
     })
 
-  const body = !t ? (
-    <p role="status">{err ? 'Tracking is unavailable right now.' : 'Loading tracking…'}</p>
-  ) : !t.tracking ? (
-    <p role="status">{WHY[t.reason] ?? 'Tracking is unavailable.'}</p>
-  ) : (
-    <>
-      <p>
-        <strong>Rider:</strong>{' '}
-        {t.rider.stale ? `last seen ${t.rider.age_seconds}s ago (location is out of date)` : 'live'}
-        {t.destination.label ? ` · Destination: ${t.destination.label}` : ''}
-      </p>
-      {t.rider.stale && (
-        <p className="font-medium text-warning-700">
-          We have not had a recent update from the rider. This is not a problem with your order.
-        </p>
-      )}
-      {t.arrival_detected && (
-        <p className="font-semibold">
-          The rider has reached your delivery point. Confirm by scanning the rider’s QR code, or
-          show your own QR code to the rider.
-        </p>
-      )}
-      {t.estimate && (
-        <p>
-          <strong>{t.estimate.distance}</strong>, {t.estimate.eta}.{' '}
-          <span className="text-sm text-muted">{t.estimate.note}</span>
-        </p>
-      )}
-    </>
-  )
-
   return (
-    <div className="space-y-3" aria-live="polite">
+    <div className="space-y-3">
       {pins.length > 0 && (
         <LiveMap
           pins={pins}
           mapKey={mapKey}
-          label="Live map showing your rider and your delivery point"
+          height={320}
+          label="Live map with your rider and your address"
         />
       )}
-      {body}
+      <div aria-live="polite">
+        {!t ? (
+          <p className="text-muted">
+            {err ? 'The map does not answer right now.' : 'Opening the map…'}
+          </p>
+        ) : !t.tracking ? (
+          <p className="text-muted">{WHY[t.reason] ?? 'The map does not answer right now.'}</p>
+        ) : t.arrival_detected ? (
+          <p className="text-lg font-bold text-leaf-600">Your rider is at your address.</p>
+        ) : (
+          <>
+            {t.estimate && (
+              <p className="flex items-center gap-2 text-lg font-bold">
+                <Icon name="bike" size={24} className="shrink-0 text-leaf-600" />
+                {t.estimate.distance}, {t.estimate.eta}
+              </p>
+            )}
+            {t.estimate?.note && <p className="text-sm text-muted">{t.estimate.note}</p>}
+            {t.rider.stale && (
+              <p className="mt-1 text-sm font-semibold text-warning-700">
+                Last seen {ago(t.rider.age_seconds)} ago. The network may be weak where they are.
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </div>
   )
 }

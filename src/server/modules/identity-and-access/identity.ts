@@ -7,7 +7,7 @@ import { parseSignature } from '@/server/modules/orders-and-state-machine/signat
 import { signaturesMatch } from './signature-match'
 
 /**
- * What Creed keeps about a person: a name, a phone number and the signature they sign deliveries with. The tables are closed to
+ * What Creed keeps about a person: a name, a birthday, a phone number and the signature they sign deliveries with. The tables are closed to
  * every API role, so everything here goes through the server's service client.
  */
 export const toHex = (b: Buffer) => '\\x' + b.toString('hex')
@@ -63,16 +63,17 @@ export function phoneFingerprint(phone: string): string {
   return createHmac('sha256', `phone:${pickupCodeSecret()}`).update(phone).digest('hex')
 }
 
-/** Saves the name and phone number a person gave. The phone number is encrypted; the name is also what we call them on screen. */
+/** Saves the name, birthday and phone number a person gave. The phone number is encrypted; the name is also what we call them on screen. */
 export async function saveProfileDetails(
   userId: string,
-  a: { fullName: string; phone: string },
+  a: { fullName: string; phone: string; birthday?: string },
 ): Promise<boolean> {
   const sb = createSupabaseServiceClient()
   const { error } = await sb.from('profile_details').upsert(
     {
       user_id: userId,
       full_name: a.fullName,
+      ...(a.birthday ? { birthday: a.birthday } : {}),
       phone_cipher: encryptField(a.phone),
       phone_hash: phoneFingerprint(a.phone),
     },
@@ -86,18 +87,22 @@ export async function saveProfileDetails(
   return true
 }
 
-/** The name and phone number a person gave, read back for their own applications. Null when they never gave one. */
+/** What a person gave, read back for their own pages and applications. Null when they never gave anything. */
 export async function profileDetails(
   userId: string,
-): Promise<{ fullName: string; phone: string } | null> {
+): Promise<{ fullName: string; phone: string; birthday: string | null } | null> {
   const { data } = await createSupabaseServiceClient()
     .from('profile_details')
-    .select('full_name, phone_cipher')
+    .select('full_name, phone_cipher, birthday')
     .eq('user_id', userId)
     .maybeSingle()
   if (!data?.phone_cipher) return null
   try {
-    return { fullName: data.full_name, phone: decryptField(data.phone_cipher) }
+    return {
+      fullName: data.full_name,
+      phone: decryptField(data.phone_cipher),
+      birthday: data.birthday,
+    }
   } catch {
     return null
   }

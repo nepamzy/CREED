@@ -1,250 +1,154 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
-import { PageHeader } from '@/components/ui/card'
-import { Icon, type IconName } from '@/components/ui/icons'
+import { LinkList, type LinkRow } from '@/components/shop/link-list'
+import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icons'
+import { formatNaira } from '@/lib/money'
+import { myProfile, myRewards } from '@/server/modules/customer/queries'
+import { signOutAction } from '@/server/modules/identity-and-access/actions'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { experienceOf, homeFor } from '@/server/modules/identity-and-access/policy'
-import { hasPrivateLetter, myProfile } from '@/server/modules/customer/queries'
+import { experienceOf } from '@/server/modules/identity-and-access/policy'
 
 export const metadata: Metadata = { title: 'My account' }
 
-const ROLE_LABEL: Record<string, string> = {
-  customer: 'Customer',
-  vendor_owner: 'Vendor owner',
-  vendor_staff: 'Vendor staff',
-  rider: 'Rider',
-  support_agent: 'Support',
-  finance_admin: 'Finance',
-  platform_admin: 'Administrator',
+const WORK: Record<'vendor' | 'rider' | 'admin', { title: string; rows: LinkRow[] }> = {
+  vendor: {
+    title: 'Your shop',
+    rows: [
+      {
+        href: '/vendor/profile',
+        icon: 'store',
+        title: 'My shop',
+        text: 'Name, hours, delivery and pictures',
+      },
+      {
+        href: '/vendor/earnings',
+        icon: 'naira',
+        title: 'Earnings',
+        text: 'What you sold and what we owe you',
+      },
+      { href: '/vendor/help', icon: 'help', title: 'Help for shops' },
+    ],
+  },
+  rider: {
+    title: 'Your work',
+    rows: [
+      {
+        href: '/rider/payments',
+        icon: 'naira',
+        title: 'My pay',
+        text: 'What you earned and what was paid',
+      },
+      { href: '/rider/history', icon: 'clock', title: 'Past deliveries' },
+      {
+        href: '/rider/profile',
+        icon: 'bike',
+        title: 'Rider profile',
+        text: 'Your vehicle and area',
+      },
+    ],
+  },
+  admin: {
+    title: 'Administration',
+    rows: [
+      { href: '/admin', icon: 'home', title: 'Today' },
+      {
+        href: '/admin/audit',
+        icon: 'clipboard',
+        title: 'Record of changes',
+        text: 'Who did what, and when',
+      },
+    ],
+  },
 }
 
-type Tile = { href: string; icon: IconName; title: string; text: string }
-
 export default async function AccountPage() {
-  const [who, profile, hasLetter] = await Promise.all([
-    loadPrincipal(),
-    myProfile(),
-    hasPrivateLetter(),
-  ])
+  const [who, profile] = await Promise.all([loadPrincipal(), myProfile()])
   const experience = experienceOf(who)
-  const shared: Tile[] = [
-    { href: '/account/profile', icon: 'user', title: 'Profile', text: 'Your name and email.' },
+  const customer = experience === 'customer'
+  const rewards = customer ? await myRewards() : null
+  const you: LinkRow[] = [
+    { href: '/account/profile', icon: 'user', title: 'Name, phone and birthday' },
     {
       href: '/notifications',
       icon: 'bell',
       title: 'Notifications',
-      text: 'Updates and email settings.',
+      text: 'What happened, and what we email you',
     },
     {
       href: '/account/phone',
-      icon: 'pin',
-      title: 'Alerts and location',
-      text: 'Phone alerts, the app and your location.',
+      icon: 'phone',
+      title: 'Alerts and the app',
+      text: 'Get a buzz when an order moves',
     },
-    {
-      href: '/account/security',
-      icon: 'shield',
-      title: 'Security',
-      text: 'Two-step sign-in (optional).',
-    },
+    { href: '/account/security', icon: 'shield', title: 'Password and security' },
     {
       href: '/account/data-requests',
       icon: 'database',
       title: 'Your data',
-      text: 'Copy of your data or close your account.',
+      text: 'Get a copy, or close your account',
     },
   ]
-  const own: Tile[] =
-    experience === 'vendor'
-      ? [
-          {
-            href: '/vendor/profile',
-            icon: 'store',
-            title: 'Shop profile',
-            text: 'Your shop name, hours and details.',
-          },
-          {
-            href: '/vendor/earnings',
-            icon: 'coins',
-            title: 'Earnings',
-            text: 'Sales, commission and what you are owed.',
-          },
-          {
-            href: '/vendor/help',
-            icon: 'help',
-            title: 'Help for shops',
-            text: 'Answers and how to reach support.',
-          },
-        ]
-      : experience === 'rider'
-        ? [
-            {
-              href: '/rider/profile',
-              icon: 'user',
-              title: 'Rider profile',
-              text: 'Your details and bank account.',
-            },
-            {
-              href: '/rider/payments',
-              icon: 'card',
-              title: 'Delivery fee payments',
-              text: 'Payments from customers.',
-            },
-            {
-              href: '/rider/history',
-              icon: 'clock',
-              title: 'Delivery history',
-              text: 'Deliveries you have finished.',
-            },
-          ]
-        : []
-  const customerTiles: Tile[] = [
-    { href: '/account/profile', icon: 'user', title: 'Profile', text: 'Your name and email.' },
-    { href: '/orders', icon: 'package', title: 'Orders', text: 'Track and manage your orders.' },
+  const shopping: LinkRow[] = [
+    {
+      href: '/orders',
+      icon: 'package',
+      title: 'My orders',
+      text: 'Follow, pay, collect or order again',
+    },
     {
       href: '/account/wishlist',
       icon: 'heart',
-      title: 'Wishlist',
-      text: 'Items you saved for later.',
+      title: 'Saved',
+      text: 'Items you kept and shops you follow',
     },
+    { href: '/account/addresses', icon: 'pin', title: 'My addresses' },
     {
-      href: '/account/addresses',
-      icon: 'pin',
-      title: 'Saved places',
-      text: 'Delivery points you use often.',
+      href: '/account/rewards',
+      icon: 'gift',
+      title: 'Store credit and invitations',
+      text: rewards?.enabled
+        ? `Invite a friend and get ${formatNaira(rewards.get_kobo)}`
+        : undefined,
+      value: rewards && rewards.balance_kobo > 0 ? formatNaira(rewards.balance_kobo) : undefined,
     },
-    {
-      href: '/account/receipts',
-      icon: 'receipt',
-      title: 'Delivery fee receipts',
-      text: 'Receipts for delivery fees.',
-    },
-    {
-      href: '/notifications',
-      icon: 'bell',
-      title: 'Notifications',
-      text: 'Updates and email settings.',
-    },
-    {
-      href: '/account/security',
-      icon: 'shield',
-      title: 'Security',
-      text: 'Two-step sign-in (optional).',
-    },
-    {
-      href: '/cases',
-      icon: 'help',
-      title: 'Help and reports',
-      text: 'Report a problem with an order.',
-    },
-    {
-      href: '/account/data-requests',
-      icon: 'database',
-      title: 'Your data',
-      text: 'Copy of your data or close your account.',
-    },
+    { href: '/cases', icon: 'help', title: 'Problems you reported' },
   ]
-  const adminTiles: Tile[] = [
-    { href: '/admin', icon: 'home', title: 'Overview', text: 'The administration dashboard.' },
-    {
-      href: '/account/security',
-      icon: 'shield',
-      title: 'Security',
-      text: 'Authenticator app and sign-in protection.',
-    },
-    { href: '/account/profile', icon: 'user', title: 'Profile', text: 'Your name and email.' },
-    {
-      href: '/notifications',
-      icon: 'bell',
-      title: 'Notifications',
-      text: 'Updates and email settings.',
-    },
-    {
-      href: '/admin/audit',
-      icon: 'clipboard',
-      title: 'Audit log',
-      text: 'Who did what, and when.',
-    },
-    {
-      href: '/account/data-requests',
-      icon: 'database',
-      title: 'Your data',
-      text: 'Copy of your data or close your account.',
-    },
-  ]
-  const tiles: Tile[] =
-    experience === 'admin'
-      ? adminTiles
-      : experience !== 'customer'
-        ? [...own, ...shared]
-        : customerTiles
+  const name = profile.displayName ?? 'Add your name'
   return (
-    <>
-      <PageHeader
-        title={
-          experience === 'vendor'
-            ? 'Shop account'
-            : experience === 'rider'
-              ? 'Rider account'
-              : experience === 'admin'
-                ? 'Administrator account'
-                : 'My account'
-        }
-        breadcrumbs={[{ label: 'Home', href: homeFor(experience) }, { label: 'Account' }]}
-      />
-      {hasLetter && (
-        <Link
-          href="/account/message"
-          className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] border-2 border-dashed border-cuke-400 letter-note p-4 font-semibold text-plum-900"
+    <div className="mx-auto max-w-2xl space-y-8">
+      <header className="flex items-center gap-4">
+        <span
+          aria-hidden="true"
+          className="display grid size-16 shrink-0 place-items-center rounded-full bg-cuke-400 text-2xl font-bold"
         >
-          <span aria-hidden="true" className="text-2xl">
-            💌
-          </span>
-          <span>
-            You have a message from Bestie
-            <span className="block text-sm font-normal text-muted">Tap here to open it.</span>
-          </span>
-        </Link>
-      )}
-      <div className="mb-6 flex flex-wrap items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)]">
-        <span className="grid size-14 place-items-center rounded-full bg-plum-900 text-xl font-extrabold text-white">
           {(profile.displayName ?? profile.email ?? '?').trim()[0]?.toUpperCase()}
         </span>
         <div className="min-w-0">
-          <p className="text-lg font-extrabold text-plum-900">
-            {profile.displayName ?? 'Add your name'}
-          </p>
+          <h1 className="truncate text-2xl font-bold sm:text-3xl">{name}</h1>
           <p className="truncate text-muted">{profile.email}</p>
-          <p className="mt-1 flex flex-wrap gap-2">
-            {who.roles
-              .filter((r) => r !== 'customer' || experience === 'customer')
-              .map((r) => (
-                <Badge key={r} tone="brand">
-                  {ROLE_LABEL[r] ?? r}
-                </Badge>
-              ))}
-          </p>
         </div>
-      </div>
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {tiles.map((t) => (
-          <li key={t.href}>
-            <Link
-              href={t.href}
-              className="flex h-full items-start gap-3 rounded-[var(--radius-card)] border border-line bg-card p-4 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-pop)]"
-            >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                <Icon name={t.icon} />
-              </span>
-              <span>
-                <span className="block font-extrabold text-plum-900">{t.title}</span>
-                <span className="text-sm text-muted">{t.text}</span>
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </>
+      </header>
+      {customer && !profile.birthday && (
+        <Link
+          href="/account/profile"
+          className="flex items-center gap-3 rounded-[1.35rem] bg-brand-50 px-4 py-3.5 font-semibold hover:bg-brand-100"
+        >
+          <Icon name="gift" size={26} className="shrink-0 text-brand-700" />
+          <span className="flex-1">Tell us your birthday</span>
+          <Icon name="chevron-right" size={20} className="text-muted" />
+        </Link>
+      )}
+      <LinkList
+        title={customer ? 'Your shopping' : WORK[experience as keyof typeof WORK]?.title}
+        rows={customer ? shopping : (WORK[experience as keyof typeof WORK]?.rows ?? [])}
+      />
+      <LinkList title="You" rows={you} />
+      <form action={signOutAction}>
+        <Button type="submit" variant="secondary" size="lg" className="w-full">
+          <Icon name="logout" size={20} /> Sign out
+        </Button>
+      </form>
+    </div>
   )
 }

@@ -3,7 +3,6 @@ import {
   applicationDecisionEmail,
   applicationReceivedEmail,
   confirmEmail,
-  emojiFor,
   notificationEmail,
   passwordChangedEmail,
   renderEmail,
@@ -14,10 +13,10 @@ import {
 import { describeDevice } from './dispatch'
 import { sendMailDetailed } from './mail'
 
-const SITE = 'https://creed-market.vercel.app'
+const SITE = 'https://creed.example'
 
 describe('branded e-mails', () => {
-  it('every template has a subject with an emoji, a plain-text part, the brand and an escaped body', () => {
+  it('every template has a subject, a plain-text part, the brand and a complete body', () => {
     const all = [
       confirmEmail(`${SITE}/auth/confirm?token_hash=abc&type=signup`, SITE),
       welcomeEmail(SITE),
@@ -30,8 +29,9 @@ describe('branded e-mails', () => {
       ),
     ]
     for (const m of all) {
-      expect(m.subject).toMatch(/\p{Extended_Pictographic}/u)
-      expect(m.html).toContain('AFIT')
+      expect(m.subject.length).toBeGreaterThan(5)
+      expect(m.html).toContain('/brand/creed-email.png')
+      expect(m.html).toContain('alt="Creed"')
       expect(m.html).toContain('<!doctype html>')
       expect(m.text.length).toBeGreaterThan(40)
       expect(m.html).not.toMatch(/undefined|\[object/)
@@ -77,32 +77,31 @@ describe('branded e-mails', () => {
     expect(ok.html).toContain(`${SITE}/orders/1`)
   })
 
-  it('picks a fitting emoji for payments, deliveries, approvals and problems', () => {
-    expect(emojiFor({ kind: 'order', title: 'Payment received' })).toBe('💳')
-    expect(emojiFor({ kind: 'order', title: 'Order delivered' })).toBe('🎉')
-    expect(emojiFor({ kind: 'order', title: 'Your rider is on the way' })).toBe('🚚')
-    expect(emojiFor({ kind: 'admin', title: "You're approved!" })).toBe('✅')
-    expect(emojiFor({ kind: 'case', title: 'Problem reported' })).toBe('⚠️')
-    expect(emojiFor({ kind: 'review', title: 'Something' })).toBe('⭐')
+  it('says on the button where it leads', () => {
+    const button = (link: string) =>
+      notificationEmail({ kind: 'x', title: 't', body: 'b', link }, SITE).text
+    expect(button('/orders/1')).toContain('See your order')
+    expect(button('/vendors/zainab')).toContain('Go to the shop')
+    expect(button('/vendor/orders')).toContain('Open your shop')
+    expect(button('/account/rewards')).toContain('See your credit')
   })
 })
 
 describe('application e-mails', () => {
   it('confirm receipt, then approval or a polite decline with the reason, for shops and riders', () => {
     const got = applicationReceivedEmail('vendor', SITE)
-    expect(got.subject).toMatch(/application/i)
-    expect(got.html).toContain(`${SITE}/apply`)
+    expect(got.html).toContain(`${SITE}/vendor`)
     expect(applicationReceivedEmail('rider', SITE).html).toContain(`${SITE}/rider-apply`)
     const ok = applicationDecisionEmail({ kind: 'vendor', approved: true }, SITE)
-    expect(ok.subject).toContain('approved')
+    expect(ok.subject).toContain('open')
     expect(ok.html).toContain(`${SITE}/vendor`)
     const rider = applicationDecisionEmail({ kind: 'rider', approved: true }, SITE)
-    expect(rider.html).toContain('free for riders')
+    expect(rider.html).toContain(`${SITE}/rider`)
     const no = applicationDecisionEmail(
       { kind: 'vendor', approved: false, reason: 'Phone number <b>invalid</b>' },
       SITE,
     )
-    expect(no.subject).toMatch(/About your Creed shop application/)
+    expect(no.subject).toBe('About your shop on Creed')
     expect(no.html).toContain('Phone number &lt;b&gt;invalid&lt;/b&gt;')
     expect(no.html).not.toContain('<b>invalid</b>')
   })

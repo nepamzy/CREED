@@ -1,5 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
+import { Icon } from '@/components/ui/icons'
 import { LiveMap } from './live-map'
 
 type PickupMap =
@@ -34,21 +35,29 @@ export function PickupShopMap({ orderId, mapKey }: { orderId: string; mapKey?: s
 
   if (!m || !m.active) return null
   return (
-    <div className="space-y-1">
+    <div className="space-y-3">
       {m.shop && (
         <LiveMap
           pins={[{ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: m.shop_name }]}
           mapKey={mapKey}
           label={`Map showing ${m.shop_name}`}
-          height={240}
+          height={260}
         />
       )}
-      <p className="text-sm">
-        {m.shop
-          ? `${m.shop_name} is at the S pin.`
-          : `${m.shop_name} has not shared its location yet.`}
-        {m.address ? ` Pickup place: ${m.address}.` : ''}
+      <p>
+        <b className="block">{m.shop_name}</b>
+        {m.address ?? 'The shop has not written down its address yet.'}
       </p>
+      {m.shop && (
+        <a
+          href={`https://www.google.com/maps/dir/?api=1&destination=${m.shop.lat},${m.shop.lng}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="touch-target inline-flex items-center gap-2 font-bold text-brand-700 hover:underline"
+        >
+          <Icon name="map" size={20} /> Show me the way
+        </a>
+      )}
     </div>
   )
 }

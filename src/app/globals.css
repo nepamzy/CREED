@@ -14,8 +14,8 @@
   font-weight: 500 900;
   font-display: swap;
   unicode-range:
-    U+20A6, U+0181, U+018A, U+0198-0199, U+01B3-01B4, U+0253, U+0257, U+0300-0304, U+0323, U+0143-0144,
-    U+01F8-01F9, U+1E44-1E45, U+1E62-1E63, U+1EB8-1EB9, U+1ECA-1ECD, U+1EE4-1EE5;
+    U+20A6, U+0181, U+018A, U+0198-0199, U+01B3-01B4, U+0253, U+0257, U+0300-0304, U+0323,
+    U+0143-0144, U+01F8-01F9, U+1E44-1E45, U+1E62-1E63, U+1EB8-1EB9, U+1ECA-1ECD, U+1EE4-1EE5;
 }
 @font-face {
   font-family: 'Archivo';
@@ -40,7 +40,8 @@
 }
 
 @theme {
-  --font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-sans:
+    'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-display: 'Unbounded', 'Archivo', ui-sans-serif, system-ui, sans-serif;
 
   --color-ink: #2a0f1c;
@@ -174,8 +175,10 @@ input[type='search']::-webkit-search-cancel-button {
 /* ---- The Creed edge: crocodile teeth, pinking shears, a torn receipt. Used where something is cut: under the first band, on deal tags, under a bill. */
 .zig-bottom {
   --zig: 22px;
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100% repeat-x;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100% repeat-x;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% /
+    var(--zig) 100% repeat-x;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig)
+    100% repeat-x;
   clip-path: inset(0 0 1px); /* on some screens the last pixel row escapes the mask */
 }
 .zig-sm {
@@ -184,8 +187,10 @@ input[type='search']::-webkit-search-cancel-button {
 /* the same cut on the right-hand side, where a panel stands next to a form */
 .zig-right {
   --zig: 22px;
-  -webkit-mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% var(--zig) repeat-y;
-  mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% var(--zig) repeat-y;
+  -webkit-mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% /
+    100% var(--zig) repeat-y;
+  mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100%
+    var(--zig) repeat-y;
   clip-path: inset(0 1px 0 0);
 }
 .deal-tag {
@@ -197,7 +202,15 @@ input[type='search']::-webkit-search-cancel-button {
   letter-spacing: -0.05em;
   line-height: 1;
   clip-path: polygon(
-    0 0, 100% 0, calc(100% - 6px) 16.6%, 100% 33.3%, calc(100% - 6px) 50%, 100% 66.6%, calc(100% - 6px) 83.3%, 100% 100%, 0 100%
+    0 0,
+    100% 0,
+    calc(100% - 6px) 16.6%,
+    100% 33.3%,
+    calc(100% - 6px) 50%,
+    100% 66.6%,
+    calc(100% - 6px) 83.3%,
+    100% 100%,
+    0 100%
   );
 }
 
@@ -314,13 +327,11 @@ dialog::backdrop {
 .creed-pin {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 42px;
+  height: 42px;
   border-radius: 9999px;
   border: 3px solid #fff;
   color: #fff;
-  font-size: 0.75rem;
-  font-weight: 800;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
 }
 .creed-pin-rider {
@@ -331,6 +342,10 @@ dialog::backdrop {
 }
 .creed-pin-destination {
   background: var(--color-brand-700);
+}
+.creed-pin-shop {
+  background: var(--color-cuke-400);
+  color: var(--color-ink);
 }
 .creed-pin-stale {
   opacity: 0.55;

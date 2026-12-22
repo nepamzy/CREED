@@ -85,13 +85,13 @@ export function QrScanButton({
                 ? `${o.orderId}.${o.code}`
                 : null
               : codeFromQr(hit.data)
-          if (!code) return setMsg('That QR code is not an Creed hand-over code.')
+          if (!code) return setMsg('That is not a Creed code. Ask them to show it again.')
           stop()
           setOpen(false)
           onCode(code)
         }, 200)
       } catch {
-        setMsg('The camera could not be opened. Type the code instead.')
+        setMsg('Your camera did not open. Use the other way, or type the code.')
         setOpen(false)
       }
     })()

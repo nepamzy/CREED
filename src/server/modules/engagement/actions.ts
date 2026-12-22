@@ -42,7 +42,7 @@ export async function markNotificationsReadAction(
   const { error } = await sb.rpc('notification_mark_read', { p_id: id || null })
   if (error) return dbFailed(error, 'Could not update your notifications.')
   revalidatePath('/notifications')
-  return done(id ? 'Marked as read.' : 'All notifications marked as read.')
+  return id ? { ok: true } : done('All read.')
 }
 
 export async function setNotificationPreferenceAction(
@@ -51,12 +51,15 @@ export async function setNotificationPreferenceAction(
 ): Promise<ActionState> {
   const g = await gate(ANY_USER)
   if ('state' in g) return g.state
-  const on = text(fd, 'email_enabled', 5) === 'on'
   const sb = await createSupabaseServerClient()
-  const { error } = await sb.rpc('set_notification_preference', { p_email: on })
+  const [mail, offers] = await Promise.all([
+    sb.rpc('set_notification_preference', { p_email: text(fd, 'email_enabled', 5) === 'on' }),
+    sb.rpc('set_offers_preference', { p_on: text(fd, 'offers_enabled', 5) === 'on' }),
+  ])
+  const error = mail.error ?? offers.error
   if (error) return dbFailed(error, 'Could not save your choice.')
   revalidatePath('/notifications')
-  return done(on ? 'Saved: we will email you.' : 'Saved: we will not email you.')
+  return done('Saved.')
 }
 
 export async function createReviewAction(_p: ActionState, fd: FormData): Promise<ActionState> {

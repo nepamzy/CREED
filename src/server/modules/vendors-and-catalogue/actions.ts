@@ -11,7 +11,7 @@ import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
-import { parsePerson } from '@/server/modules/identity-and-access/signup-details'
+import { parseContact } from '@/server/modules/identity-and-access/signup-details'
 import {
   dbFailed,
   done,
@@ -46,7 +46,7 @@ export async function submitApplicationAction(_p: ActionState, fd: FormData): Pr
   const [categories, areas] = await Promise.all([listCategories(), listAreas()])
   const s = parseShopDetails(fd, { categories, areas })
   if (!s.ok) return failed(s.error, s.field)
-  const person = parsePerson({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
+  const person = parseContact({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
   if (!person.ok) return failed(person.error, person.field)
   if (fd.get('accept') !== 'on')
     return failed('Tick the box to agree to the shop agreement.', 'accept')

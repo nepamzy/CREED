@@ -1,13 +1,69 @@
-<h2>Your confirmation code</h2>
-<p>
-  Welcome to Creed. Copy this code and paste it on the sign-up page to confirm your email
-  address:
-</p>
-<p style="font-size: 32px; font-weight: 800; letter-spacing: 6px">{{ .Token }}</p>
-<p>
-  Or
-  <a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
-    >tap here to confirm</a
-  >.
-</p>
-<p>If you did not sign up, you can ignore this message.</p>
+<div
+  style="
+    max-width: 560px;
+    margin: 0 auto;
+    font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    color: #2a0f1c;
+  "
+>
+  <p
+    style="
+      background: #b5124e;
+      border-radius: 22px 22px 0 0;
+      margin: 0;
+      padding: 22px 30px;
+      color: #ffffff;
+      font-size: 26px;
+      font-weight: 800;
+    "
+  >
+    Creed
+  </p>
+  <div
+    style="
+      padding: 30px;
+      background: #ffffff;
+      border: 1px solid #ecdfe5;
+      border-top: 0;
+      border-radius: 0 0 22px 22px;
+    "
+  >
+    <h1 style="margin: 0 0 14px; font-size: 25px">Here is your code</h1>
+    <p style="margin: 0 0 14px; font-size: 16px">
+      Type it on the page you signed up on and your account is open.
+    </p>
+    <p style="margin: 8px 0 20px">
+      <span
+        style="
+          display: inline-block;
+          background: #cdf58f;
+          border-radius: 14px;
+          padding: 14px 24px;
+          font-size: 36px;
+          font-weight: 800;
+          letter-spacing: 8px;
+        "
+        >{{ .Token }}</span
+      >
+    </p>
+    <p style="margin: 22px 0 6px">
+      <a
+        href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email"
+        style="
+          display: inline-block;
+          background: #b5124e;
+          color: #ffffff;
+          text-decoration: none;
+          font-weight: 700;
+          font-size: 16px;
+          padding: 15px 26px;
+          border-radius: 14px;
+        "
+        >Or confirm with one tap</a
+      >
+    </p>
+    <p style="margin: 14px 0 0; font-size: 14px; color: #6f5a64">
+      It works once. If you did not open an account, you can forget this email.
+    </p>
+  </div>
+</div>

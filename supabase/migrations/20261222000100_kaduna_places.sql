@@ -437,6 +437,7 @@ create or replace function app_private.setting_rule(p_key text) returns table(ki
     ('boost_enabled', 'bool', null, null, null),
     ('boost_day_price_kobo', 'int', 10000, 10000000, null),
     ('cart_reminders_enabled', 'bool', null, null, null),
+    ('birthday_gift_kobo', 'int', 0, 1000000, null),
     ('monthly_goal_kobo', 'int', 1000000, 999999999999, null)
   ) as r(key, kind, lo, hi, choices) where r.key = p_key
 $$;

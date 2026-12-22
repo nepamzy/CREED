@@ -1,6 +1,7 @@
 'use client'
-import { formatNaira } from '@/lib/money'
 import { useState } from 'react'
+import { CASE_TYPES } from '@/lib/case-words'
+import { formatNaira } from '@/lib/money'
 import { ActionForm } from '@/components/forms/action-form'
 import { Checkbox, Input, Select, Textarea } from '@/components/ui/fields'
 import { Money } from '@/components/ui/money'
@@ -16,7 +17,6 @@ import {
   refundExecuteAction,
   refundReconcileAction,
   refundReviewAction,
-  requestRefundCustomerAction,
   requestReturnAction,
   returnDecideAction,
 } from '@/server/modules/support/actions'
@@ -43,10 +43,9 @@ function ItemPicker({
       <legend className="text-sm font-semibold">Choose the items</legend>
       {rows.map((i) => (
         <div key={i.id} className="flex flex-wrap items-center gap-3">
-          <Checkbox label={`${i.name} · `} name={`item_${i.id}`} />
-          <Money kobo={i.unit_price_kobo} />
+          <Checkbox label={`${i.name}, ${formatNaira(i.unit_price_kobo)}`} name={`item_${i.id}`} />
           <label className="flex items-center gap-2 text-sm">
-            Quantity
+            How many
             <input
               type="number"
               name={`qty_${i.id}`}
@@ -56,66 +55,11 @@ function ItemPicker({
               className="touch-target w-20 rounded-[var(--radius-control)] border border-line-strong bg-card px-2 py-1.5"
               aria-label={`Quantity of ${i.name}`}
             />
-            <span className="text-muted">(up to {i[field]})</span>
+            <span className="text-muted">of {i[field]}</span>
           </label>
         </div>
       ))}
     </fieldset>
-  )
-}
-
-export function CustomerRefundForm({
-  orderId,
-  items,
-  refundableKobo,
-  existing,
-}: {
-  orderId: string
-  items: ItemBalance[]
-  refundableKobo: number
-  existing: number
-}) {
-  const key = useKey(existing)
-  const [scope, setScope] = useState<'full' | 'items'>('full')
-  return (
-    <ActionForm
-      action={requestRefundCustomerAction}
-      submitLabel="Send refund request"
-      pendingLabel="Sending…"
-    >
-      <input type="hidden" name="orderId" value={orderId} />
-      <input type="hidden" name="key" value={key} />
-      <input type="hidden" name="scope" value={scope} />
-      <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold">What do you want refunded?</legend>
-        <label className="touch-target flex items-center gap-3">
-          <input
-            type="radio"
-            checked={scope === 'full'}
-            onChange={() => setScope('full')}
-            name="scope_ui"
-          />
-          <span>
-            Everything still refundable (<Money kobo={refundableKobo} />)
-          </span>
-        </label>
-        <label className="touch-target flex items-center gap-3">
-          <input
-            type="radio"
-            checked={scope === 'items'}
-            onChange={() => setScope('items')}
-            name="scope_ui"
-          />
-          <span>Only some items</span>
-        </label>
-      </fieldset>
-      {scope === 'items' && <ItemPicker items={items} field="refund_left" />}
-      <Textarea label="What went wrong?" name="reason" required minLength={5} maxLength={500} />
-      <p className="text-sm text-muted">
-        This sends a request. It is not a refund until our team has reviewed and approved it, and
-        you will see each step here.
-      </p>
-    </ActionForm>
   )
 }
 
@@ -132,8 +76,9 @@ export function CustomerReturnForm({
   return (
     <ActionForm
       action={requestReturnAction}
-      submitLabel="Send return request"
+      submitLabel="Ask to return it"
       pendingLabel="Sending…"
+      variant="secondary"
     >
       <input type="hidden" name="orderId" value={orderId} />
       <input type="hidden" name="key" value={key} />
@@ -146,26 +91,21 @@ export function CustomerReturnForm({
         maxLength={500}
       />
       <p className="text-sm text-muted">
-        Do not send anything back until support approves the return.
+        Keep the item until we say yes. Then take it back to the shop yourself.
       </p>
     </ActionForm>
   )
 }
 
-export const CASE_TYPES: [string, string][] = [
-  ['missing_item', 'An item is missing'],
-  ['wrong_item', 'I got the wrong item'],
-  ['damaged', 'An item is damaged'],
-  ['not_received', 'I did not receive my order'],
-  ['quality', 'Quality problem'],
-  ['delivery_problem', 'Problem with the delivery'],
-  ['other', 'Something else'],
-]
-
 export function OpenCaseForm({ orderId, existing }: { orderId: string; existing: number }) {
   const key = useKey(existing)
   return (
-    <ActionForm action={openCaseAction} submitLabel="Send report" pendingLabel="Sending…">
+    <ActionForm
+      action={openCaseAction}
+      submitLabel="Send my report"
+      pendingLabel="Sending…"
+      size="lg"
+    >
       <input type="hidden" name="orderId" value={orderId} />
       <input type="hidden" name="key" value={key} />
       <Select label="What is the problem?" name="type" required defaultValue="missing_item">
@@ -176,7 +116,8 @@ export function OpenCaseForm({ orderId, existing }: { orderId: string; existing:
         ))}
       </Select>
       <Textarea
-        label="Tell us what happened"
+        label="In your own words"
+        hint="What did you order, and what came?"
         name="description"
         required
         minLength={10}
@@ -188,9 +129,9 @@ export function OpenCaseForm({ orderId, existing }: { orderId: string; existing:
 
 export function StatementForm({ caseId, staff }: { caseId: string; staff?: boolean }) {
   return (
-    <ActionForm action={addStatementAction} submitLabel="Add statement" pendingLabel="Saving…">
+    <ActionForm action={addStatementAction} submitLabel="Send" pendingLabel="Sending…">
       <input type="hidden" name="caseId" value={caseId} />
-      <Textarea label="Your statement" name="body" required minLength={3} maxLength={1000} />
+      <Textarea label="Write something" name="body" required minLength={3} maxLength={1000} />
       {staff && <Checkbox label="Internal note (only staff can see it)" name="internal" />}
     </ActionForm>
   )

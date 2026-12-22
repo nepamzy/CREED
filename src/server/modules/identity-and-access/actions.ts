@@ -42,9 +42,16 @@ const emailSchema = z
 const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.'
 const CHECK_EMAIL = 'We sent a code to your email.'
 
-/** The part every sign-up shares: name, phone, email, password and the promise to be 18 or older. */
+/** The part every sign-up shares: name, birthday, phone, email, password and agreeing to the terms. */
 function readAccount(fd: FormData):
-  | { ok: true; fullName: string; phone: string; email: string; password: string }
+  | {
+      ok: true
+      fullName: string
+      phone: string
+      birthday: string
+      email: string
+      password: string
+    }
   | { ok: false; state: FormState } {
   const typed = String(fd.get('email') ?? '').slice(0, 254)
   const no = (field: string, error: string) => ({
@@ -54,6 +61,11 @@ function readAccount(fd: FormData):
   const person = parsePerson({
     fullName: String(fd.get('fullName') ?? ''),
     phone: String(fd.get('phone') ?? ''),
+    birthday: {
+      day: String(fd.get('birthDay') ?? ''),
+      month: String(fd.get('birthMonth') ?? ''),
+      year: String(fd.get('birthYear') ?? ''),
+    },
   })
   if (!person.ok) return no(person.field, person.error)
   const email = emailSchema.safeParse(typed.trim())
@@ -61,12 +73,11 @@ function readAccount(fd: FormData):
   const password = String(fd.get('password') ?? '')
   const weak = passwordProblem(password)
   if (weak) return no('password', weak)
-  if (fd.get('adult') !== 'on')
-    return no('adult', 'Tick the box to say you are 18 or older and agree to the terms.')
+  if (fd.get('agree') !== 'on') return no('agree', 'Tick the box to agree to the terms.')
   return { ...person, email: email.data, password }
 }
 
-/** A new customer. Asked for a name, a phone number, an email and a password, and nothing else. */
+/** A new customer. Asked for a name, a birthday, a phone number, an email and a password, and nothing else. */
 export async function signUpAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const a = readAccount(fd)
   if (!a.ok) return a.state
@@ -149,7 +160,8 @@ export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise
     const joined = await joinShopAsRider(userId, code, a, r.rider)
     if (!joined.ok) logger.warn('rider code not applied at sign-up')
   }
-  if (opened.state === 'signed_in') redirect((await settleNewAccount(opened.user)) ?? '/rider-apply')
+  if (opened.state === 'signed_in')
+    redirect((await settleNewAccount(opened.user)) ?? '/rider-apply')
   return { ok: true, email: a.email, message: CHECK_EMAIL }
 }
 
@@ -180,7 +192,11 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     if (error?.code === 'email_not_confirmed') {
       await sendCodeAgain(email)
       // the page then shows the box for the code
-      return { ok: true, email, message: 'Your email is not confirmed yet. We sent you a new code.' }
+      return {
+        ok: true,
+        email,
+        message: 'Your email is not confirmed yet. We sent you a new code.',
+      }
     }
     await recordSecurityEvent(null, 'auth.login_failed', { email_hash: emailKey.slice(0, 16) })
     return {
@@ -238,13 +254,15 @@ export async function confirmEmailCodeAction(
   for (const type of ['signup', 'email', 'magiclink'] as const) {
     const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type })
     if (!error && data.user) {
-      const going = (await takeJoiner(email))?.next ?? safeNextPath(String(formData.get('next') ?? ''))
+      const going =
+        (await takeJoiner(email))?.next ?? safeNextPath(String(formData.get('next') ?? ''))
       const task = await settleNewAccount(data.user)
       return finishSignIn(task ?? going, data.user.user_metadata?.intended_role)
     }
   }
   return {
-    error: 'That code is not right, or it has run out. Use the newest email, or ask for a new code.',
+    error:
+      'That code is not right, or it has run out. Use the newest email, or ask for a new code.',
     email,
   }
 }
