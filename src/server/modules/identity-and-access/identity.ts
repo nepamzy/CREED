@@ -2,7 +2,7 @@ import 'server-only'
 import { createHmac } from 'node:crypto'
 import { pickupCodeSecret } from '@/lib/env'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { encryptField } from '@/server/security/field-crypto'
+import { decryptField, encryptField } from '@/server/security/field-crypto'
 import { parseSignature } from '@/server/modules/orders-and-state-machine/signature'
 import { signaturesMatch } from './signature-match'
 
@@ -84,4 +84,21 @@ export async function saveProfileDetails(
     .update({ display_name: a.fullName.slice(0, 80) })
     .eq('id', userId)
   return true
+}
+
+/** The name and phone number a person gave, read back for their own applications. Null when they never gave one. */
+export async function profileDetails(
+  userId: string,
+): Promise<{ fullName: string; phone: string } | null> {
+  const { data } = await createSupabaseServiceClient()
+    .from('profile_details')
+    .select('full_name, phone_cipher')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (!data?.phone_cipher) return null
+  try {
+    return { fullName: data.full_name, phone: decryptField(data.phone_cipher) }
+  } catch {
+    return null
+  }
 }

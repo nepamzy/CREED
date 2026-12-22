@@ -1,39 +1,47 @@
 import type { Metadata } from 'next'
+import { Wrap } from '@/components/shells/store-shell'
 import { ButtonLink } from '@/components/ui/button'
-import { Card, PageHeader } from '@/components/ui/card'
+import { Icon, type IconName } from '@/components/ui/icons'
 
-export const metadata: Metadata = { title: 'Application successful' }
+export const metadata: Metadata = { title: 'Your shop is ready to set up', robots: { index: false } }
 export const dynamic = 'force-dynamic'
 
-/** Shown to a new shop owner right after the e-mail is confirmed: the application is in and the shop is theirs to set up. */
+const TODO: { icon: IconName; name: string; text: string }[] = [
+  { icon: 'bag', name: 'Your items', text: 'Pick common ones from our list with photos, or add your own.' },
+  { icon: 'clock', name: 'Opening hours', text: 'So customers know when you can take an order.' },
+  { icon: 'bank', name: 'Your bank account', text: 'Without it we cannot send you your money.' },
+  { icon: 'camera', name: 'A banner', text: 'The first thing people see when they open your shop.' },
+]
+
+/** The application is in and the shop is theirs to fill, straight after the email was confirmed. */
 export default function ShopApplied() {
   return (
-    <>
-      <PageHeader title="Application successful" subtitle="Welcome to your shop on Creed" />
-      <Card className="max-w-xl space-y-4">
-        <p className="text-lg font-semibold">
-          Your email is confirmed and your application has been sent. 🎉
+    <Wrap className="py-10 lg:py-16">
+      <div className="mx-auto max-w-2xl">
+        <h1 className="max-w-[16ch] text-3xl font-extrabold leading-tight sm:text-[2.6rem]">
+          Your shop is ready to set up.
+        </h1>
+        <p className="mt-3 text-lg text-muted">
+          We have your application. Customers see your shop as soon as Creed has checked it, so fill
+          it now and you are ready to sell that day.
         </p>
-        <p>
-          Your shop is ready for you to fill in. Sign in to open your shop dashboard and add the
-          details that make it yours:
-        </p>
-        <ul className="list-disc space-y-1 pl-6">
-          <li>your shop banner and opening hours</li>
-          <li>your items and their prices</li>
-          <li>your bank account for splits (this is essential, so your share can reach you)</li>
+        <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          {TODO.map((t) => (
+            <li key={t.name} className="flex gap-4">
+              <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-cuke-400">
+                <Icon name={t.icon} size={24} />
+              </span>
+              <div>
+                <h2 className="font-sans font-bold">{t.name}</h2>
+                <p className="text-muted">{t.text}</p>
+              </div>
+            </li>
+          ))}
         </ul>
-        <p
-          role="note"
-          className="rounded-[var(--radius-control)] border-l-4 border-gold-500 bg-gold-50 px-3 py-2 font-semibold"
-        >
-          You can set everything up now, but customers cannot see your shop or order from it until
-          we give the final approval. We will email you as soon as that happens.
-        </p>
-        <ButtonLink href="/login?next=%2Fvendor" variant="fresh">
-          Sign in to my shop
+        <ButtonLink href="/vendor" size="lg" className="mt-9">
+          Set up my shop
         </ButtonLink>
-      </Card>
-    </>
+      </div>
+    </Wrap>
   )
 }

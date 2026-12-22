@@ -7,16 +7,17 @@ import {
 } from 'react'
 import { cn } from './cn'
 
-const control =
+/** How every box that takes text looks. */
+export const control =
   'block min-h-13 w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base text-ink placeholder:text-muted/80 aria-[invalid=true]:border-danger-700'
 
 type FieldShell = {
-  label: string
+  label: ReactNode
   hint?: string
   error?: string
   children: (ids: { id: string; describedBy?: string; invalid: boolean }) => ReactNode
 }
-function Field({ label, hint, error, children }: FieldShell) {
+export function Field({ label, hint, error, children }: FieldShell) {
   const id = useId()
   const describedBy =
     [hint ? `${id}-hint` : '', error ? `${id}-err` : ''].filter(Boolean).join(' ') || undefined
@@ -40,7 +41,7 @@ function Field({ label, hint, error, children }: FieldShell) {
   )
 }
 
-type Common = { label: string; hint?: string; error?: string }
+type Common = { label: ReactNode; hint?: string; error?: string }
 export function Input({
   label,
   hint,
@@ -110,25 +111,36 @@ export function Textarea({
 }
 export function Checkbox({
   label,
+  error,
   className,
   ...props
-}: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: ReactNode; error?: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId()
   return (
-    <label className="touch-target flex cursor-pointer items-center gap-3 text-base">
-      <input
-        type="checkbox"
-        className={cn('size-5 accent-[var(--color-brand-700)]', className)}
-        {...props}
-      />
-      <span>{label}</span>
-    </label>
+    <div>
+      <label className="touch-target flex cursor-pointer items-start gap-3 py-1.5 text-base">
+        <input
+          type="checkbox"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-err` : undefined}
+          className={cn('mt-0.5 size-5 shrink-0 accent-[var(--color-brand-700)]', className)}
+          {...props}
+        />
+        <span>{label}</span>
+      </label>
+      {error && (
+        <p id={`${id}-err`} role="alert" className="text-sm font-semibold text-danger-700">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }
 export function Radio({
   label,
   className,
   ...props
-}: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="touch-target flex cursor-pointer items-center gap-3 text-base">
       <input

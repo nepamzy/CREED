@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { pushConfig } from '@/server/modules/engagement/push'
+import { AppOffer, type OfferTo } from './app-offer'
 import { StoreFooter } from './store-footer'
 import { StoreHeader } from './store-header'
 import { StoreTabs, type StoreTab } from './store-tabs'
@@ -46,9 +48,17 @@ const TABS: Record<'visitor' | 'customer' | 'vendor' | 'rider' | 'admin', StoreT
   ],
 }
 
+const OFFER: Record<ReturnType<typeof experienceOf>, OfferTo> = {
+  customer: 'customer',
+  vendor: 'shop',
+  rider: 'rider',
+  admin: 'admin',
+}
+
 /** The shop front's frame, for visitors and for everything a customer does. Pages bring their own width and side space. */
 export async function StoreShell({ children }: { children: ReactNode }) {
   const who = await loadPrincipal()
+  const role = who.authenticated ? experienceOf(who) : 'visitor'
   return (
     <div className="flex min-h-dvh flex-col">
       <StoreHeader />
@@ -56,7 +66,11 @@ export async function StoreShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <StoreFooter />
-      <StoreTabs tabs={TABS[who.authenticated ? experienceOf(who) : 'visitor']} />
+      <StoreTabs tabs={TABS[role]} />
+      <AppOffer
+        publicKey={pushConfig()?.publicKey ?? null}
+        to={role === 'visitor' ? role : OFFER[role]}
+      />
     </div>
   )
 }

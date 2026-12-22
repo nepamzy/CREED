@@ -1,8 +1,7 @@
 import type { Metadata } from 'next'
-import { ResetPasswordForm } from '@/components/auth/forms'
-import { Card } from '@/components/ui/card'
+import { ResetPasswordForm } from '@/components/auth/password-forms'
 
-export const metadata: Metadata = { title: 'Choose a new password' }
+export const metadata: Metadata = { title: 'Choose a new password', robots: { index: false } }
 export default async function ResetPasswordPage({
   searchParams,
 }: {
@@ -10,13 +9,13 @@ export default async function ResetPasswordPage({
 }) {
   const email = ((await searchParams).email ?? '').slice(0, 254)
   return (
-    <Card>
-      <h1 className="mb-2 text-2xl font-bold">Check your email</h1>
-      <p className="mb-4 text-muted">
-        If that email has an account, we sent a 6-digit code. Enter it with your new password and
-        you will be signed in.
+    <>
+      <h1 className="text-2xl font-bold sm:text-3xl">Choose a new password</h1>
+      <p className="mb-6 mt-2 text-muted">
+        If that email has an account, a 6-digit code is on its way. Type it here with your new
+        password and you are signed in.
       </p>
       <ResetPasswordForm email={email} />
-    </Card>
+    </>
   )
 }

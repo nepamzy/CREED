@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { ChallengeForm, type FactorRow } from '@/components/auth/mfa'
-import { Card } from '@/components/ui/card'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { safeNextPath } from '@/server/modules/identity-and-access/policy'
@@ -26,9 +25,9 @@ export default async function ChallengePage({
     createdAt: f.created_at,
   }))
   return (
-    <Card>
-      <h1 className="text-2xl font-bold">Enter your code</h1>
-      <p className="mb-4 mt-1 text-muted">
+    <>
+      <h1 className="text-2xl font-bold sm:text-3xl">Enter your code</h1>
+      <p className="mb-6 mt-2 text-muted">
         Open your authenticator app and type the 6-digit code for Creed.
       </p>
       <ChallengeForm factors={factors} next={next} />
@@ -36,6 +35,6 @@ export default async function ChallengePage({
         Lost your phone? Use your backup authenticator if you added one. Otherwise contact support;
         we cannot bypass this step for you.
       </p>
-    </Card>
+    </>
   )
 }

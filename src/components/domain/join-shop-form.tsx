@@ -1,43 +1,51 @@
 'use client'
-import { useActionState, useState } from 'react'
-import { CodeBoxes } from '@/components/domain/code-boxes'
-import { Alert } from '@/components/ui/alert'
+import { useState } from 'react'
+import { FormNote } from '@/components/forms/form-note'
+import { useForm } from '@/components/forms/use-form'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/fields'
+import { OtpCode } from '@/components/ui/otp-code'
 import { joinShopWithCodeAction } from '@/server/modules/riders/actions'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 
-/** Type the shop's rider code (and your name and phone) to become one of that shop's riders. */
-export function JoinShopForm({ defaultName }: { defaultName?: string }) {
-  const [state, action, pending] = useActionState<ActionState, FormData>(joinShopWithCodeAction, {})
+/** Type the shop's code (and your name and phone) to become one of that shop's riders. */
+export function JoinShopForm({ person }: { person?: { fullName: string; phone: string } }) {
+  const { state, pending, form } = useForm<ActionState>(joinShopWithCodeAction, {})
   const [code, setCode] = useState('')
+  const at = (f: string) => (state.field === f ? state.error : undefined)
   return (
-    <form action={action} className="space-y-4" noValidate>
-      {state.error && <Alert tone="danger">{state.error}</Alert>}
-      <CodeBoxes
+    <form {...form} className="space-y-5" noValidate>
+      <FormNote error={state.field === 'shopCode' || !state.field ? state.error : undefined} />
+      <OtpCode
+        name="shopCode"
+        label="The shop’s code"
         value={code}
         onChange={setCode}
-        label="Your shop's rider code"
-        idPrefix="shop-code"
         length={6}
+        status={pending ? 'checking' : state.field === 'shopCode' ? 'bad' : 'idle'}
+        hint="The shop makes it under My riders. It works once and lasts ten minutes."
       />
-      <input type="hidden" name="shopCode" value={code} />
       <Input
-        label="Full name"
+        label="Your name"
         name="fullName"
-        required
-        minLength={2}
-        maxLength={80}
-        defaultValue={defaultName}
         autoComplete="name"
+        maxLength={80}
+        required
+        defaultValue={person?.fullName}
+        error={at('fullName')}
       />
-      <Input label="Phone number" name="phone" type="tel" inputMode="tel" required />
-      <p className="text-sm text-muted">
-        Ask the shop to tap Generate code for a new rider. The code has 6 digits, works once and
-        lasts 10 minutes.
-      </p>
-      <Button type="submit" variant="fresh" disabled={pending || code.length < 6}>
-        {pending ? 'Joining…' : 'Join this shop as a rider'}
+      <Input
+        label="Phone number"
+        name="phone"
+        type="tel"
+        inputMode="tel"
+        autoComplete="tel"
+        required
+        defaultValue={person?.phone}
+        error={at('phone')}
+      />
+      <Button type="submit" variant="secondary" size="lg" disabled={pending || code.length < 6}>
+        {pending ? 'Joining…' : 'Join this shop'}
       </Button>
     </form>
   )

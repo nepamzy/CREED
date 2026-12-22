@@ -7,6 +7,8 @@ export type BillLine = {
   /** money off: shown green with a minus */
   off?: boolean
   note?: string
+  /** said instead of a sum that is not known yet */
+  text?: string
 }
 
 /** A bill that looks like the receipt it becomes: torn at the bottom, the sum at the end. */
@@ -34,9 +36,15 @@ export function Bill({
                 {l.label}
                 {l.note && <span className="block text-sm text-muted">{l.note}</span>}
               </dt>
-              <dd className={cn('nums shrink-0', l.off && 'font-semibold text-leaf-600')}>
-                {l.off ? '−' : ''}
-                {l.kobo === 0 && !l.off ? 'Free' : formatNaira(l.kobo)}
+              <dd
+                className={cn(
+                  'nums shrink-0',
+                  l.off && 'font-semibold text-leaf-600',
+                  l.text && 'text-muted',
+                )}
+              >
+                {l.text ??
+                  `${l.off ? '−' : ''}${l.kobo === 0 && !l.off ? 'Free' : formatNaira(l.kobo)}`}
               </dd>
             </div>
           ))}

@@ -1,10 +1,12 @@
 'use client'
-import { useActionState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/components/ui/cn'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
+import { FormNote } from './form-note'
+import { useForm } from './use-form'
 
-/** A form bound to a server action with an accessible success/error message area. */
+/** A form bound to a server action with an accessible success/error message area. What was typed stays when something is wrong. */
 export function ActionForm({
   action,
   children,
@@ -25,25 +27,10 @@ export function ActionForm({
   variant?: 'primary' | 'secondary' | 'fresh' | 'danger'
   size?: 'sm' | 'md' | 'lg'
 }) {
-  const [state, formAction, pending] = useActionState(action, {} as ActionState)
+  const { state, pending, form } = useForm<ActionState>(action, {}, { clear: true })
   return (
-    <form action={formAction} className={cn('space-y-4', className)}>
-      {state.error && (
-        <p
-          role="alert"
-          className="rounded-2xl bg-danger-50 px-4 py-3 font-semibold text-danger-700"
-        >
-          {state.error}
-        </p>
-      )}
-      {state.message && (
-        <p
-          role="status"
-          className="rounded-2xl bg-success-50 px-4 py-3 font-semibold text-success-700"
-        >
-          {state.message}
-        </p>
-      )}
+    <form {...form} className={cn('space-y-4', className)}>
+      <FormNote error={state.error} message={state.message} />
       {children}
       {!hideSubmit && (
         <Button

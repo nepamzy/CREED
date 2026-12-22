@@ -7,44 +7,35 @@ import type { ReactNode } from 'react'
 import { OfflineBanner } from '@/components/ui/states'
 import { RegisterServiceWorker } from '@/components/register-sw'
 import { OrderingNotice } from '@/components/domain/ordering-notice'
-import { AppBar } from '@/components/app-bar'
 import { PushRebind } from '@/components/push-rebind'
 import { NotificationSound } from '@/components/notification-sound'
 import { pushConfig } from '@/server/modules/engagement/push'
 import { ToastProvider } from '@/components/ui/toast'
+import { siteUrl } from '@/lib/site'
 import './globals.css'
 
-const SITE = process.env.SITE_URL ?? 'https://creed-market.vercel.app'
+const TITLE = 'Creed: everything Kaduna sells, signed for at your door'
+const ABOUT =
+  'Shops across Kaduna in one place. See the full price with delivery before you pay, then sign for your order when it arrives.'
+const PICTURE = { url: '/brand/share.jpg', width: 1200, height: 630, alt: 'Creed, shopping in Kaduna' }
 
 export const metadata: Metadata = {
-  metadataBase: new URL(SITE),
-  title: { default: 'Creed: Shop. Order. Receive.', template: '%s | Creed' },
-  description: 'Order from vendors for pickup or delivery.',
+  metadataBase: new URL(siteUrl()),
+  title: { default: TITLE, template: '%s | Creed' },
+  description: ABOUT,
   openGraph: {
     type: 'website',
     siteName: 'Creed',
-    title: 'Creed: Shop. Order. Receive.',
-    description: 'Order from campus vendors for pickup or delivery.',
+    title: TITLE,
+    description: ABOUT,
     locale: 'en_NG',
-    images: [
-      {
-        url: '/brand/share.jpg',
-        width: 1200,
-        height: 630,
-        alt: 'Creed: Shop. Order. Receive.',
-      },
-    ],
+    images: [PICTURE],
   },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Creed',
-    description: 'Order from campus vendors for pickup or delivery.',
-    images: ['/brand/share.jpg'],
-  },
+  twitter: { card: 'summary_large_image', title: TITLE, description: ABOUT, images: [PICTURE.url] },
   manifest: '/manifest.webmanifest',
   applicationName: 'Creed',
 }
-export const viewport: Viewport = { themeColor: '#0b2a5c', width: 'device-width', initialScale: 1 }
+export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width', initialScale: 1 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection() // CSP nonces require per-request (dynamic) rendering
@@ -58,7 +49,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           Skip to main content
         </a>
         <OrderingNotice />
-        <AppBar publicKey={pushConfig()?.publicKey ?? null} />
         <OfflineBanner />
         <NotificationSound />
         <PushRebind publicKey={pushConfig()?.publicKey ?? null} />

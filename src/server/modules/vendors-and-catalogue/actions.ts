@@ -1,6 +1,5 @@
 'use server'
 
-import { parseIdCard, saveIdCard } from '@/server/modules/identity-and-access/id-card'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import {
   notifyApplicationDecision,
@@ -10,7 +9,9 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { parsePerson } from '@/server/modules/identity-and-access/signup-details'
 import {
   dbFailed,
   done,
@@ -21,22 +22,14 @@ import {
   text,
   type ActionState,
 } from '@/server/modules/shared/action-helpers'
+import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { STARTER_ITEMS, startersFor } from '@/lib/starter-catalogue'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { makeTemporaryPassword } from '@/lib/temp-password'
 import { parseAutoReady } from '@/lib/auto-ready'
 import { buildHoursJson } from './hours'
 import { parseOptionGroups } from './options'
-import { parseVendorChoices } from './vendor-choices'
-
-/** A delivery fee typed in naira, 0 to 500 (the most any shop may charge), as kobo. null when it is missing or out of range. */
-function deliveryFeeKobo(raw: FormDataEntryValue | null): number | null {
-  const t = String(raw ?? '').trim()
-  if (!/^[0-9]{1,3}(\.[0-9]{1,2})?$/.test(t)) return null
-  const kobo = Math.round(Number(t) * 100)
-  return kobo >= 0 && kobo <= 50000 ? kobo : null
-}
+import { parseShopDetails } from './shop-details'
 
 const uuid = z.uuid()
 const VENDOR = { roles: ['vendor_owner', 'vendor_staff'] as const, aal: 'aal2' as const }
@@ -50,80 +43,33 @@ const asReq = (r: {
 export async function submitApplicationAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate({ roles: ['customer'], aal: 'aal2' })
   if ('state' in g) return g.state
+  const [categories, areas] = await Promise.all([listCategories(), listAreas()])
+  const s = parseShopDetails(fd, { categories, areas })
+  if (!s.ok) return failed(s.error, s.field)
+  const person = parsePerson({ fullName: text(fd, 'fullName', 120), phone: text(fd, 'phone', 30) })
+  if (!person.ok) return failed(person.error, person.field)
+  if (fd.get('accept') !== 'on')
+    return failed('Tick the box to agree to the shop agreement.', 'accept')
   if (!(await rateLimit(`apply:${g.who.userId}`, 86400, 5)))
     return failed('Too many applications today. Please try again tomorrow.')
-  const { listCategories } = await import('./public')
-  const choices = parseVendorChoices(fd, await listCategories())
-  if (!choices.ok) return failed(choices.error)
-  // the owner's own details: full name, phone and date of birth (18 or older)
-  const { parseSignupDetails } = await import('@/server/modules/identity-and-access/signup-details')
-  const { saveProfileDetails } = await import('@/server/modules/identity-and-access/identity')
-  const details = parseSignupDetails({
-    fullName: String(fd.get('fullName') ?? ''),
-    phone: String(fd.get('phone') ?? ''),
-    dateOfBirth: String(fd.get('dob') ?? ''),
-  })
-  if (!details.ok) return failed(details.error)
-  const auto = parseAutoReady(fd)
-  if (!auto.ok) return failed(auto.error)
-  const fee = deliveryFeeKobo(fd.get('deliveryFee'))
-  if (fee === null) return failed('Enter your delivery fee: from 0 to 500 naira.')
-  // a student sends pictures of the new ID card; they are saved first, so an application never exists without them
-  if (choices.type === 'student') {
-    const card = parseIdCard(fd)
-    if (!card.ok) return failed(card.error)
-    const saved = await saveIdCard('vendor', card)
-    if (saved.error)
-      return dbFailed(saved.error, 'We could not save your ID card pictures. Please try again.')
-  }
-  if (g.who.userId) await saveProfileDetails(g.who.userId, { ...details, interestIds: [] })
+  if (g.who.userId) await saveProfileDetails(g.who.userId, person)
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('submit_vendor_application', {
-    p_business_name: text(fd, 'businessName', 80),
-    p_phone: text(fd, 'phone', 20),
-    p_category: choices.main,
-    p_description: text(fd, 'description', 500),
-    p_pickup: text(fd, 'pickup', 200),
-    p_accept: fd.get('accept') === 'on',
-    p_extra_categories: choices.extras,
-    p_other_category: choices.other,
-    p_vendor_type: choices.type,
-    p_shop_place: choices.place,
+    p_business_name: s.shop.businessName,
+    p_phone: person.phone,
+    p_category: s.shop.main,
+    p_description: s.shop.description,
+    p_pickup: s.shop.pickup,
+    p_accept: true,
+    p_extra_categories: s.shop.extras,
+    p_other_category: s.shop.other,
+    p_area: s.shop.areaId,
+    p_delivery_by: s.shop.deliveryBy,
   })
-  if (error)
-    return dbFailed(
-      error,
-      'Please check the form: name 2-80 characters, a valid phone number, a description of at least 10 characters.',
-    )
-  // the shop's own delivery fee travels with the application and becomes the shop's fee when it is approved
-  await createSupabaseServiceClient()
-    .from('vendor_applications')
-    .update({ delivery_fee_kobo: fee })
-    .eq('applicant_id', g.who.userId)
-    .eq('status', 'pending')
-  // the shop (waiting for approval) was opened with the application: give it the same fee and automatic-ready choice
-  await createSupabaseServiceClient()
-    .from('vendors')
-    .update({
-      delivery_fee_kobo: fee,
-      ...(auto.value.enabled
-        ? { auto_ready_enabled: true, auto_ready_minutes: auto.value.minutes }
-        : {}),
-    })
-    .eq('owner_id', g.who.userId)
-    .eq('status', 'pending')
-  if (auto.value.enabled) {
-    const saved = await sb.rpc('application_set_auto_ready', {
-      p_enabled: true,
-      p_minutes: auto.value.minutes,
-    })
-    if (saved.error)
-      logger.warn('auto ready not saved with the application', { code: saved.error.code })
-  }
-  notifyAdmin({ type: 'vendor_application', businessName: text(fd, 'businessName', 80) })
+  if (error) return dbFailed(error, 'We could not open your shop. Please try again.')
+  notifyAdmin({ type: 'vendor_application', businessName: s.shop.businessName })
   notifyApplicationReceived((await sb.auth.getUser()).data.user?.email, 'vendor')
-  revalidatePath('/apply')
-  return done('Application received. An administrator will review it.')
+  redirect('/shop-applied')
 }
 
 // ---------------------------------------------------------------- admin
@@ -258,14 +204,6 @@ export async function saveProfileAction(_p: ActionState, fd: FormData): Promise<
     p_prep: int(fd, 'prep') ?? 20,
   })
   if (error) return dbFailed(error, 'Check the phone number and preparation time (1-240 minutes).')
-  const fee = deliveryFeeKobo(fd.get('deliveryFee'))
-  if (fee === null) return failed('Your delivery fee must be from 0 to 500 naira.')
-  const feeSaved = await sb.rpc('vendor_set_delivery_fee', { p_vendor: v, p_kobo: fee })
-  if (feeSaved.error)
-    return dbFailed(
-      feeSaved.error,
-      'Only the shop owner can change the delivery fee (0 to 500 naira).',
-    )
   revalidatePath('/vendor/profile')
   return done('Profile saved.')
 }
@@ -310,7 +248,7 @@ export async function addStaffAction(_p: ActionState, fd: FormData): Promise<Act
   if (error) return dbFailed(error)
   revalidatePath('/vendor/profile')
   // Same answer whether or not the person has an account (no account lookup oracle).
-  return done('If that person has an Creed account, they now have staff access.')
+  return done('If that person has a Creed account, they now have staff access.')
 }
 
 export async function removeStaffAction(fd: FormData): Promise<void> {
@@ -547,60 +485,6 @@ export async function saveAutoReadyAction(_p: ActionState, fd: FormData): Promis
 }
 
 // ---------------------------------------------------------------- the shop's own riders (owner)
-export async function addVendorRiderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
-  const g = await gate({ roles: ['vendor_owner'], aal: 'aal2' })
-  if ('state' in g) return g.state
-  const v = await vendorId(fd)
-  const name = text(fd, 'riderName', 60)
-  const email = text(fd, 'riderEmail', 254).toLowerCase()
-  const phone = text(fd, 'riderPhone', 20)
-  if (!v) return failed('That shop was not found.')
-  if (name.length < 2) return failed('Enter the rider’s name.')
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failed('Enter the rider’s e-mail address.')
-  if (!/^[0-9+() -]{7,20}$/.test(phone)) return failed('Enter the rider’s phone number.')
-  if (!(await rateLimit(`vendor-rider:${g.who.userId}`, 3600, 20)))
-    return failed('Too many riders added. Please try again later.')
-  const sb = await createSupabaseServerClient()
-  const reserved = await sb.rpc('vendor_rider_reserve', {
-    p_vendor: v,
-    p_name: name,
-    p_phone: phone,
-    p_email: email,
-  })
-  if (reserved.error)
-    return dbFailed(
-      reserved.error,
-      'You can have up to 20 riders. Remove one first, or check the details.',
-    )
-  const slot = reserved.data as { id: string; code: string }
-  // the account is made here; a password the shop can hand over is generated and shown once
-  const password = makeTemporaryPassword()
-  const svc = createSupabaseServiceClient()
-  const made = await svc.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { created_by_shop: true },
-  })
-  if (made.error || !made.data.user) {
-    await svc.rpc('vendor_rider_discard', { p_id: slot.id })
-    return failed(
-      /already|registered|exists/i.test(made.error?.message ?? '')
-        ? 'That e-mail already has an account. Use a different e-mail for this rider.'
-        : 'We could not create the account. Please try again.',
-    )
-  }
-  const bound = await svc.rpc('vendor_rider_bind', { p_id: slot.id, p_user: made.data.user.id })
-  if (bound.error) {
-    logger.error('rider account made but not linked', { code: bound.error.code })
-    return failed('The account was made but could not be linked. Please contact support.')
-  }
-  revalidatePath('/vendor/riders')
-  return done(
-    `Rider account made. Give the rider these three things (shown only now): E-mail ${email}, temporary password ${password}, rider code ${slot.code}.`,
-  )
-}
-
 export async function removeVendorRiderAction(fd: FormData): Promise<void> {
   const g = await gate({ roles: ['vendor_owner'], aal: 'aal2' })
   if ('state' in g) return

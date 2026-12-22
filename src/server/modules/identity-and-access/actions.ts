@@ -1,366 +1,156 @@
 'use server'
 
-import {
-  notifyPasswordChanged,
-  notifySignIn,
-  notifyWelcome,
-} from '@/server/modules/engagement/dispatch'
-import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
+import { createHmac, randomInt } from 'node:crypto'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { z } from 'zod'
-import { createHmac, randomInt } from 'node:crypto'
 import { after } from 'next/server'
+import { z } from 'zod'
 import { serverEnv, serviceEnv } from '@/lib/env'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { confirmEmail, resetCodeEmail } from '@/server/modules/engagement/email-templates'
-import { mailConfig, sendMail, sendMailDetailed } from '@/server/modules/engagement/mail'
-import { parseSignature } from '@/server/modules/orders-and-state-machine/signature'
-import { listCategories } from '@/server/modules/vendors-and-catalogue/public'
-import {
-  parseVendorChoices,
-  type VendorChoices,
-} from '@/server/modules/vendors-and-catalogue/vendor-choices'
-import { checkAccess, loadPrincipal } from './guard'
+import { pourBagIntoCart } from '@/server/modules/cart-and-checkout/merge'
+import { notifyPasswordChanged, notifySignIn } from '@/server/modules/engagement/dispatch'
+import { resetCodeEmail } from '@/server/modules/engagement/email-templates'
+import { mailConfig, sendMail } from '@/server/modules/engagement/mail'
+import { parseRiderDetails, parseShopCode } from '@/server/modules/riders/rider-details'
+import { joinShopAsRider } from '@/server/modules/riders/rider-from-signup'
+import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { checkInvite, vendorInviteOnly } from '@/server/modules/vendor-invites/invites'
-
-import { parseInterests, parseSignupDetails } from './signup-details'
-import {
-  PERSON_TYPES,
-  saveProfileDetails,
-  hasSignature,
-  normalizePhone,
-  parseIdCard,
-  saveRiderIdentity,
-  saveIdentity,
-  saveMatricNumber,
-  saveSignature,
-  validStudentId,
-  type PersonType,
-} from './identity'
-import {
-  parseShopDraft,
-  startShopFromSignup,
-  type ShopDraft,
-} from '@/server/modules/vendors-and-catalogue/shop-from-signup'
-import { experienceOf, homeFor, isPrivilegedRole, safeNextPath, signUpOutcome } from './policy'
-import {
-  checkCofounderInvite,
-  consumeCofounderInvite,
-} from '@/server/modules/cofounder/signup-link'
+import { parseShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
+import { checkAccess, loadPrincipal } from './guard'
+import { hasSignature } from './identity'
+import { takeJoiner } from './joiner'
+import { openAccount, sendCodeAgain, settleNewAccount } from './new-account'
+import { experienceOf, homeFor, isPrivilegedRole, safeNextPath } from './policy'
 import { clientIp, rateLimit, recordSecurityEvent, sha256Hex } from './security'
+import { parseFriendCode, parsePerson, passwordProblem } from './signup-details'
 
-export type FormState = { ok?: boolean; error?: string; message?: string; email?: string }
+/** `field` names the box an error belongs to, so the form can show it there. */
+export type FormState = {
+  ok?: boolean
+  error?: string
+  field?: string
+  message?: string
+  email?: string
+}
 
 const emailSchema = z
   .email('Enter a valid email address.')
   .max(254)
   .transform((e) => e.trim().toLowerCase())
-const passwordSchema = z
-  .string()
-  .min(10, 'Use at least 10 characters.')
-  .max(72, 'Use 72 characters or fewer.')
-  .regex(/[a-z]/, 'Include a lowercase letter.')
-  .regex(/[A-Z]/, 'Include an uppercase letter.')
-  .regex(/[0-9]/, 'Include a number.')
-
-const signUpSchema = z
-  .object({
-    email: emailSchema,
-    password: passwordSchema,
-    confirm: z.string(),
-    adult: z.literal('on', { error: 'Confirm that you are 18 years old or older to register.' }),
-    // What the person wants to do here. It only decides which application page they are shown after signing in;
-    // it never grants a role (vendors and riders are approved by an administrator).
-    intent: z.enum(['customer', 'vendor', 'rider', 'cofounder']).catch('customer'),
-  })
-  .refine((v) => v.password === v.confirm, {
-    message: 'Passwords do not match.',
-    path: ['confirm'],
-  })
-
 const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.'
+const CHECK_EMAIL = 'We sent a code to your email.'
 
-export async function signUpAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = signUpSchema.safeParse({
-    email: formData.get('email'),
-    password: formData.get('password'),
-    confirm: formData.get('confirm'),
-    adult: formData.get('adult'),
-    intent: formData.get('intent'),
+/** The part every sign-up shares: name, phone, email, password and the promise to be 18 or older. */
+function readAccount(fd: FormData):
+  | { ok: true; fullName: string; phone: string; email: string; password: string }
+  | { ok: false; state: FormState } {
+  const typed = String(fd.get('email') ?? '').slice(0, 254)
+  const no = (field: string, error: string) => ({
+    ok: false as const,
+    state: { field, error, email: typed },
   })
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Check your details.' }
-  const { email, password, intent } = parsed.data
-  // The signature chosen at sign-up, and (customers only) the kind of customer and, for students, the ID details.
-  const sig = parseSignature(String(formData.get('signature') ?? ''))
-  if (!sig.ok) return { error: 'Please sign in the signature box before creating your account.' }
-  let personType: PersonType | null = null
-  let studentId: string | undefined
-  let idCard: Buffer | undefined
-  // riders: matric number, phone number and the front and back of the NEW student ID card (only it has a QR code)
-  let rider: { matric: string; phone: string; front: Buffer; back: Buffer } | undefined
-  // riders AND student shop owners must give a matric number and the front and back of the NEW student ID card
-  const readFullId = (): { error: string } | NonNullable<typeof rider> => {
-    const matric = String(formData.get('studentId') ?? '').trim()
-    if (!validStudentId(matric)) return { error: 'Enter your matric number.' }
-    const phone = normalizePhone(String(formData.get('phone') ?? ''))
-    if (!phone) return { error: 'Enter a valid Nigerian phone number, for example 0803 123 4567.' }
-    const front = parseIdCard(String(formData.get('idCard') ?? ''))
-    if (!front.ok) return { error: 'Add a clear photo of the front of your ID card.' }
-    const back = parseIdCard(String(formData.get('idCardBack') ?? ''))
-    if (!back.ok) return { error: 'Add a clear photo of the back of your ID card.' }
-    return { matric, phone, front: front.jpeg, back: back.jpeg }
-  }
-  if (intent === 'rider') {
-    const r = readFullId()
-    if ('error' in r) return { error: r.error }
-    rider = r
-  }
-  // The co-founder signs up with a personal link that works once. The account has no special access until the owner
-  // grants the role; the link only decides who may create it.
-  const cofounderToken = String(formData.get('invite') ?? '').trim()
-  if (intent === 'cofounder') {
-    if (!(await rateLimit(`cofounderlink:ip:${await clientIp()}`, 3600, 20)))
-      return { error: TOO_MANY }
-    if (!(await checkCofounderInvite(cofounderToken)))
-      return {
-        error:
-          'This sign-up link is missing, already used or cancelled. Ask the founder for a new one.',
-      }
-    const r = readFullId()
-    if ('error' in r) return { error: r.error }
-    rider = r
-  }
-  // During the beta a shop can only sign up with a personal invitation link, and the link works once.
-  const inviteToken = String(formData.get('invite') ?? '').trim()
-  if (intent === 'vendor' && (await vendorInviteOnly())) {
-    if (!(await rateLimit(`invite:ip:${await clientIp()}`, 3600, 30))) return { error: TOO_MANY }
-    if (!(await checkInvite(inviteToken)))
-      return {
-        error:
-          'Shop sign-up is by invitation during our beta, and this invitation link is missing, already used or cancelled. Ask Creed for a new link.',
-      }
-  }
-  // vendors say who they are (a student, a shop AFIT already knows, or other) and what the shop sells (one or more categories)
-  let vendorChoices: Extract<VendorChoices, { ok: true }> | undefined
-  if (intent === 'vendor') {
-    const parsed = parseVendorChoices(formData, await listCategories())
-    if (!parsed.ok) return { error: parsed.error }
-    vendorChoices = parsed
-  }
-  const readStudent = (): string | null => {
-    studentId = String(formData.get('studentId') ?? '').trim()
-    if (!validStudentId(studentId)) return 'Enter your matric number.'
-    // the ID card photo is optional; a photo that cannot be used is simply not kept
-    const rawCard = String(formData.get('idCard') ?? '')
-    if (rawCard) {
-      const card = parseIdCard(rawCard)
-      if (card.ok) idCard = card.jpeg
-    }
-    return null
-  }
-  if (intent === 'customer') {
-    const t = String(formData.get('personType') ?? '')
-    if (!PERSON_TYPES.includes(t as PersonType))
-      return { error: 'Choose whether you are a student, military, a lecturer or other.' }
-    personType = t as PersonType
-    if (personType === 'student') {
-      const problem = readStudent()
-      if (problem) return { error: problem }
-    }
-  }
-  if (vendorChoices) {
-    // a vendor who is an AFIT student gives a matric number like any student; the others are kept as "other"
-    personType = vendorChoices.type === 'student' ? 'student' : 'other'
-    if (vendorChoices.type === 'student') {
-      const problem = readStudent()
-      if (problem) return { error: problem }
-      const r = readFullId()
-      if ('error' in r) return { error: r.error }
-      rider = r
-    }
-  }
-  // everyone: full name, phone number and date of birth (18 or older)
-  const details = parseSignupDetails({
-    fullName: String(formData.get('fullName') ?? ''),
-    phone: String(formData.get('phone') ?? ''),
-    dateOfBirth: String(formData.get('dob') ?? ''),
+  const person = parsePerson({
+    fullName: String(fd.get('fullName') ?? ''),
+    phone: String(fd.get('phone') ?? ''),
   })
-  if (!details.ok) return { error: details.error }
-  // a shop owner applies right here: the shop details are checked now and kept with the new account
-  let shopDraft: ShopDraft | undefined
-  if (vendorChoices) {
-    const sd = parseShopDraft(formData, vendorChoices, details.phone)
-    if (!sd.ok) return { error: sd.error }
-    shopDraft = sd.draft
-  }
-  // only customers are asked what they would like to shop (shops and riders are not)
-  let interestIds: string[] = []
-  if (intent === 'customer') {
-    const interests = parseInterests(
-      String(formData.get('interests') ?? ''),
-      (await listCategories()).map((c) => c.id),
-    )
-    if (!interests.ok) return { error: interests.error }
-    interestIds = interests.ids
-  }
-  // a rider works for one shop: the shop's rider code (6 digits, good for 10 minutes) is asked on the last page
-  let shopCode = ''
-  if (intent === 'rider') {
-    shopCode = String(formData.get('vendorCode') ?? '').trim()
-    if (!/^[0-9]{6}$/.test(shopCode))
-      return { error: 'Enter the 6-digit rider code your shop gave you.' }
-    if (!(await rateLimit(`shopcode:ip:${await clientIp()}`, 3600, 20))) return { error: TOO_MANY }
-    const found = await createSupabaseServiceClient().rpc('rider_code_check', { p_code: shopCode })
-    if (!found.data)
-      return {
-        error: 'That rider code is wrong or has run out of time. Ask your shop for a new one.',
-      }
-  }
+  if (!person.ok) return no(person.field, person.error)
+  const email = emailSchema.safeParse(typed.trim())
+  if (!email.success) return no('email', 'Enter a valid email address.')
+  const password = String(fd.get('password') ?? '')
+  const weak = passwordProblem(password)
+  if (weak) return no('password', weak)
+  if (fd.get('adult') !== 'on')
+    return no('adult', 'Tick the box to say you are 18 or older and agree to the terms.')
+  return { ...person, email: email.data, password }
+}
+
+/** A new customer. Asked for a name, a phone number, an email and a password, and nothing else. */
+export async function signUpAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const a = readAccount(fd)
+  if (!a.ok) return a.state
+  const friend = String(fd.get('ref') ?? '').trim()
+  const ref = parseFriendCode(friend)
+  if (friend && !ref)
+    return { field: 'ref', error: 'That code does not look right. Check it, or leave it empty.' }
+  const next = safeNextPath(String(fd.get('next') ?? ''))
+  const opened = await openAccount({ ...a, metadata: ref ? { ref } : {}, next })
+  if (opened.state === 'refused')
+    return { error: opened.error, field: opened.field, email: a.email }
+  if (opened.state === 'signed_in') redirect((await settleNewAccount(opened.user)) ?? next)
+  return { ok: true, email: a.email, message: CHECK_EMAIL }
+}
+
+/** A new shop: the account and the shop application in one go. An administrator approves the shop before customers see it. */
+export async function signUpShopAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const ip = await clientIp()
-  if (
-    !(await rateLimit(`signup:ip:${ip}`, 3600, 10)) ||
-    !(await rateLimit(`signup:email:${sha256Hex(email)}`, 3600, 3))
-  ) {
-    return { error: TOO_MANY }
-  }
-  const metadata = {
-    adult_declared: true,
-    ...(intent === 'customer' ? {} : { intended_role: intent }),
-    ...(vendorChoices
-      ? {
-          intended_category: vendorChoices.main,
-          intended_categories: [vendorChoices.main, ...vendorChoices.extras],
-          vendor_type: vendorChoices.type,
-          ...(vendorChoices.other ? { intended_other: vendorChoices.other } : {}),
-          ...(vendorChoices.place ? { vendor_place: vendorChoices.place } : {}),
-        }
-      : {}),
-    ...(shopDraft ? { shop: shopDraft } : {}),
-  }
-  const mail = mailConfig()
-  const supabase = await createSupabaseServerClient()
-  let error: { code?: string; status?: number } | null = null
-  let data: {
-    session?: unknown
-    user?: {
-      id: string
-      email?: string | null
-      user_metadata?: Record<string, unknown> | null
-    } | null
-  } | null = null
-  let newUserId: string | null = null
-  let sentByUs = false
-  if (mail) {
-    // Our own e-mail: the confirmation link is made here and sent through Brevo, so it does not depend on the auth
-    // provider's built-in mailer (which is heavily limited). The link is the same kind of one-time token.
-    const svc = createSupabaseServiceClient()
-    const gen = await svc.auth.admin.generateLink({
-      type: 'signup',
-      email,
-      password,
-      options: { data: metadata, redirectTo: `${serverEnv().SITE_URL}/auth/confirm` },
-    })
-    if (gen.error) {
-      error = { code: gen.error.code, status: gen.error.status }
-    } else {
-      newUserId = gen.data.user?.id ?? null
-      const hashed = gen.data.properties?.hashed_token
-      const link = `${serverEnv().SITE_URL}/auth/confirm?token_hash=${encodeURIComponent(hashed ?? '')}&type=signup`
-      const code = gen.data.properties?.email_otp
-      const out = await sendMailDetailed(email, confirmEmail(link, serverEnv().SITE_URL, code), {
-        config: mail,
-      })
-      sentByUs = out.result === 'sent'
-      if (!sentByUs) {
-        logger.warn('confirmation e-mail not sent', { status: out.status, reason: out.reason })
-        // Last resort: ask the auth provider's own mailer to send the confirmation instead.
-        await supabase.auth.resend({
-          type: 'signup',
-          email,
-          options: { emailRedirectTo: `${serverEnv().SITE_URL}/auth/confirm` },
-        })
+  const invite = String(fd.get('invite') ?? '').trim()
+  if (invite || (await vendorInviteOnly())) {
+    if (!(await rateLimit(`invite:ip:${ip}`, 3600, 30))) return { error: TOO_MANY }
+    if (!(await checkInvite(invite)))
+      return {
+        error: 'This invitation link has been used or cancelled. Ask Creed for a new one.',
       }
-    }
-  } else {
-    const r = await supabase.auth.signUp({
-      email,
-      password,
-      options: { emailRedirectTo: `${serverEnv().SITE_URL}/auth/confirm`, data: metadata },
-    })
-    error = r.error
-    data = r.data
-    newUserId = r.data?.user?.id ?? null
   }
-  const outcome = signUpOutcome({ error, hasSession: Boolean(data?.session) })
-  if (outcome === 'weak_password') return { error: 'Choose a stronger password.' }
-  if (outcome === 'unavailable')
-    return { error: 'We could not create your account right now. Please try again.' }
-  if (outcome === 'exists')
-    return { error: 'An account with this email already exists. Try signing in instead.', email }
-  if (!error) notifyAdmin({ type: 'signup', email })
-  // Keep what they told us. A failure here never blocks the account: the signature is asked for again at sign-in.
-  if (!error && newUserId) {
-    try {
-      await saveSignature(newUserId, String(formData.get('signature') ?? ''))
-      if (personType) await saveIdentity(newUserId, { personType, studentId, idCard })
-      if (rider) await saveRiderIdentity(newUserId, rider)
-      await saveProfileDetails(newUserId, {
-        fullName: details.fullName,
-        phone: details.phone,
-        dateOfBirth: details.dateOfBirth,
-        interestIds,
-      })
-    } catch (e) {
-      logger.warn('sign-up details not saved', { err: e instanceof Error ? e.name : 'error' })
-    }
-  }
-  // The invitation link is used up by this new shop account. If someone else used it a moment earlier, the shop application
-  // will say an invitation is needed.
-  if (!error && newUserId && intent === 'vendor' && inviteToken) {
+  const a = readAccount(fd)
+  if (!a.ok) return a.state
+  const [categories, areas] = await Promise.all([listCategories(), listAreas()])
+  const s = parseShopDetails(fd, { categories, areas })
+  if (!s.ok) return { field: s.field, error: s.error, email: a.email }
+  const opened = await openAccount({
+    ...a,
+    metadata: { intended_role: 'vendor', shop: s.shop },
+    next: '/vendor',
+  })
+  if (opened.state === 'refused')
+    return { error: opened.error, field: opened.field, email: a.email }
+  const userId = opened.state === 'signed_in' ? opened.user.id : opened.userId
+  if (invite && userId) {
+    // The link is used up by this account. If someone else used it a moment earlier, the application asks for an invitation again.
     const used = await createSupabaseServiceClient().rpc('vendor_invite_consume', {
-      p_token: inviteToken,
-      p_user: newUserId,
+      p_token: invite,
+      p_user: userId,
     })
     if (used.error || used.data !== true) logger.warn('shop invitation not applied at sign-up')
   }
-  if (!error && newUserId && intent === 'cofounder') {
-    if (!(await consumeCofounderInvite(cofounderToken, newUserId)))
-      logger.warn('co-founder link not applied at sign-up')
+  if (opened.state === 'signed_in') redirect((await settleNewAccount(opened.user)) ?? '/apply')
+  return { ok: true, email: a.email, message: CHECK_EMAIL }
+}
+
+/** A new rider: the account and the application in one go, or straight into a shop's team with the shop's six-digit code. */
+export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  const a = readAccount(fd)
+  if (!a.ok) return a.state
+  const r = parseRiderDetails(fd, await listAreas())
+  if (!r.ok) return { field: r.field, error: r.error, email: a.email }
+  const code = parseShopCode(fd.get('shopCode'))
+  const badCode = {
+    field: 'shopCode',
+    error: 'That code is wrong or has run out. Ask the shop for a new one, or leave it empty.',
+    email: a.email,
   }
-  // The code links the new rider to the shop (the shop vouches for them). If it was used a moment ago by someone else, the
-  // rider can type another code later under Deliver on Creed.
-  if (!error && newUserId && intent === 'rider' && shopCode) {
-    const joined = await createSupabaseServiceClient().rpc('rider_join_with_code', {
-      p_user: newUserId,
-      p_code: shopCode,
-      p_name: details.fullName,
-      p_phone: details.phone,
-    })
-    if (joined.error) logger.warn('rider code not applied at sign-up', { code: joined.error.code })
+  if (code === false) return badCode
+  if (code) {
+    if (!(await rateLimit(`shopcode:ip:${await clientIp()}`, 3600, 20))) return { error: TOO_MANY }
+    const found = await createSupabaseServiceClient().rpc('rider_code_check', { p_code: code })
+    if (!found.data) return badCode
   }
-  // E-mail confirmation is switched off in the provider settings: the person is already signed in.
-  if (outcome === 'signed_in') {
-    notifyWelcome(email)
-    if (intent === 'vendor' && data?.user && (await startShopFromSignup(data.user)) === 'created')
-      redirect('/shop-applied')
-    redirect(applicationPathFor(intent) ?? '/')
+  const opened = await openAccount({
+    ...a,
+    metadata: { intended_role: 'rider', rider: r.rider },
+    next: '/rider',
+  })
+  if (opened.state === 'refused')
+    return { error: opened.error, field: opened.field, email: a.email }
+  const userId = opened.state === 'signed_in' ? opened.user.id : opened.userId
+  // The code only lasts ten minutes, so it is used now and not after the email is confirmed.
+  if (code && userId) {
+    const joined = await joinShopAsRider(userId, code, a, r.rider)
+    if (!joined.ok) logger.warn('rider code not applied at sign-up')
   }
-  // Same message whether or not the address already exists (prevents account enumeration).
-  return {
-    ok: true,
-    email,
-    message:
-      intent === 'customer'
-        ? 'Check your email. We sent you a confirmation code.'
-        : intent === 'cofounder'
-          ? 'Check your email. We sent you a confirmation code. After you confirm, the founder will switch on your access.'
-          : intent === 'rider'
-            ? 'Check your email. We sent you a confirmation code. After you confirm and sign in, you will be a rider for your shop.'
-            : 'Check your email. We sent you a confirmation code. Your shop application is sent as soon as you confirm it.',
-  }
+  if (opened.state === 'signed_in') redirect((await settleNewAccount(opened.user)) ?? '/rider-apply')
+  return { ok: true, email: a.email, message: CHECK_EMAIL }
 }
 
 export async function signInAction(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -375,10 +165,6 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
   const email = emailParsed.data
   const emailKey = sha256Hex(email)
   const ip = await clientIp()
-  // optional: the one-time 5-digit code a shop gave a rider it made an account for
-  const riderCode = String(formData.get('riderCode') ?? '').trim()
-  if (riderCode && !/^[0-9]{5}$/.test(riderCode))
-    return { error: 'The rider code is 5 digits. Check it, or leave it empty.', email }
   if (
     !(await rateLimit(`login:ip:${ip}`, 900, 30)) ||
     !(await rateLimit(`login:email:${emailKey}`, 900, 10))
@@ -388,33 +174,13 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     })
     return { error: TOO_MANY, email }
   }
-  if (riderCode) {
-    if (
-      !(await rateLimit(`ridercode:ip:${ip}`, 3600, 15)) ||
-      !(await rateLimit(`ridercode:email:${emailKey}`, 3600, 8))
-    )
-      return { error: TOO_MANY, email }
-    const ok = await createSupabaseServiceClient().rpc('rider_code_matches', {
-      p_email: email,
-      p_code: riderCode,
-    })
-    if (!ok.data)
-      return {
-        error:
-          'That rider code does not match this account, or it was already used. Ask your shop to check it, or to create a new rider account.',
-        email,
-      }
-  }
   const supabase = await createSupabaseServerClient()
   const { data, error } = await supabase.auth.signInWithPassword({ email, password })
   if (error || !data.user) {
     if (error?.code === 'email_not_confirmed') {
-      await resendConfirmation(email)
-      return {
-        error:
-          'Please confirm your email first. We have just sent you a fresh confirmation link; check your inbox and spam folder.',
-        email,
-      }
+      await sendCodeAgain(email)
+      // the page then shows the box for the code
+      return { ok: true, email, message: 'Your email is not confirmed yet. We sent you a new code.' }
     }
     await recordSecurityEvent(null, 'auth.login_failed', { email_hash: emailKey.slice(0, 16) })
     return {
@@ -424,50 +190,7 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     }
   }
   notifySignIn(email, (await headers()).get('user-agent'))
-  if (riderCode) {
-    // the code makes this account a rider linked to the shop; it works once
-    const claimed = await createSupabaseServiceClient().rpc('rider_claim_code', {
-      p_user: data.user.id,
-      p_code: riderCode,
-    })
-    if (claimed.error) logger.warn('rider code not applied', { code: claimed.error.code })
-    else return finishSignIn('/', data.user.user_metadata?.intended_role)
-  }
   return finishSignIn(next, data.user.user_metadata?.intended_role)
-}
-
-/** A fresh confirmation link for an address that signed up but never confirmed. At most one every 5 minutes per address. */
-async function resendConfirmation(email: string): Promise<'done' | 'wait'> {
-  try {
-    if (!(await rateLimit(`confirm-resend:${sha256Hex(email)}`, 300, 1))) return 'wait'
-    const mail = mailConfig()
-    if (mail) {
-      const gen = await createSupabaseServiceClient().auth.admin.generateLink({
-        type: 'magiclink',
-        email,
-      })
-      const hashed = gen.data?.properties?.hashed_token
-      if (!gen.error && hashed) {
-        const link = `${serverEnv().SITE_URL}/auth/confirm?token_hash=${encodeURIComponent(hashed)}&type=magiclink`
-        const out = await sendMailDetailed(
-          email,
-          confirmEmail(link, serverEnv().SITE_URL, gen.data?.properties?.email_otp),
-          { config: mail },
-        )
-        if (out.result === 'sent') return 'done'
-        logger.warn('confirmation e-mail not sent', { status: out.status, reason: out.reason })
-      }
-    }
-    const supabase = await createSupabaseServerClient()
-    await supabase.auth.resend({
-      type: 'signup',
-      email,
-      options: { emailRedirectTo: `${serverEnv().SITE_URL}/auth/confirm` },
-    })
-  } catch {
-    /* best effort */
-  }
-  return 'done'
 }
 
 /** "Send me the confirmation e-mail again" on the page shown after sign-up. The answer never says whether the address has an account. */
@@ -480,7 +203,7 @@ export async function resendConfirmationAction(
   const email = parsed.data
   const ip = await clientIp()
   if (!(await rateLimit(`resend:ip:${ip}`, 3600, 10))) return { error: TOO_MANY, email }
-  const r = await resendConfirmation(email)
+  const r = await sendCodeAgain(email)
   if (r === 'wait')
     return {
       error: 'We sent one a moment ago. Please wait a few minutes before asking for another.',
@@ -493,7 +216,7 @@ export async function resendConfirmationAction(
   }
 }
 
-/** The code from the confirmation e-mail, typed or pasted on the page shown after sign-up. */
+/** The code from the confirmation e-mail. The right code also signs the person in and takes them on to where they were going. */
 export async function confirmEmailCodeAction(
   _prev: FormState,
   formData: FormData,
@@ -515,61 +238,38 @@ export async function confirmEmailCodeAction(
   for (const type of ['signup', 'email', 'magiclink'] as const) {
     const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type })
     if (!error && data.user) {
-      notifyWelcome(email)
-      // A shop owner who applied while signing up: the application and the pending shop are made now.
-      const started = await startShopFromSignup(data.user)
-      // Do not keep the confirmation session: the person signs in normally (password, and the second step if set).
-      await supabase.auth.signOut({ scope: 'local' })
-      redirect(started === 'created' ? '/shop-applied' : '/login?confirmed=1')
+      const going = (await takeJoiner(email))?.next ?? safeNextPath(String(formData.get('next') ?? ''))
+      const task = await settleNewAccount(data.user)
+      return finishSignIn(task ?? going, data.user.user_metadata?.intended_role)
     }
   }
   return {
-    error:
-      'That code is not right, or it has expired. Check the newest email from Creed, or ask for a new code below.',
+    error: 'That code is not right, or it has run out. Use the newest email, or ask for a new code.',
     email,
   }
 }
 
-/** Where a person who signed up as a vendor or rider continues (their application). Everyone else: null. */
-function applicationPathFor(
-  intent: unknown,
-): '/apply' | '/rider-apply' | '/cofounder-waiting' | null {
-  return intent === 'vendor'
-    ? '/apply'
-    : intent === 'rider'
-      ? '/rider-apply'
-      : intent === 'cofounder'
-        ? '/cofounder-waiting'
-        : null
-}
+/** Where someone who signed up to sell or deliver continues while they are not approved yet. Everyone else: null. */
+const applicationPathFor = (intent: unknown): '/apply' | '/rider-apply' | null =>
+  intent === 'vendor' ? '/apply' : intent === 'rider' ? '/rider-apply' : null
 
-/** After a password was accepted: staff and people with an authenticator go to the second step; others are in. */
+/** After the password or code was accepted: staff and people with an authenticator go to the second step; others are in. */
 async function finishSignIn(next: string, intent?: unknown): Promise<never> {
   const who = await loadPrincipal()
   const staff = who.roles.some(isPrivilegedRole)
-  // Someone who signed up to sell or deliver is taken to that application until they hold the role.
-  const holds =
-    intent === 'vendor'
-      ? 'vendor_owner'
-      : intent === 'rider'
-        ? 'rider'
-        : intent === 'cofounder'
-          ? 'cofounder'
-          : null
-  if (next === '/' && holds && !who.roles.includes(holds)) next = applicationPathFor(intent) ?? next
-  // A shop or a rider starts in its own area, never on the customer screens.
+  const home = experienceOf(who)
   if (next === '/') {
-    const home = experienceOf(who)
-    if (home === 'vendor' || home === 'rider') next = homeFor(home)
+    // A shop, a rider and staff start in their own area. Someone still waiting for approval sees how their application stands.
+    if (home !== 'customer') next = homeFor(home)
+    else next = applicationPathFor(intent) ?? next
   }
-  // Staff land in Administration.
-  if (staff && next === '/') next = homeFor(experienceOf(who))
-  // Everyone who signs deliveries needs a saved signature to compare against. Accounts made before this existed are
-  // asked for one right after sign-in (staff accounts do not sign deliveries).
-  if (who.userId && !staff && !(await hasSignature(who.userId)))
+  if (home === 'customer') await pourBagIntoCart()
+  // Shops and riders sign when goods change hands, so their signature is saved first. Customers save theirs at their first checkout.
+  else if (!staff && who.userId && !(await hasSignature(who.userId)))
     next = `/signature-setup?next=${encodeURIComponent(next)}`
-  if (who.hasVerifiedFactor) redirect(`/mfa/challenge?next=${encodeURIComponent(next)}`)
-  if (staff) redirect(`/mfa/enroll?next=${encodeURIComponent(next)}`)
+  if (who.hasVerifiedFactor && who.aal !== 'aal2')
+    redirect(`/mfa/challenge?next=${encodeURIComponent(next)}`)
+  if (staff && !who.hasVerifiedFactor) redirect(`/mfa/enroll?next=${encodeURIComponent(next)}`)
   redirect(next)
 }
 
@@ -620,17 +320,10 @@ export async function requestPasswordResetAction(
   redirect(`/reset-password?email=${encodeURIComponent(email)}`)
 }
 
-const resetSchema = z
-  .object({
-    email: emailSchema,
-    code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your e-mail.'),
-    password: passwordSchema,
-    confirm: z.string(),
-  })
-  .refine((v) => v.password === v.confirm, {
-    message: 'Passwords do not match.',
-    path: ['confirm'],
-  })
+const resetSchema = z.object({
+  email: emailSchema,
+  code: z.string().regex(/^\d{6}$/, 'Enter the 6-digit code from your email.'),
+})
 
 /** Step 2: code + new password. A correct code proves the e-mail is theirs, so the address is also marked confirmed. */
 export async function resetPasswordAction(
@@ -640,15 +333,17 @@ export async function resetPasswordAction(
   const parsed = resetSchema.safeParse({
     email: formData.get('email'),
     code: String(formData.get('code') ?? '').replace(/\s+/g, ''),
-    password: formData.get('password'),
-    confirm: formData.get('confirm'),
   })
   if (!parsed.success)
     return {
       error: parsed.error.issues[0]?.message ?? 'Check your details.',
+      field: String(parsed.error.issues[0]?.path[0] ?? ''),
       email: String(formData.get('email') ?? '').slice(0, 254),
     }
-  const { email, code, password } = parsed.data
+  const { email, code } = parsed.data
+  const password = String(formData.get('password') ?? '')
+  const weak = passwordProblem(password)
+  if (weak) return { field: 'password', error: weak, email }
   const ip = await clientIp()
   if (
     !(await rateLimit(`resetcode:ip:${ip}`, 3600, 30)) ||
@@ -790,18 +485,4 @@ export async function removeFactorAction(
   if (error) return { ok: false, error: 'We could not remove that authenticator.' }
   await recordSecurityEvent(who.userId, 'mfa.factor_removed')
   return { ok: true }
-}
-
-/** The Security page: a signed-in person adds or changes their matric number. */
-export async function saveMatricAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const who = await loadPrincipal()
-  if (!who.authenticated || !who.userId) return { error: 'Please sign in first.' }
-  if (!(await rateLimit(`matric:user:${who.userId}`, 3600, 10))) return { error: TOO_MANY }
-  const matric = String(formData.get('matric') ?? '').trim()
-  if (!validStudentId(matric))
-    return { error: 'Enter your matric number (letters, numbers, / . - _).' }
-  const ok = await saveMatricNumber(who.userId, matric)
-  return ok
-    ? { ok: true, message: 'Your matric number is saved.' }
-    : { error: 'Could not save it. Try again.' }
 }

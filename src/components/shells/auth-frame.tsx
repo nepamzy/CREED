@@ -1,51 +1,24 @@
 import type { ReactNode } from 'react'
-import { Icon, type IconName } from '@/components/ui/icons'
+import { SignedBill } from '@/components/shop/signed-bill'
 import { Logo } from '@/components/ui/logo'
-import { HeroPhoto } from '@/components/landing/hero-photo'
 
-const POINTS: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'shield', title: 'Protected accounts', text: 'Your sign-in and payments are guarded.' },
-  { icon: 'truck', title: 'Pickup or delivery', text: 'Choose how you get your order.' },
-  { icon: 'card', title: 'Clear payments', text: 'See exactly what you pay and why.' },
-]
-
-/** Split layout for sign-in, registration, password reset and authenticator pages: brand panel on the left (hidden on phones), form on the right. */
+/** The frame around signing in and opening an account: the form, and on wide screens the Creed promise beside it. */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-plum-900 p-10 text-white lg:flex lg:flex-col">
-        <Logo tone="light" />
-        <div className="my-auto max-w-md">
-          <h2 className="text-4xl font-extrabold tracking-tight">
-            Shop. Sell. <span className="text-cuke-400">Deliver.</span>
-          </h2>
-          <p className="mt-3 text-lg text-plum-text">
-            One campus marketplace for customers, shops and riders.
+      <aside className="on-dark relative hidden overflow-hidden text-white lg:block">
+        <div aria-hidden="true" className="zig-right absolute inset-0 bg-brand-700" />
+        <div className="sticky top-0 flex h-dvh max-h-[60rem] flex-col px-12 pb-0 pt-10 xl:px-16">
+          <Logo tone="light" height={30} />
+          <p className="display mt-[9vh] max-w-[14ch] text-[2.7rem] font-extrabold leading-[1.08] xl:text-[3.2rem]">
+            Everything Kaduna sells, signed for at your door.
           </p>
-          <HeroPhoto className="mt-6 w-full" />
-          <ul className="mt-8 space-y-4">
-            {POINTS.map((p) => (
-              <li key={p.title} className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-plum-800 text-cuke-400">
-                  <Icon name={p.icon} />
-                </span>
-                <span>
-                  <span className="block font-bold">{p.title}</span>
-                  <span className="text-sm text-plum-text">{p.text}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <SignedBill className="mt-auto rotate-[-3deg] self-center" />
         </div>
-        <span
-          aria-hidden="true"
-          className="absolute -bottom-24 -right-24 size-80 rounded-full border-[28px] border-plum-800"
-        />
-        <p className="text-xs text-plum-text">Shop. Order. Receive.</p>
       </aside>
-      <main id="main" className="flex flex-col justify-center bg-surface px-4 py-8 sm:px-10">
-        <div className="mx-auto w-full max-w-md">
-          <Logo className="mb-6 lg:hidden" />
+      <main id="main" className="px-5 pb-16 pt-5 sm:px-10 lg:grid lg:content-center lg:py-12">
+        <div className="mx-auto w-full max-w-[27rem]">
+          <Logo className="mb-9 lg:hidden" />
           {children}
         </div>
       </main>

@@ -1,5 +1,7 @@
 'use client'
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { AreaSelect } from '@/components/domain/area-select'
+import { useForm } from '@/components/forms/use-form'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Checkbox, Input, Select } from '@/components/ui/fields'
@@ -34,7 +36,7 @@ export function AddressForm({
   submitLabel?: string
   onSaved?: (id: string, all: Address[]) => void
 }) {
-  const [state, action, pending] = useActionState(saveAddressAction, {} as AddressState)
+  const { state, pending, form } = useForm<AddressState>(saveAddressAction, {})
   const [area, setArea] = useState(address?.area_id ?? areaId ?? '')
   const [spots, setSpots] = useState<{ area: string; list: Spot[] }>({ area: '', list: [] })
   const [other, setOther] = useState(Boolean(address?.receiver_name || address?.receiver_phone))
@@ -45,7 +47,6 @@ export function AddressForm({
   const [start, setStart] = useState<Point>(pin ?? kaduna)
   const [note, setNote] = useState('')
   const here = areas.find((a) => a.id === area)
-  const zones = [...new Set(areas.map((a) => a.zone))]
 
   // tell the page once for every address that was saved
   const told = useRef<AddressState | null>(null)
@@ -86,7 +87,7 @@ export function AddressForm({
     )
   }
   return (
-    <form action={action} className="space-y-5">
+    <form {...form} className="space-y-5">
       {address && <input type="hidden" name="addressId" value={address.id} />}
       {pin && (
         <>
@@ -94,8 +95,8 @@ export function AddressForm({
           <input type="hidden" name="lng" value={pin.lng.toFixed(6)} />
         </>
       )}
-      <Select
-        label="Area"
+      <AreaSelect
+        areas={areas}
         name="area"
         required
         value={area}
@@ -104,22 +105,7 @@ export function AddressForm({
           setPin(null)
           setOpen(false)
         }}
-      >
-        <option value="" disabled>
-          Choose your area
-        </option>
-        {zones.map((z) => (
-          <optgroup key={z} label={z}>
-            {areas
-              .filter((a) => a.zone === z)
-              .map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-          </optgroup>
-        ))}
-      </Select>
+      />
       {known && spots.area === area && spots.list.length > 0 && (
         <Select
           label="Is it one of these places?"

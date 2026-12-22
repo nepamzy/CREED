@@ -1,108 +1,72 @@
-import { ActionForm } from '@/components/forms/action-form'
-import { Checkbox, Input, Textarea } from '@/components/ui/fields'
-import { AutoReadyChoice } from '@/components/domain/auto-ready-choice'
-import { VendorChoices, type VendorChoicesState } from '@/components/domain/vendor-choices'
+'use client'
+import { LegalLink } from '@/components/auth/account-fields'
+import { ShopFields, type ShopCategory } from '@/components/domain/shop-fields'
+import { FormNote } from '@/components/forms/form-note'
+import { useForm } from '@/components/forms/use-form'
+import { Button } from '@/components/ui/button'
+import { Checkbox, Input } from '@/components/ui/fields'
+import type { ActionState } from '@/server/modules/shared/action-helpers'
+import type { Area } from '@/server/modules/shop/types'
 import { submitApplicationAction } from '@/server/modules/vendors-and-catalogue/actions'
-import type { Category } from '@/server/modules/vendors-and-catalogue/types'
+import type { ShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
 
-const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`
-
+/** For someone who already has an account: the shop, the number to call and the agreement. */
 export function ApplicationForm({
   categories,
-  commissionBps,
-  defaults,
+  areas,
+  commission,
   person,
+  start,
 }: {
-  /** what we already know about the person (they can correct it) */
-  person?: { email?: string; fullName?: string; dob?: string }
-  categories: Category[]
-  commissionBps: number
-  /** what the person already chose when signing up */
-  defaults?: Partial<VendorChoicesState>
+  categories: ShopCategory[]
+  areas: Area[]
+  /** For example "5%". */
+  commission: string
+  person: { fullName: string; phone: string }
+  start?: Partial<ShopDetails>
 }) {
+  const { state, pending, form } = useForm<ActionState>(submitApplicationAction, {})
+  const at = (f: string) => (state.field === f ? state.error : undefined)
   return (
-    <ActionForm
-      action={submitApplicationAction}
-      submitLabel="Submit application"
-      pendingLabel="Sending…"
-    >
-      <Input
-        label="Your full name"
-        name="fullName"
-        required
-        minLength={2}
-        maxLength={80}
-        autoComplete="name"
-        defaultValue={person?.fullName ?? ''}
-        hint="As it is on your ID."
-      />
-      <Input
-        label="Your email"
-        name="emailShown"
-        type="email"
-        readOnly
-        defaultValue={person?.email ?? ''}
-        hint="This is the email you signed up with. We use it to reach you about your shop."
-      />
-      <Input
-        label="Your date of birth"
-        name="dob"
-        type="date"
-        required
-        autoComplete="bday"
-        max={new Date().toISOString().slice(0, 10)}
-        defaultValue={person?.dob ?? ''}
-        hint="We only use this to make sure you are 18 or older."
-      />
-      <Input label="Business name" name="businessName" required minLength={2} maxLength={80} />
-      <VendorChoices categories={categories} defaults={defaults} showStudentNote askIdCard />
-      <Input
-        label="Contact phone"
-        name="phone"
-        type="tel"
-        required
-        inputMode="tel"
-        hint="Used only by administrators to reach you."
-      />
-      <Textarea
-        label="What do you sell?"
-        name="description"
-        required
-        minLength={10}
-        maxLength={500}
-      />
-      <Input
-        label="Your delivery fee (₦)"
-        name="deliveryFee"
-        required
-        inputMode="numeric"
-        defaultValue="500"
-        hint="What you charge for one delivery. The most allowed is ₦500. You can lower it later."
-      />
-      <Input
-        label="Where will customers collect orders?"
-        name="pickup"
-        required
-        minLength={3}
-        maxLength={200}
-        hint="Describe the pickup spot in words. Do not enter coordinates."
-      />
-      <AutoReadyChoice />
-      <p
-        id="commission-terms"
-        className="rounded-[var(--radius-control)] bg-brand-50 px-3 py-2 text-sm"
-      >
-        <strong>Commission:</strong> Creed keeps {pct(commissionBps)} of the total of each
-        completed order (items after any product discount, plus the delivery fee when delivery is
-        chosen). You can see every order&apos;s commission on your Earnings page. Add your bank
-        account there: Paystack splits your share of every sale to it.
-      </p>
-      <Checkbox
-        label={`I agree to follow Creed vendor rules, to keep my menu and prices accurate, and to the ${pct(commissionBps)} commission described above.`}
-        name="accept"
-        aria-describedby="commission-terms"
-        required
-      />
-    </ActionForm>
+    <form {...form} className="space-y-6" noValidate>
+      <FormNote error={state.field ? undefined : state.error} />
+      <ShopFields state={state} categories={categories} areas={areas} start={start} />
+      <div className="space-y-5 border-t border-line pt-6">
+        <Input
+          label="Your name"
+          name="fullName"
+          autoComplete="name"
+          maxLength={80}
+          required
+          defaultValue={person.fullName}
+          error={at('fullName')}
+        />
+        <Input
+          label="Phone number"
+          name="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          required
+          defaultValue={person.phone}
+          hint="So Creed and your customers’ riders can reach you about an order."
+          error={at('phone')}
+        />
+        <Checkbox
+          name="accept"
+          required
+          error={at('accept')}
+          label={
+            <>
+              I agree to the <LegalLink href="/legal/vendor-agreement">shop agreement</LegalLink>.
+              Creed keeps {commission} of what I sell.
+            </>
+          }
+        />
+      </div>
+      <Button type="submit" size="lg" disabled={pending} className="w-full">
+        {pending ? 'Opening your shop…' : 'Open my shop'}
+      </Button>
+    </form>
   )
 }

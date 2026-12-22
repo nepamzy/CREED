@@ -90,10 +90,10 @@ export default async function ProductsPage({ searchParams }: Props) {
       <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
-          <p className="mt-1 text-muted">
+          <div className="mt-1 text-muted">
             {area ? `With delivery prices to ${area.name}. ` : 'See what delivery costs. '}
             <AreaPicker areas={areas} current={area} look="link" />
-          </p>
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <div className="lg:hidden">

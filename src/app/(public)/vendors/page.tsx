@@ -39,10 +39,10 @@ export default async function ShopsPage({
       <h1 className="text-2xl font-bold sm:text-3xl">
         {f.q ? `Shops for “${f.q}”` : area ? `Shops near ${area.name}` : 'Shops in Kaduna'}
       </h1>
-      <p className="mb-4 mt-1 text-muted">
+      <div className="mb-4 mt-1 text-muted">
         {area ? 'The nearest and best come first. ' : 'See which shops are near you. '}
         <AreaPicker areas={areas} current={area} look="link" />
-      </p>
+      </div>
       <Chips label="Kind of shop">
         <Chip href={to({ open: f.open ? undefined : '1' })} on={f.open === '1'}>
           Open now {f.open === '1' && <Icon name="close" size={16} label="Remove" />}

@@ -17,6 +17,9 @@ const POLICY = {
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // only used by `next dev`: the local site is opened as 127.0.0.1, like in .env.local and the browser tests
+  allowedDevOrigins: ['127.0.0.1'],
+  devIndicators: false,
   reactStrictMode: true,
   // `forbidden()` (HTTP 403 pages) is still experimental in Next 16; tracked in docs/known-issues.md.
   // an item is saved with up to five photos in one form, which is more than the 1 MB default

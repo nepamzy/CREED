@@ -1,6 +1,7 @@
 'use client'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icons'
 
 const MIN_INK_PIXELS = 150
 
@@ -16,8 +17,8 @@ function inkPixels(c: HTMLCanvasElement): number {
 
 /** Draw-to-sign box. Writes a PNG data URL into a hidden `signature` field; touch, pen and mouse supported. */
 export function SignaturePad({
-  label = 'Recipient signature',
-  hint = 'Ask the recipient to sign with a finger or stylus.',
+  label = 'Customer’s signature',
+  hint = 'Ask them to sign with a finger.',
   name = 'signature',
   onSignedChange,
 }: {
@@ -125,40 +126,51 @@ export function SignaturePad({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="max-w-md space-y-2">
       <p className="text-sm font-semibold" id={`${uid}-label`}>
         {label}
       </p>
-      <canvas
-        ref={canvas}
-        width={600}
-        height={440}
-        role="img"
-        aria-labelledby={`${uid}-label`}
-        aria-describedby={`${uid}-hint`}
-        className={`w-full touch-none rounded-[var(--radius-control)] border-2 border-dashed border-line-strong bg-white ${wiped ? 'hidden' : ''}`}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-      />
-      {wiped && (
-        <div
-          role="status"
-          className="flex items-center gap-3 rounded-[var(--radius-control)] border-2 border-success-700 bg-success-50 px-4 py-6 font-semibold text-success-700"
+      <div className={wiped ? 'hidden' : 'relative'}>
+        <canvas
+          ref={canvas}
+          width={600}
+          height={440}
+          role="img"
+          aria-labelledby={`${uid}-label`}
+          aria-describedby={`${uid}-hint`}
+          className="w-full touch-none rounded-[1.25rem] border-[1.5px] border-line-strong bg-white"
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={up}
+        />
+        {/* the line people sign on; it is not part of the drawing */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 bottom-[22%] flex items-end gap-2 border-b-2 border-line pb-1 text-line-strong"
         >
-          <span aria-hidden="true" className="text-3xl">
-            ✓
+          <Icon name="close" size={18} />
+        </span>
+      </div>
+      {wiped && (
+        <p
+          role="status"
+          className="flex items-center gap-3 rounded-[1.25rem] bg-leaf-50 px-4 py-5 font-semibold text-leaf-700"
+        >
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-leaf-600 text-white">
+            <Icon name="check" size={20} strokeWidth={2.6} />
           </span>
-          Signature captured. It has been cleared from the screen.
-        </div>
+          We have your signature. It is wiped from the screen so nobody can copy it.
+        </p>
       )}
       <p id={`${uid}-hint`} aria-live="polite" className="text-sm text-muted">
-        {hint} {signed ? 'Signature captured.' : 'Nothing signed yet.'}
+        {signed ? (wiped ? '' : 'Lift your finger when you are done.') : hint}
       </p>
-      <Button type="button" variant="secondary" onClick={reset}>
-        {wiped ? 'Sign again' : 'Clear signature'}
-      </Button>
+      {signed && (
+        <Button type="button" variant="secondary" size="sm" onClick={reset}>
+          Sign again
+        </Button>
+      )}
     </div>
   )
 }

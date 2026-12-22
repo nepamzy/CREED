@@ -121,7 +121,7 @@ begin
   select x.*, a.name as area, a.zone, a.is_active, s.label as spot, s.instructions, s.geofence_radius_m into ad
     from public.customer_addresses x join public.areas a on a.id = x.area_id left join public.approved_delivery_points s on s.id = x.spot_id
    where x.id = p_address and x.user_id = p_user;
-  if ad.id is not null then select * into pt from app_private.address_point(ad.id); end if;
+  select * into pt from app_private.address_point(ad.id);   -- always run: without a row its fields are empty, not unknown
 
   -- 1. the goods, shop by shop
   for v in

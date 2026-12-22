@@ -140,7 +140,7 @@ export async function StoreHeader() {
           </nav>
         </div>
         <nav aria-label="Categories" className="mx-auto hidden max-w-6xl px-4 lg:block">
-          <ul className="flex h-11 items-center gap-6 overflow-hidden whitespace-nowrap text-[0.95rem]">
+          <ul className="flex h-11 flex-wrap items-center gap-x-6 overflow-hidden whitespace-nowrap text-[0.95rem] leading-[2.75rem]">
             <li>
               <Link href="/deals" className="font-bold text-brand-700 hover:underline">
                 Deals

@@ -39,10 +39,10 @@ export default async function DealsPage({
         </Wrap>
       </div>
       <Wrap className="pt-6">
-        <p className="mb-5 text-muted">
+        <div className="mb-5 text-muted">
           {area ? `With delivery prices to ${area.name}. ` : 'See what delivery costs. '}
           <AreaPicker areas={areas} current={area} look="link" />
-        </p>
+        </div>
         {!page ? (
           <ErrorState title="We could not load the deals" />
         ) : page.items.length === 0 ? (

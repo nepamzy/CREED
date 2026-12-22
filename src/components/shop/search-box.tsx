@@ -130,7 +130,7 @@ export function SearchBox({
               go(list[at].href)
             }
           }}
-          className="h-full w-full min-w-0 bg-transparent text-[1.03rem] outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
+          className="bare-input h-full w-full min-w-0 bg-transparent text-[1.03rem] placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
         />
         {q && (
           <button

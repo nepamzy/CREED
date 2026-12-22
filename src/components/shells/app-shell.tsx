@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
+import { pushConfig } from '@/server/modules/engagement/push'
 import { unreadCount } from '@/server/modules/engagement/queries'
 import { Icon } from '@/components/ui/icons'
 import { Logo } from '@/components/ui/logo'
+import { AppOffer } from './app-offer'
 import { MobileDrawer } from './drawer'
 import { Menu } from './menu'
 import type { NavItem } from './nav-config'
@@ -123,6 +125,10 @@ export async function AppShell({
         </main>
       </div>
       <BottomNav items={items} moreHref={moreHref} />
+      <AppOffer
+        publicKey={pushConfig()?.publicKey ?? null}
+        to={theme === 'vendor' ? 'shop' : theme}
+      />
     </div>
   )
 }

@@ -168,7 +168,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
         <ul className="mt-5 flex flex-wrap gap-x-8 gap-y-3 rounded-[1.25rem] bg-surface px-5 py-4">
           <li className="flex items-center gap-2.5">
             <Icon name="bike" size={22} className="shrink-0 text-leaf-600" />
-            <span>
+            <div>
               {!area
                 ? 'Choose your area to see the delivery price. '
                 : shop.too_far
@@ -177,7 +177,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
                     ? `Free delivery to ${area.name}. `
                     : `${formatNaira(shop.delivery_kobo ?? 0)} to ${area.name}${shop.distance_m !== null ? `, ${distance(shop.distance_m)} away` : ''}. `}
               <AreaPicker areas={areas} current={area} look="link" className="min-h-0" />
-            </span>
+            </div>
           </li>
           {shop.free_over_kobo !== null && (
             <li className="flex items-center gap-2.5">

@@ -9,13 +9,17 @@ import {
   type Principal,
 } from '@/server/modules/identity-and-access/policy'
 
-export type ActionState = { ok?: boolean; error?: string; message?: string }
+/** `field` names the box an error belongs to, so the form can show it there. */
+export type ActionState = { ok?: boolean; error?: string; message?: string; field?: string }
 export const done = (message: string): ActionState => {
   // A successful action may have produced a notification: deliver it within seconds (no-op unless mail/push is configured).
   kickDispatch()
   return { ok: true, message }
 }
-export const failed = (error: string): ActionState => ({ error })
+export const failed = (error: string, field?: string): ActionState => ({
+  error,
+  ...(field ? { field } : {}),
+})
 export const dbFailed = (e: DbError, fallback?: string): ActionState => ({
   error: friendlyDbError(e, fallback),
 })

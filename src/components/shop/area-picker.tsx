@@ -68,7 +68,7 @@ export function AreaList({
             onChange={(e) => setQ(e.target.value)}
             placeholder="Find your area"
             autoComplete="off"
-            className="h-full w-full bg-transparent text-base outline-none placeholder:text-muted"
+            className="bare-input h-full w-full bg-transparent text-base placeholder:text-muted"
           />
         </label>
         <button
@@ -168,7 +168,7 @@ export function AreaPicker({
         )}
       </button>
       <Sheet open={open} title="Where are you in Kaduna?" onClose={() => setOpen(false)}>
-        <AreaList areas={areas} current={current?.id ?? null} busy={busy} onPick={pick} />
+        {open && <AreaList areas={areas} current={current?.id ?? null} busy={busy} onPick={pick} />}
       </Sheet>
     </>
   )

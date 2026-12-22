@@ -78,6 +78,14 @@ export const listAreas = cache(async () => (await safe(cachedAreas)) ?? [])
 /** Null when it could not be read: a page then leaves the number out instead of guessing. */
 export const facts = cache(async () => safe(cachedFacts))
 export const listCategories = cache(async () => (await safe(cachedCategories)) ?? [])
+/** The friend behind an invitation code, and what the new person gets for it. Null when the code is unknown or invitations are off. */
+export const friendOf = (code: string) =>
+  safe(() =>
+    publicRpc<{ from: string | null; give_kobo: number; min_order_kobo: number } | null>(
+      'referral_check',
+      { p_code: code },
+    ),
+  )
 export const homeFeed = (area: string | null) => safe(() => cachedHome(area))
 
 export const browse = (

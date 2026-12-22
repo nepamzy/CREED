@@ -152,11 +152,19 @@ h2,
   background: var(--color-cuke-400);
   color: var(--color-ink);
 }
+/* An input that sits inside its own drawn box: the box shows the focus ring, not the input. */
+.bare-input:focus-visible {
+  outline: none;
+}
+input[type='search']::-webkit-search-cancel-button {
+  display: none;
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
@@ -166,11 +174,19 @@ h2,
 /* ---- The Creed edge: crocodile teeth, pinking shears, a torn receipt. Used where something is cut: under the first band, on deal tags, under a bill. */
 .zig-bottom {
   --zig: 22px;
-  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100%;
-  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100%;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100% repeat-x;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100% repeat-x;
+  clip-path: inset(0 0 1px); /* on some screens the last pixel row escapes the mask */
 }
 .zig-sm {
   --zig: 14px;
+}
+/* the same cut on the right-hand side, where a panel stands next to a form */
+.zig-right {
+  --zig: 22px;
+  -webkit-mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% var(--zig) repeat-y;
+  mask: conic-gradient(from -135deg at right, #0000, #000 1deg 89deg, #0000 90deg) 50% / 100% var(--zig) repeat-y;
+  clip-path: inset(0 1px 0 0);
 }
 .deal-tag {
   padding: 0.4rem 1rem 0.4rem 0.6rem;
@@ -208,6 +224,11 @@ h2,
   body:has(.product-page) .store-search {
     display: none;
   }
+}
+/* The small "add Creed to your phone" card never sits on top of a button that buys something, or of another panel. */
+body:has(.buy-bar) .app-offer,
+body:has(dialog[open]) .app-offer {
+  display: none;
 }
 @media (max-width: 63.99rem) {
   body:has(.buy-bar) footer {
@@ -275,7 +296,8 @@ h2,
     opacity: 0;
   }
 }
-dialog[open] > .sheet {
+dialog[open] > .sheet,
+.app-offer {
   animation: creed-sheet 0.22s ease-out;
 }
 dialog::backdrop {

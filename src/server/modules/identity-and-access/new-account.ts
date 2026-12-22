@@ -125,7 +125,7 @@ export async function settleNewAccount(user: AuthUser): Promise<string | null> {
   if (shop === 'failed') return '/apply'
   const rider = await startRiderFromSignup(user)
   if (rider === 'joined') return '/rider'
-  if (rider === 'applied') return '/rider-apply'
+  if (rider === 'applied' || rider === 'failed') return '/rider-apply'
   await pourBagIntoCart()
   return null
 }

@@ -1,4 +1,4 @@
-/** Pure geometry helpers. All coordinates in this project are SYNTHETIC until AFIT approves real delivery points. */
+/** Pure geometry helpers. */
 export type LatLng = { lat: number; lng: number }
 
 const R = 6_371_000
