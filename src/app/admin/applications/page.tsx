@@ -83,7 +83,7 @@ export default async function Applications({
             <li key={a.id}>
               <Card className="space-y-3" data-testid="pending-application">
                 <div>
-                  <p className="text-lg font-extrabold text-navy-900">{a.business_name}</p>
+                  <p className="text-lg font-extrabold text-plum-900">{a.business_name}</p>
                   <p className="text-sm text-muted">
                     {a.category} · {a.contact_phone} · {lagosDate(a.created_at)}
                   </p>

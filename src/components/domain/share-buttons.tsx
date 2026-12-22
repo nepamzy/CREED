@@ -98,7 +98,7 @@ export function ShareButtons({
   ]
   return (
     <div className="space-y-2" data-testid="share-buttons">
-      <p className="text-sm font-bold text-navy-900">{heading}</p>
+      <p className="text-sm font-bold text-plum-900">{heading}</p>
       <div className="flex flex-wrap items-center gap-2">
         {links.map((l) => (
           <a

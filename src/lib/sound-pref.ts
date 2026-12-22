@@ -1,6 +1,6 @@
 'use client'
-const MUTE_KEY = 'afit.sound.muted'
-export const MUTE_EVENT = 'afit-mute-change'
+const MUTE_KEY = 'creed.sound.muted'
+export const MUTE_EVENT = 'creed-mute-change'
 
 export function readMuted(): boolean {
   try {

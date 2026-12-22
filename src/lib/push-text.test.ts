@@ -30,7 +30,7 @@ describe('safePushText: nothing private in a phone pop-up', () => {
   })
   it('never returns an empty pop-up', () => {
     const t = safePushText('', '08031234567')
-    expect(t.title).toBe('AFIT Market')
+    expect(t.title).toBe('Creed')
     expect(t.body.length).toBeGreaterThan(5)
   })
 })

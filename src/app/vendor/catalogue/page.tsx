@@ -34,7 +34,7 @@ export default async function Catalogue() {
         actions={
           approved ? (
             <div className="flex flex-wrap gap-2">
-              <ButtonLink href="/vendor/catalogue/quick-add" variant="gold">
+              <ButtonLink href="/vendor/catalogue/quick-add" variant="fresh">
                 Add from the list
               </ButtonLink>
               <ButtonLink href="/vendor/catalogue/new" variant="secondary">

@@ -1,58 +1,77 @@
 import { randomUUID } from 'node:crypto'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { CheckoutForm } from '@/components/domain/checkout-form'
-import { PageHeader } from '@/components/ui/card'
-import { Stepper } from '@/components/ui/stepper'
-import { EmptyState } from '@/components/ui/states'
-import { ButtonLink } from '@/components/ui/button'
-import { canOrderNow } from '@/server/modules/cart-and-checkout/ordering'
+import { CheckoutForm } from '@/components/shop/checkout-form'
+import { ErrorState } from '@/components/ui/states'
+import { mockPaymentsAllowed, paystackConfig } from '@/lib/env'
+import { readBag } from '@/server/modules/cart-and-checkout/bag-cookie'
+import { orderingOpen } from '@/server/modules/cart-and-checkout/ordering'
+import { checkoutPreview, getCart } from '@/server/modules/cart-and-checkout/queries'
+import type { CheckoutChoices } from '@/server/modules/cart-and-checkout/types'
+import { listAddresses } from '@/server/modules/customer/addresses'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { getMultiQuote, listDeliveryPoints } from '@/server/modules/cart-and-checkout/queries'
-import { listSavedPlaces } from '@/server/modules/customer/queries'
+import { hasSignature } from '@/server/modules/identity-and-access/identity'
+import { currentArea } from '@/server/modules/location/areas'
+import { listAreas } from '@/server/modules/shop/queries'
 
-export const metadata: Metadata = { title: 'Checkout' }
+export const metadata: Metadata = { title: 'Checkout', robots: { index: false } }
 
-export default async function CheckoutPage() {
-  const [points, places] = await Promise.all([listDeliveryPoints(), listSavedPlaces()])
-  const preferred = places.find((s) => s.is_default && s.point_active)?.delivery_point_id
-  const q = await getMultiQuote({}, null, false)
-  // platform administrators may place test orders while ordering is closed (the database allows the same)
+const failed = (
+  <ErrorState title="We could not load checkout">
+    Your cart is safe. Check your connection and try again.
+  </ErrorState>
+)
+
+export default async function CheckoutPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ merged?: string }>
+}) {
+  const { merged } = await searchParams
+  if (!merged && (await readBag()).length > 0) redirect('/cart/merge?next=/checkout')
   const who = await loadPrincipal()
-  const closed = !(await canOrderNow(who.userId ?? null, who.roles.includes('platform_admin')))
-  if (!q)
-    return <EmptyState title="We could not load checkout">Please try again in a moment.</EmptyState>
-  if (q.empty) redirect('/cart')
+  const [cart, addresses, areas, area, signature, open] = await Promise.all([
+    getCart(),
+    listAddresses(),
+    listAreas(),
+    currentArea(),
+    hasSignature(who.userId!),
+    orderingOpen(),
+  ])
+  if (!cart) return failed
+  if (cart.empty) redirect('/cart')
+  // the usual address first; if the visitor was looking at another area, an address there
+  const address =
+    addresses.find((a) => a.is_default && a.area_active && (!area || a.area_id === area.id)) ??
+    addresses.find((a) => a.area_active && a.area_id === area?.id) ??
+    addresses.find((a) => a.is_default) ??
+    addresses[0]
+  const start: CheckoutChoices = {
+    fulfilment: Object.fromEntries(cart.groups.map((g) => [g.vendor_id, 'delivery' as const])),
+    address: address?.id ?? null,
+    payAtDoor: true,
+    promo: null,
+    useCredit: true,
+  }
+  const bill = await checkoutPreview(start)
+  if (!bill || bill.empty) return failed
   return (
     <>
-      <PageHeader
-        title="Checkout"
-        subtitle={
-          q.groups.length === 1
-            ? `Order from ${q.groups[0]!.vendor_name}`
-            : `Orders from ${q.groups.length} shops`
-        }
-        breadcrumbs={[
-          { label: 'Home', href: '/' },
-          { label: 'Cart', href: '/cart' },
-          { label: 'Checkout' },
-        ]}
-      />
-      <Stepper steps={['Delivery', 'Payment', 'Confirmation']} current={0} />
-      {/* The key is created per page view; if the form is submitted twice, the server returns the same orders. */}
+      <h1 className="mb-6 text-2xl font-bold sm:text-3xl">Checkout</h1>
+      {/* The key is made for this visit: sending the form twice gives back the same orders, never two. */}
       <CheckoutForm
-        initial={q}
-        deliveryAvailable={points.length > 0}
-        points={points}
-        defaultPoint={preferred}
+        initial={bill}
+        start={start}
+        addresses={addresses}
+        areas={areas}
+        areaId={area?.id ?? null}
         idempotencyKey={`co-${randomUUID()}`}
-        closed={closed}
+        needsSignature={!signature}
+        // administrators may place test orders while ordering is paused (the database allows the same)
+        closed={!open && !who.roles.includes('platform_admin')}
+        canPayOnline={Boolean(paystackConfig()) || mockPaymentsAllowed()}
+        mapKey={process.env.ARCGIS_API_KEY ?? null}
       />
-      <p className="mt-4">
-        <ButtonLink href="/cart" variant="ghost">
-          ← Back to cart
-        </ButtonLink>
-      </p>
     </>
   )
 }

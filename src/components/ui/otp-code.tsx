@@ -86,12 +86,12 @@ export function OtpCode({
                   key={i}
                   aria-hidden="true"
                   className={cn(
-                    'grid h-14 flex-1 place-items-center text-2xl font-extrabold text-navy-900 transition-colors',
+                    'grid h-14 flex-1 place-items-center text-2xl font-extrabold text-plum-900 transition-colors',
                     i > 0 && 'border-l border-line',
                     active && 'bg-brand-50',
                   )}
                 >
-                  {d || (active ? <span className="h-6 w-0.5 animate-pulse bg-navy-900" /> : '')}
+                  {d || (active ? <span className="h-6 w-0.5 animate-pulse bg-plum-900" /> : '')}
                 </span>
               )
             })}

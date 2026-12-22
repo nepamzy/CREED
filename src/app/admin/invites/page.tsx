@@ -37,12 +37,12 @@ export default async function Invites() {
         subtitle="One personal link per shop. Each link works once, then it is used up."
       />
       <Card className="mb-6 space-y-3">
-        <h2 className="text-lg font-extrabold text-navy-900">Make new invitation links</h2>
+        <h2 className="text-lg font-extrabold text-plum-900">Make new invitation links</h2>
         <ActionForm
           action={createVendorInvitesAction}
           submitLabel="Make the links"
           pendingLabel="Making…"
-          variant="gold"
+          variant="fresh"
         >
           <Input
             label="How many links (1 to 200)"
@@ -72,7 +72,7 @@ export default async function Invites() {
       </p>
       {unused.length > 0 && (
         <Card className="mb-6 space-y-2">
-          <h2 className="text-lg font-extrabold text-navy-900">All waiting links</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">All waiting links</h2>
           <CopyAllLinks text={allText} />
         </Card>
       )}
@@ -86,7 +86,7 @@ export default async function Invites() {
               <li key={r.id}>
                 <Card className="space-y-2">
                   <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-navy-900">{r.label ?? 'No name'}</span>
+                    <span className="font-bold text-plum-900">{r.label ?? 'No name'}</span>
                     <Badge
                       tone={
                         state === 'used' ? 'success' : state === 'cancelled' ? 'danger' : 'brand'

@@ -196,7 +196,7 @@ export default async function AccountPage() {
       {hasLetter && (
         <Link
           href="/account/message"
-          className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] border-2 border-dashed border-gold-400 letter-note p-4 font-semibold text-navy-900"
+          className="mb-6 flex items-center gap-3 rounded-[var(--radius-card)] border-2 border-dashed border-cuke-400 letter-note p-4 font-semibold text-plum-900"
         >
           <span aria-hidden="true" className="text-2xl">
             💌
@@ -208,11 +208,11 @@ export default async function AccountPage() {
         </Link>
       )}
       <div className="mb-6 flex flex-wrap items-center gap-4 rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)]">
-        <span className="grid size-14 place-items-center rounded-full bg-navy-900 text-xl font-extrabold text-white">
+        <span className="grid size-14 place-items-center rounded-full bg-plum-900 text-xl font-extrabold text-white">
           {(profile.displayName ?? profile.email ?? '?').trim()[0]?.toUpperCase()}
         </span>
         <div className="min-w-0">
-          <p className="text-lg font-extrabold text-navy-900">
+          <p className="text-lg font-extrabold text-plum-900">
             {profile.displayName ?? 'Add your name'}
           </p>
           <p className="truncate text-muted">{profile.email}</p>
@@ -238,7 +238,7 @@ export default async function AccountPage() {
                 <Icon name={t.icon} />
               </span>
               <span>
-                <span className="block font-extrabold text-navy-900">{t.title}</span>
+                <span className="block font-extrabold text-plum-900">{t.title}</span>
                 <span className="text-sm text-muted">{t.text}</span>
               </span>
             </Link>

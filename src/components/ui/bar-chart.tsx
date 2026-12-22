@@ -31,7 +31,7 @@ export function BarChart({
           const x = i * (bw + gap)
           return (
             <g key={d.label + i}>
-              <rect x={x} y={H - h} width={bw} height={h} rx="3" fill="var(--color-navy-900)" />
+              <rect x={x} y={H - h} width={bw} height={h} rx="3" fill="var(--color-plum-900)" />
               {d.value > 0 && data.length <= 16 && (
                 <text
                   x={x + bw / 2}

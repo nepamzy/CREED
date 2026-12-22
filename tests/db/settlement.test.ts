@@ -29,7 +29,7 @@ afterAll(async () => {
 
 /**
  * Money model under test (owner-approved 2026-10-15): the customer pays no platform fee; the vendor commission is 4.5% of the
- * eligible product subtotal (delivery excluded) = 3.0% AFIT Market allocation + 1.5% Paystack-cost BUDGET; integer kobo, half up.
+ * eligible product subtotal (delivery excluded) = 3.0% Creed allocation + 1.5% Paystack-cost BUDGET; integer kobo, half up.
  * paidOrder() has three lines: 100000 + 150000 + 50000 = 300000 kobo.
  */
 const complete = async (c: PoolClient, order: string) => {

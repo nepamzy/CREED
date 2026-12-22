@@ -1,64 +1,76 @@
 import Link from 'next/link'
 import { cn } from './cn'
+import { MARK_MOUTH, WORD_BOX, WORD_C, WORD_RATIO, WORD_REED } from './logo-shape'
 
-/** The AFIT Market mark (the "A" with the swoosh and cart). Used on its own where only a logo belongs. */
-export function BrandMark({ size = 36 }: { size?: number }) {
+/** The Creed name, drawn. `light` is for zobo and plum backgrounds. */
+export function Wordmark({
+  height = 26,
+  tone = 'dark',
+  className,
+}: {
+  height?: number
+  tone?: 'dark' | 'light'
+  className?: string
+}) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/brand/mark-128.webp"
-      alt=""
-      width={size}
-      height={size}
-      className="rounded-md"
-      style={{ width: size, height: size }}
-    />
+    <svg
+      viewBox={WORD_BOX}
+      width={Math.round(height * WORD_RATIO)}
+      height={height}
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+    >
+      <path className={tone === 'light' ? 'fill-cuke-400' : 'fill-brand-700'} d={WORD_C} />
+      <path className={tone === 'light' ? 'fill-white' : 'fill-ink'} d={WORD_REED} />
+    </svg>
   )
 }
 
-/**
- * The AFIT Market name as it appears in headers: the mark followed by the name written out as text (AFIT in navy,
- * Market in gold, like the logo). On the dark navy areas the mark sits on a small white tile so it stays clear.
- */
+/** The square app icon, for places too small for the name. */
+export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      width={size}
+      height={size}
+      aria-hidden="true"
+      focusable="false"
+      className={className}
+    >
+      <rect width="100" height="100" rx="25" className="fill-brand-700" />
+      <path
+        d={MARK_MOUTH}
+        className="fill-cuke-400 stroke-cuke-400"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+      <circle cx="56" cy="25" r="9.6" className="fill-brand-700" />
+      <circle cx="56" cy="25" r="7.6" fill="#fff" />
+      <circle cx="57.8" cy="25" r="3.8" className="fill-ink" />
+    </svg>
+  )
+}
+
+/** The name as a link home. */
 export function Logo({
   href = '/',
   tone = 'dark',
+  height = 26,
   className,
-  compact = false,
 }: {
   href?: string
   tone?: 'dark' | 'light'
+  height?: number
   className?: string
-  /** The mark alone on very narrow phones; the written name returns from 420px. */
-  compact?: boolean
 }) {
   return (
     <Link
       href={href}
-      aria-label="AFIT Market home"
-      className={cn('inline-flex items-center gap-2 whitespace-nowrap', className)}
+      aria-label="Creed home"
+      className={cn('touch-target inline-flex items-center', className)}
     >
-      <span className={cn('inline-flex rounded-lg', tone === 'light' && 'bg-white p-0.5')}>
-        <BrandMark size={38} />
-      </span>
-      <span className={cn('flex flex-col leading-none', compact && 'hidden min-[420px]:flex')}>
-        <span
-          className={cn(
-            'text-xl font-black tracking-tight',
-            tone === 'light' ? 'text-white' : 'text-navy-900',
-          )}
-        >
-          AFIT
-        </span>
-        <span
-          className={cn(
-            'text-xl font-black tracking-tight',
-            tone === 'light' ? 'text-gold-400' : 'text-gold-700',
-          )}
-        >
-          MARKET
-        </span>
-      </span>
+      <Wordmark height={height} tone={tone} />
     </Link>
   )
 }

@@ -8,7 +8,7 @@ import {
 import { cn } from './cn'
 
 const control =
-  'touch-target block w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-3 py-2.5 text-base text-ink placeholder:text-muted aria-[invalid=true]:border-danger-700'
+  'block min-h-13 w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base text-ink placeholder:text-muted/80 aria-[invalid=true]:border-danger-700'
 
 type FieldShell = {
   label: string
@@ -22,7 +22,7 @@ function Field({ label, hint, error, children }: FieldShell) {
     [hint ? `${id}-hint` : '', error ? `${id}-err` : ''].filter(Boolean).join(' ') || undefined
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-sm font-semibold">
+      <label htmlFor={id} className="block font-semibold">
         {label}
       </label>
       {children({ id, describedBy, invalid: Boolean(error) })}
@@ -32,7 +32,7 @@ function Field({ label, hint, error, children }: FieldShell) {
         </p>
       )}
       {error && (
-        <p id={`${id}-err`} role="alert" className="text-sm font-medium text-danger-700">
+        <p id={`${id}-err`} role="alert" className="text-sm font-semibold text-danger-700">
           {error}
         </p>
       )}

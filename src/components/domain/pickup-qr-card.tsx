@@ -27,7 +27,7 @@ export function PickupQrCard({ orderId }: { orderId: string }) {
           className="space-y-2 rounded-[var(--radius-control)] bg-brand-50 p-3 text-center"
         >
           <p className="text-sm font-semibold">Let the rider scan this with their phone</p>
-          <QrImage value={`afit-pickup:${state.token}`} label="QR code for the rider to scan" />
+          <QrImage value={`creed-pickup:${state.token}`} label="QR code for the rider to scan" />
           <p className="text-sm">
             Or the rider types:{' '}
             <strong
@@ -43,7 +43,7 @@ export function PickupQrCard({ orderId }: { orderId: string }) {
           </p>
         </div>
       )}
-      <Button type="submit" variant="gold" disabled={pending}>
+      <Button type="submit" variant="fresh" disabled={pending}>
         {state.token ? 'Show a new code' : 'Show hand-over QR code'}
       </Button>
     </form>

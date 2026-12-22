@@ -9,7 +9,7 @@ const ngn = (kobo: number) =>
 // Standard PDF fonts cover WinAnsi only; replace anything outside it so generation never throws.
 const safe = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
 
-// AFIT Market colours (see docs/design-tokens.md), as 0..1 RGB.
+// Creed colours (see docs/design-tokens.md), as 0..1 RGB.
 const NAVY = rgb(0x07 / 255, 0x3b / 255, 0x7a / 255)
 const GOLD = rgb(1, 0xc9 / 255, 0x28 / 255)
 const INK = rgb(0x13 / 255, 0x1c / 255, 0x2b / 255)
@@ -98,8 +98,8 @@ export async function buildReceiptPdf(a: {
   } | null
 }): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
-  doc.setTitle(`AFIT Market receipt ${a.order.order_number}`)
-  doc.setAuthor('AFIT Market')
+  doc.setTitle(`Creed receipt ${a.order.order_number}`)
+  doc.setAuthor('Creed')
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
   const oblique = await doc.embedFont(StandardFonts.HelveticaOblique)
@@ -173,7 +173,7 @@ export async function buildReceiptPdf(a: {
   // ---- header band ----
   rect(0, H - 104, W, 104, NAVY)
   rect(0, H - 108, W, 4, GOLD)
-  // the AFIT Market mark on a white tile, then the name written out
+  // the Creed mark on a white tile, then the name written out
   const mark = await doc.embedPng(Buffer.from(MARK_PNG_BASE64, 'base64'))
   rect(M, H - 82, 52, 52, WHITE)
   page.drawImage(mark, { x: M + 2, y: H - 80, width: 48, height: 48 })
@@ -363,7 +363,7 @@ export async function buildReceiptPdf(a: {
   const pages = doc.getPages()
   pages.forEach((p, n) => {
     p.drawLine({ start: { x: M, y: 52 }, end: { x: R, y: 52 }, thickness: 0.8, color: LINE })
-    p.drawText('Thank you for ordering on AFIT Market.', {
+    p.drawText('Thank you for ordering on Creed.', {
       x: M,
       y: 38,
       size: 9,

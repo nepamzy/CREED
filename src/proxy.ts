@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { googleTagId } from '@/lib/google-tag'
 
 /**
- * Proxy (formerly middleware) does two things only:
+ * The proxy does two things only:
  *  1. refreshes the Supabase session cookies on every page request, and
  *  2. sets a per-request nonce-based Content-Security-Policy.
  * It is NOT the authorization layer: authorization is enforced in server layouts/actions
@@ -74,7 +74,7 @@ export const config = {
   matcher: [
     {
       source:
-        '/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|api/products/[^/]+/image|api/vendors/[^/]+/banner|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+        '/((?!_next/static|_next/image|favicon.ico|icons/|fonts/|manifest.webmanifest|robots.txt|sitemap.xml|sw.js|api/search|api/products/[^/]+/image|api/vendors/[^/]+/banner|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

@@ -59,7 +59,7 @@ export default async function UsersPage({
         actions={
           <Link
             href="/admin/roles"
-            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-navy-900 hover:bg-brand-50"
+            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-plum-900 hover:bg-brand-50"
           >
             Grant or revoke roles
           </Link>
@@ -103,7 +103,7 @@ export default async function UsersPage({
                   return (
                     <span className="flex items-center gap-3">
                       {u.display_name ? (
-                        <span className="font-bold text-navy-900">{u.display_name}</span>
+                        <span className="font-bold text-plum-900">{u.display_name}</span>
                       ) : (
                         <span className="text-muted">Name not set</span>
                       )}

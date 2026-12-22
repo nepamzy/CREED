@@ -75,7 +75,7 @@ export function RiderHandoff({ orderId, orderNumber }: { orderId: string; orderN
           action={riderCompleteDeliveryAction}
           submitLabel="Confirm delivery"
           pendingLabel="Confirming…"
-          variant="gold"
+          variant="fresh"
         >
           <input type="hidden" name="orderId" value={orderId} />
           <Input label="Customer’s name" name="recipient" required autoComplete="off" />
@@ -181,7 +181,7 @@ export function RiderHandoff({ orderId, orderNumber }: { orderId: string; orderN
             action={riderScanDeliveryAction}
             submitLabel="Confirm delivery"
             pendingLabel="Checking…"
-            variant="gold"
+            variant="fresh"
           >
             <input type="hidden" name="orderId" value={orderId} />
             <Input

@@ -18,7 +18,7 @@ function inline(text: string, key: string): ReactNode[] {
       )
     else
       out.push(
-        <mark key={`${key}${i}`} className="rounded bg-gold-400/30 px-1 text-ink">
+        <mark key={`${key}${i}`} className="rounded bg-cuke-400/30 px-1 text-ink">
           {t}
         </mark>,
       )
@@ -54,10 +54,10 @@ export function MarkdownLite({ source }: { source: string }) {
       const level = h[1]!.length
       const cls =
         level === 1
-          ? 'text-2xl font-extrabold text-navy-900'
+          ? 'text-2xl font-extrabold text-plum-900'
           : level === 2
-            ? 'mt-4 text-xl font-extrabold text-navy-900'
-            : 'mt-2 text-lg font-bold text-navy-900'
+            ? 'mt-4 text-xl font-extrabold text-plum-900'
+            : 'mt-2 text-lg font-bold text-plum-900'
       blocks.push(
         level === 1 ? (
           <h2 key={key} className={cls}>
@@ -76,7 +76,7 @@ export function MarkdownLite({ source }: { source: string }) {
       blocks.push(
         <blockquote
           key={key}
-          className="rounded-lg border-l-4 border-gold-400 bg-gold-400/15 p-3 text-sm"
+          className="rounded-lg border-l-4 border-cuke-400 bg-cuke-400/15 p-3 text-sm"
         >
           {inline(q.join(' '), key)}
         </blockquote>,

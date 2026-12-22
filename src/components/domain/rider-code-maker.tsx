@@ -35,7 +35,7 @@ export function RiderCodeMaker({
     <div className="space-y-3" data-testid="rider-code-maker">
       <form action={action}>
         <input type="hidden" name="vendorId" value={vendorId} />
-        <Button type="submit" variant="gold" disabled={pending}>
+        <Button type="submit" variant="fresh" disabled={pending}>
           {pending ? 'Making a code…' : 'Generate code for a new rider'}
         </Button>
       </form>
@@ -47,11 +47,11 @@ export function RiderCodeMaker({
       {live.map((c) => (
         <div
           key={c.code}
-          className="rounded-[var(--radius-card)] border-2 border-gold-400 bg-accent-50/50 p-4"
+          className="rounded-[var(--radius-card)] border-2 border-cuke-400 bg-accent-50/50 p-4"
         >
           <p className="text-sm text-muted">Give this code to your new rider</p>
           <p
-            className="text-4xl font-extrabold tracking-[0.3em] text-navy-900"
+            className="text-4xl font-extrabold tracking-[0.3em] text-plum-900"
             aria-label={`Rider code ${c.code.split('').join(' ')}`}
           >
             {c.code}

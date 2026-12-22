@@ -10,7 +10,7 @@ export function RiderFreeNotice({ extra }: { extra?: string }) {
       <p className="font-semibold">Rider earnings: Free of charge.</p>
       <p className="font-semibold">Delivery commission features: Coming Soon</p>
       <p className="text-sm">
-        Under the current arrangement AFIT Market takes no commission from your delivery earnings
+        Under the current arrangement Creed takes no commission from your delivery earnings
         and riders use the platform free of charge. {extra}
       </p>
     </Alert>

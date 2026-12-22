@@ -50,7 +50,7 @@ function OrdersTable({
             <span className="font-semibold">{o.order_number}</span>
           </Td>
           <Td>
-            <span className="text-base font-extrabold text-navy-900">
+            <span className="text-base font-extrabold text-plum-900">
               {names.get(o.customer_id) ?? 'Customer'}
             </span>
           </Td>

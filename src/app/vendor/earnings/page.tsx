@@ -43,11 +43,11 @@ export default async function Earnings() {
       <PageHeader
         breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Earnings' }]}
         title="Earnings"
-        subtitle="What your completed orders add up to after AFIT Market's commission."
+        subtitle="What your completed orders add up to after Creed's commission."
       />
       <Alert tone="info" plain title="Your share is split to your bank">
         When a customer pays, Paystack splits the payment: your share goes straight to your bank
-        account and AFIT Market keeps its commission. It reaches your bank on Paystack&apos;s
+        account and Creed keeps its commission. It reaches your bank on Paystack&apos;s
         settlement day, usually the next working day. You get a message in the app when a split has
         been made.
         {s.payout.status === 'automatic' && (
@@ -127,7 +127,7 @@ export default async function Earnings() {
       <Card className="mb-6 space-y-2">
         <h2 className="text-lg font-bold">How the commission works</h2>
         <p>
-          AFIT Market keeps a commission of <strong>{pct(s.rates.commission_bps)}</strong> of the
+          Creed keeps a commission of <strong>{pct(s.rates.commission_bps)}</strong> of the
           total of each completed order (items after any product discount, plus the delivery fee
           when delivery is chosen). The rate in force when an order completes is saved with that
           order and does not change later.

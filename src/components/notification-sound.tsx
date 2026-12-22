@@ -2,7 +2,7 @@
 import { useEffect } from 'react'
 import { readMuted } from '@/lib/sound-pref'
 
-const LAST_KEY = 'afit.sound.last'
+const LAST_KEY = 'creed.sound.last'
 const POLL_MS = 30000
 
 function lastPlayed(): string | null {
@@ -62,7 +62,7 @@ export function NotificationSound() {
 
     const onMessage = (e: MessageEvent) => {
       const d = e.data as { type?: string; id?: string | null } | null
-      if (d?.type === 'afit-notification') ring(typeof d.id === 'string' ? d.id : null)
+      if (d?.type === 'creed-notification') ring(typeof d.id === 'string' ? d.id : null)
     }
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', onMessage)
 

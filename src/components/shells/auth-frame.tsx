@@ -13,25 +13,25 @@ const POINTS: { icon: IconName; title: string; text: string }[] = [
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
-      <aside className="relative hidden overflow-hidden bg-navy-900 p-10 text-white lg:flex lg:flex-col">
+      <aside className="relative hidden overflow-hidden bg-plum-900 p-10 text-white lg:flex lg:flex-col">
         <Logo tone="light" />
         <div className="my-auto max-w-md">
           <h2 className="text-4xl font-extrabold tracking-tight">
-            Shop. Sell. <span className="text-gold-400">Deliver.</span>
+            Shop. Sell. <span className="text-cuke-400">Deliver.</span>
           </h2>
-          <p className="mt-3 text-lg text-navy-text">
+          <p className="mt-3 text-lg text-plum-text">
             One campus marketplace for customers, shops and riders.
           </p>
           <HeroPhoto className="mt-6 w-full" />
           <ul className="mt-8 space-y-4">
             {POINTS.map((p) => (
               <li key={p.title} className="flex items-start gap-3">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-navy-800 text-gold-400">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-plum-800 text-cuke-400">
                   <Icon name={p.icon} />
                 </span>
                 <span>
                   <span className="block font-bold">{p.title}</span>
-                  <span className="text-sm text-navy-text">{p.text}</span>
+                  <span className="text-sm text-plum-text">{p.text}</span>
                 </span>
               </li>
             ))}
@@ -39,9 +39,9 @@ export function AuthFrame({ children }: { children: ReactNode }) {
         </div>
         <span
           aria-hidden="true"
-          className="absolute -bottom-24 -right-24 size-80 rounded-full border-[28px] border-navy-800"
+          className="absolute -bottom-24 -right-24 size-80 rounded-full border-[28px] border-plum-800"
         />
-        <p className="text-xs text-navy-text">Shop. Order. Receive.</p>
+        <p className="text-xs text-plum-text">Shop. Order. Receive.</p>
       </aside>
       <main id="main" className="flex flex-col justify-center bg-surface px-4 py-8 sm:px-10">
         <div className="mx-auto w-full max-w-md">

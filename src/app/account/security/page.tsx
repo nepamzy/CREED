@@ -39,7 +39,7 @@ export default async function SecurityPage() {
             <h2 className="text-lg font-bold">Turn on two-step sign-in (optional)</h2>
             <p className="mb-4 mt-1 text-muted">
               Add an extra lock to your account: after your password, you type a 6-digit code from
-              an authenticator app on your phone. You do not need this to use AFIT Market. If you
+              an authenticator app on your phone. You do not need this to use Creed. If you
               turn it on and lose your phone, we cannot restore access, so also add a backup.
             </p>
             <EnrollFlow kind="primary" next="/account/security" />

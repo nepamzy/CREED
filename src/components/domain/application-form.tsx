@@ -92,13 +92,13 @@ export function ApplicationForm({
         id="commission-terms"
         className="rounded-[var(--radius-control)] bg-brand-50 px-3 py-2 text-sm"
       >
-        <strong>Commission:</strong> AFIT Market keeps {pct(commissionBps)} of the total of each
+        <strong>Commission:</strong> Creed keeps {pct(commissionBps)} of the total of each
         completed order (items after any product discount, plus the delivery fee when delivery is
         chosen). You can see every order&apos;s commission on your Earnings page. Add your bank
         account there: Paystack splits your share of every sale to it.
       </p>
       <Checkbox
-        label={`I agree to follow AFIT Market vendor rules, to keep my menu and prices accurate, and to the ${pct(commissionBps)} commission described above.`}
+        label={`I agree to follow Creed vendor rules, to keep my menu and prices accurate, and to the ${pct(commissionBps)} commission described above.`}
         name="accept"
         aria-describedby="commission-terms"
         required

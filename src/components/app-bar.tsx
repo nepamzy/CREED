@@ -7,7 +7,7 @@ type InstallEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
-const HIDE_KEY = 'afit.bar.hiddenUntil'
+const HIDE_KEY = 'creed.bar.hiddenUntil'
 const WEEK = 7 * 24 * 60 * 60 * 1000
 
 function hiddenNow(): boolean {
@@ -127,7 +127,7 @@ export function AppBar({ publicKey }: { publicKey: string | null }) {
             </span>
           ) : push.phase === 'unsupported' || push.phase === 'blocked' ? null : push.phase ===
             'signin' ? (
-            <Link href="/login" className={`${BTN} bg-gold-400 text-brand-800`}>
+            <Link href="/login" className={`${BTN} bg-cuke-400 text-brand-800`}>
               Sign in to turn on notifications
             </Link>
           ) : (
@@ -135,7 +135,7 @@ export function AppBar({ publicKey }: { publicKey: string | null }) {
               type="button"
               onClick={push.turnOn}
               disabled={push.phase === 'working'}
-              className={`${BTN} bg-gold-400 text-brand-800 hover:brightness-95`}
+              className={`${BTN} bg-cuke-400 text-brand-800 hover:brightness-95`}
               data-testid="bar-notify"
             >
               Turn on notifications
@@ -165,8 +165,8 @@ export function AppBar({ publicKey }: { publicKey: string | null }) {
               In Safari, tap the Share button (a square with an arrow pointing up) at the bottom.
             </li>
             <li>Scroll down and tap “Add to Home Screen”.</li>
-            <li>Tap “Add” at the top right. The AFIT Market icon is now on your Home Screen.</li>
-            <li>Open AFIT Market from that icon, then tap “Turn on notifications”.</li>
+            <li>Tap “Add” at the top right. The Creed icon is now on your Home Screen.</li>
+            <li>Open Creed from that icon, then tap “Turn on notifications”.</li>
           </ol>
         )}
         {help === 'nobrowser' && (

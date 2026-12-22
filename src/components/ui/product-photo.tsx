@@ -1,36 +1,28 @@
 import { cn } from './cn'
 
-/** A product's photo. A product without one gets the branded tile from the same address, so this never fails. */
+/** An item's photo on the shop's own screens and in lists that do not know the photo's version. The shop front uses `ProductImage`. */
 export function ProductPhoto({
   productId,
   className,
   label,
-  eager,
   fresh,
 }: {
   productId: string
-  icon?: string
   className?: string
   label?: string
-  /** the main photo of a page: fetch it first, do not wait until it scrolls into view */
-  eager?: boolean
-  /** the shop's own screens: always the current photo, never a cached one */
+  /** the shop's own screens: always the current photo, never a kept one */
   fresh?: boolean
 }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // eslint-disable-next-line @next/next/no-img-element -- the photo route already makes the right size and format
     <img
-      src={`/api/products/${productId}/image${fresh ? '?fresh' : ''}`}
+      src={`/api/products/${productId}/image?w=400${fresh ? '&fresh' : ''}`}
       alt={label ?? ''}
-      width={800}
-      height={600}
-      loading={eager ? 'eager' : 'lazy'}
-      fetchPriority={eager ? 'high' : undefined}
+      width={400}
+      height={400}
+      loading="lazy"
       decoding="async"
-      className={cn(
-        'aspect-[4/3] w-full overflow-hidden rounded-t-[var(--radius-card)] bg-surface object-cover',
-        className,
-      )}
+      className={cn('aspect-square w-full bg-brand-50 object-cover', className)}
     />
   )
 }

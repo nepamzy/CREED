@@ -86,7 +86,7 @@ test.describe('platform basics', () => {
   test('PWA: manifest, icon, service worker and offline page are served', async ({ request }) => {
     const m = await request.get('/manifest.webmanifest')
     expect(m.status()).toBe(200)
-    expect((await m.json()).name).toBe('AFIT Market')
+    expect((await m.json()).name).toBe('Creed')
     expect((await request.get('/icons/icon-192.png')).status()).toBe(200)
     expect((await request.get('/sw.js')).status()).toBe(200)
   })

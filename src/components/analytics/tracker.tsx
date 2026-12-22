@@ -51,9 +51,9 @@ export function Tracker() {
       }
       fn()
     }
-    once('afit-visit', () => send('visit', sourceOf()))
+    once('creed-visit', () => send('visit', sourceOf()))
     if (window.matchMedia?.('(display-mode: standalone)').matches)
-      once('afit-open', () => send('app_opened'))
+      once('creed-open', () => send('app_opened'))
     const onInstalled = () => send('app_installed')
     window.addEventListener('appinstalled', onInstalled)
     return () => window.removeEventListener('appinstalled', onInstalled)

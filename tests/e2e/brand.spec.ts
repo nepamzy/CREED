@@ -1,12 +1,12 @@
 import { expect, test } from '@playwright/test'
 
-test('the AFIT Market logo is used for the browser tab, the installed app and link previews', async ({
+test('the Creed logo is used for the browser tab, the installed app and link previews', async ({
   page,
   request,
 }) => {
   await page.goto('/')
   // header: the mark and the name written out as text
-  const logo = page.locator('header').getByRole('link', { name: 'AFIT Market home' }).first()
+  const logo = page.locator('header').getByRole('link', { name: 'Creed home' }).first()
   await expect(logo.locator('img[src="/brand/mark-128.webp"]')).toBeVisible()
   await expect(logo).toContainText('AFIT')
   await expect(logo).toContainText('MARKET')
@@ -23,7 +23,7 @@ test('the AFIT Market logo is used for the browser tab, the installed app and li
   expect(head.og).toMatch(/opengraph-image/)
   expect(head.twitter).toMatch(/twitter-image/)
   expect(head.card).toBe('summary_large_image')
-  expect(head.ogTitle).toContain('AFIT Market')
+  expect(head.ogTitle).toContain('Creed')
   for (const url of [...head.icons, head.og, head.twitter]) {
     const r = await request.get(new URL(url).pathname + new URL(url).search)
     expect(r.status(), url).toBe(200)

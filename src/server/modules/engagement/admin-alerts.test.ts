@@ -20,7 +20,7 @@ const config = {
   apiKey: KEY,
   to: 'owner@example.com',
   from: 'market@example.com',
-  fromName: 'AFIT Market',
+  fromName: 'Creed',
 }
 const ok = () => vi.fn(async () => new Response('{}', { status: 201 }))
 
@@ -48,7 +48,7 @@ describe('configuration', () => {
         ADMIN_ALERT_TO: 'a@b.co',
         ADMIN_ALERT_FROM: 'c@d.co',
       }),
-    ).toEqual({ apiKey: KEY, to: 'a@b.co', from: 'c@d.co', fromName: 'AFIT Market' })
+    ).toEqual({ apiKey: KEY, to: 'a@b.co', from: 'c@d.co', fromName: 'Creed' })
   })
 })
 
@@ -64,7 +64,7 @@ describe('message content', () => {
       { type: 'vendor_application', businessName: 'Evil\r\nBcc: x@y.z' },
       'https://x.test',
     )
-    expect(v.subject).toBe('[AFIT Market] New vendor application')
+    expect(v.subject).toBe('[Creed] New vendor application')
     expect(v.text).not.toMatch(/\r|Evil\nBcc/)
   })
 
@@ -105,7 +105,7 @@ describe('delivery fee alerts', () => {
       ['disputed', /did NOT arrive/],
     ] as const) {
       const m = buildAdminAlert({ type: 'delivery_fee', step }, 'https://x.test/')
-      expect(m.subject).toBe('[AFIT Market] Delivery fee update')
+      expect(m.subject).toBe('[Creed] Delivery fee update')
       expect(m.text).toMatch(words)
       expect(m.text).toContain('https://x.test/admin/delivery-fee-payments')
     }
@@ -118,7 +118,7 @@ describe('sub-account verification alert', () => {
       { type: 'subaccount_created', shopName: 'Nick\n\"s Kitchen' },
       'https://x.test/',
     )
-    expect(m.subject).toBe('[AFIT Market] Verify a new shop sub-account in Paystack')
+    expect(m.subject).toBe('[Creed] Verify a new shop sub-account in Paystack')
     expect(m.text).toContain('Nick \"s Kitchen')
     expect(m.text).toMatch(/Verify Subaccounts/)
     expect(m.text).toContain('Open: https://dashboard.paystack.com/v2/subaccounts')
@@ -134,7 +134,7 @@ describe('sub-account verification alert', () => {
 describe('split alerts', () => {
   it('says a shop split failed, in words about splits', () => {
     const m = buildAdminAlert({ type: 'payout_failed', count: 2 }, 'https://x.test/')
-    expect(m.subject).toBe('[AFIT Market] A shop split did not go through')
+    expect(m.subject).toBe('[Creed] A shop split did not go through')
     expect(m.text).toContain('2 split(s) failed')
   })
   it('warns when Paystack refuses a split, with its reason and what to do', () => {
@@ -142,7 +142,7 @@ describe('split alerts', () => {
       { type: 'split_refused', reason: 'Error: Subaccount not verified\nnew line' },
       'https://x.test/',
     )
-    expect(m.subject).toBe('[AFIT Market] Paystack refused a shop split')
+    expect(m.subject).toBe('[Creed] Paystack refused a shop split')
     expect(m.text).toContain('Reason from Paystack: Error: Subaccount not verified new line')
     expect(m.text).toContain('pay the shop by hand')
   })
@@ -169,7 +169,7 @@ describe('sending', () => {
     expect(String(init.body)).not.toContain(KEY)
     const body = JSON.parse(String(init.body))
     expect(body.to).toEqual([{ email: 'owner@example.com' }])
-    expect(body.sender).toEqual({ name: 'AFIT Market', email: 'market@example.com' })
+    expect(body.sender).toEqual({ name: 'Creed', email: 'market@example.com' })
   })
 
   it('respects the daily cap', async () => {

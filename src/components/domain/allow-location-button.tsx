@@ -59,7 +59,7 @@ export function AllowLocationButton({ className }: { className?: string }) {
           choose Site settings, then set Location to Allow. Then tap the button again.
         </p>
       ) : null}
-      <Button type="button" variant="gold" onClick={ask} disabled={busy} className="mt-2">
+      <Button type="button" variant="fresh" onClick={ask} disabled={busy} className="mt-2">
         {busy ? 'Waiting for your phone…' : '📍 Allow location'}
       </Button>
     </div>

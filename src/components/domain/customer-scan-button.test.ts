@@ -4,7 +4,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }))
 import { confirmPathFromQr } from './customer-scan-button'
 
 const id = '3b6c1d62-8a53-4f10-9d0e-0a1b2c3d4e5f'
-const origin = 'https://afit-market.vercel.app'
+const origin = 'https://creed-market.vercel.app'
 
 describe('confirmPathFromQr', () => {
   it('accepts a delivery or pickup confirm link on this site', () => {
@@ -20,7 +20,7 @@ describe('confirmPathFromQr', () => {
       `https://evil.example/confirm/${id}.AB12CD34EF`,
       `${origin}/admin`,
       `${origin}/confirm/notanid.AB12CD34`,
-      `afit-pickup:AB12CD34`,
+      `creed-pickup:AB12CD34`,
       'hello',
     ])
       expect(confirmPathFromQr(t, origin)).toBeNull()

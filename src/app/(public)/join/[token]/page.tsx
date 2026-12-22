@@ -7,20 +7,20 @@ import { claimInviteAction } from '@/server/modules/vendor-invites/actions'
 import { checkInvite, inviteProgress } from '@/server/modules/vendor-invites/invites'
 import { ResumeConfirmEmail } from '@/components/auth/forms'
 
-const INVITE_TITLE = 'You are invited to sell on AFIT Market'
+const INVITE_TITLE = 'You are invited to sell on Creed'
 const INVITE_TEXT =
-  'Your personal beta invitation for your shop on AFIT Market. The link works once.'
-// spelled out in full so the link preview (WhatsApp and others) always shows the AFIT Market picture
+  'Your personal beta invitation for your shop on Creed. The link works once.'
+// spelled out in full so the link preview (WhatsApp and others) always shows the Creed picture
 export const metadata: Metadata = {
-  title: 'Your AFIT Market invitation',
+  title: 'Your Creed invitation',
   description: INVITE_TEXT,
   openGraph: {
     type: 'website',
-    siteName: 'AFIT Market',
+    siteName: 'Creed',
     title: INVITE_TITLE,
     description: INVITE_TEXT,
     locale: 'en_NG',
-    images: [{ url: '/brand/share.jpg', width: 1200, height: 630, alt: 'AFIT Market' }],
+    images: [{ url: '/brand/share.jpg', width: 1200, height: 630, alt: 'Creed' }],
   },
   twitter: {
     card: 'summary_large_image',
@@ -61,7 +61,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
                 Your application is in. Sign in to open your shop, finish setting it up and see
                 where the approval stands.
               </p>
-              <ButtonLink href={`/login?next=${encodeURIComponent('/vendor')}`} variant="gold">
+              <ButtonLink href={`/login?next=${encodeURIComponent('/vendor')}`} variant="fresh">
                 Sign in to my shop
               </ButtonLink>
             </>
@@ -71,7 +71,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
                 Your email is confirmed, but your application was not finished. Sign in and we take
                 you straight back to it.
               </p>
-              <ButtonLink href={`/login?next=${encodeURIComponent('/apply')}`} variant="gold">
+              <ButtonLink href={`/login?next=${encodeURIComponent('/apply')}`} variant="fresh">
                 Sign in and finish my application
               </ButtonLink>
             </>
@@ -87,7 +87,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
         <Card className="max-w-xl space-y-2">
           <p>
             This invitation link is wrong, has already been used, or was cancelled. Each link works
-            once. Ask AFIT Market for a new one.
+            once. Ask Creed for a new one.
           </p>
         </Card>
       </>
@@ -95,7 +95,7 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
   return (
     <>
       <PageHeader
-        title="You are invited to sell on AFIT Market"
+        title="You are invited to sell on Creed"
         subtitle="A personal beta invitation for your shop"
       />
       <Card className="max-w-xl space-y-4">
@@ -114,13 +114,13 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
         {who.authenticated ? (
           <form action={claimInviteAction}>
             <input type="hidden" name="token" value={token} />
-            <Button type="submit" variant="gold">
+            <Button type="submit" variant="fresh">
               Use this invitation on my account
             </Button>
           </form>
         ) : (
           <div className="flex flex-wrap gap-3">
-            <ButtonLink href={`/signup?invite=${token}`} variant="gold">
+            <ButtonLink href={`/signup?invite=${token}`} variant="fresh">
               Create my shop account
             </ButtonLink>
             <ButtonLink href={`/login?next=${encodeURIComponent(`/join/${token}`)}`}>

@@ -1,38 +1,50 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ActionForm } from '@/components/forms/action-form'
-import { Alert } from '@/components/ui/alert'
-import { Card, PageHeader } from '@/components/ui/card'
-import { Money } from '@/components/ui/money'
-import { paystackConfig, paystackIsLive } from '@/lib/env'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { confirmPaymentAction, payCheckoutAction } from '@/server/modules/payments/actions'
 import { z } from 'zod'
+import { ActionForm } from '@/components/forms/action-form'
+import { Bill } from '@/components/shop/bill'
+import { ButtonLink } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icons'
+import { mockPaymentsAllowed, paystackConfig, paystackIsLive } from '@/lib/env'
+import { formatNaira } from '@/lib/money'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { mockPayCheckoutAction } from '@/server/modules/cart-and-checkout/actions'
+import { confirmPaymentAction, payCheckoutAction } from '@/server/modules/payments/actions'
 
-export const metadata: Metadata = { title: 'Your orders' }
+export const metadata: Metadata = { title: 'Order placed', robots: { index: false } }
 export const dynamic = 'force-dynamic'
 
+type Placed = {
+  id: string
+  order_number: string
+  vendor_name: string
+  fulfilment: 'pickup' | 'delivery'
+  status: string
+  total_kobo: number
+  pay_on_delivery: boolean
+  is_food: boolean
+  paid: boolean
+  door_charge_kobo: number
+}
 type Summary = {
-  orders: {
-    id: string
-    order_number: string
-    vendor_name: string
-    fulfilment: 'pickup' | 'delivery'
-    status: string
-    total_kobo: number
-    pay_on_delivery: boolean
-    is_food: boolean
-    paid: boolean
-    door_charge_kobo: number
-  }[]
+  orders: Placed[]
   pay_now_count: number
   pay_now_items_kobo: number
   pay_now_charge_kobo: number
   pay_now_total_kobo: number
 }
 
-/** Shown after a checkout with more than one shop: every order, and one button that pays for all the unpaid ones together. */
+const stateOf = (o: Placed) =>
+  o.paid
+    ? 'Paid'
+    : o.pay_on_delivery
+      ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
+      : o.status === 'PENDING_PAYMENT'
+        ? 'Waiting for your payment'
+        : 'Placed'
+
+/** Right after checkout: what was ordered, what is left to pay, and what happens next. */
 export default async function PlacedPage({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id
   if (!z.uuid().safeParse(id).success) notFound()
@@ -40,104 +52,146 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
   const { data, error } = await sb.rpc('checkout_summary', { p_checkout: id })
   const s = data as Summary | null
   if (error || !s || s.orders.length === 0) notFound()
+  const one = s.orders.length === 1
+  const owing = s.pay_now_count > 0
+  const delivered = s.orders.some((o) => o.fulfilment === 'delivery')
+  const online = Boolean(paystackConfig())
+  const steps = [
+    'The shop says yes and packs it.',
+    delivered ? 'A rider brings it. You can follow them on the map.' : 'You go to the shop with your code.',
+    'You check it, then sign. Nobody else can sign for you.',
+  ]
   return (
-    <>
-      <PageHeader
-        title="Your orders"
-        subtitle={`${s.orders.length} orders placed`}
-        breadcrumbs={[
-          { label: 'Home', href: '/' },
-          { label: 'Orders', href: '/orders' },
-        ]}
-      />
-      {s.pay_now_count > 0 && (
-        <Card className="mb-5 space-y-3 border-2 border-gold-400 bg-accent-50/50">
-          <h2 className="text-lg font-extrabold text-navy-900">Pay for all in one go</h2>
-          <dl className="space-y-1">
-            <div className="flex justify-between">
-              <dt>
-                {s.pay_now_count} {s.pay_now_count === 1 ? 'order' : 'orders'}
-              </dt>
-              <dd>
-                <Money kobo={s.pay_now_items_kobo} />
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Paystack charge</dt>
-              <dd>
-                <Money kobo={s.pay_now_charge_kobo} />
-              </dd>
-            </div>
-            <div className="flex justify-between text-lg font-extrabold text-navy-900">
-              <dt>Checkout total</dt>
-              <dd>
-                <Money kobo={s.pay_now_total_kobo} />
-              </dd>
-            </div>
-          </dl>
-          <p className="text-sm text-muted">
-            Each shop is paid for its own items. You can also open an order and pay for it on its
-            own.
-          </p>
-          {paystackConfig() ? (
-            <ActionForm
-              action={payCheckoutAction}
-              submitLabel={paystackIsLive() ? 'Pay with Paystack' : 'Pay with Paystack (test mode)'}
-              pendingLabel="Opening payment…"
-            >
-              <input type="hidden" name="checkoutId" value={id} />
-            </ActionForm>
-          ) : (
-            <p className="font-medium text-warning-700">Online payment is not open yet.</p>
-          )}
-          {paystackConfig() && (
-            <div className="space-y-1 border-t border-line pt-3">
-              <p className="text-sm text-muted">Already paid? Press the button below.</p>
+    <div className="mx-auto max-w-xl">
+      <div className="mb-7 text-center">
+        <span
+          className={`mx-auto mb-4 grid size-18 -rotate-6 place-items-center rounded-[1.4rem] ${owing ? 'bg-brand-50 text-brand-700' : 'bg-cuke-400 text-ink'}`}
+        >
+          <Icon name={owing ? 'card' : 'check'} size={36} />
+        </span>
+        <h1 className="text-3xl font-bold sm:text-4xl">
+          {owing
+            ? 'One step left: pay'
+            : one
+              ? 'Your order is in'
+              : `Your ${s.orders.length} orders are in`}
+        </h1>
+        <p className="mt-2 text-lg text-muted">
+          {owing
+            ? 'The shop starts as soon as your payment lands.'
+            : 'We told the shop. You will hear from us when it moves.'}
+        </p>
+      </div>
+
+      {owing && (
+        <div className="mb-8">
+          <Bill
+            title={s.pay_now_count === 1 ? 'To pay now' : `To pay now, for ${s.pay_now_count} orders`}
+            lines={[
+              { label: 'Items and delivery', kobo: s.pay_now_items_kobo },
+              ...(s.pay_now_charge_kobo > 0
+                ? [
+                    {
+                      label: 'Payment charge',
+                      kobo: s.pay_now_charge_kobo,
+                      note: 'Goes to Paystack, not to us or the shop.',
+                    },
+                  ]
+                : []),
+            ]}
+            total={[{ label: 'You pay', kobo: s.pay_now_total_kobo }]}
+          />
+          <div className="mt-4 space-y-3">
+            {online ? (
+              <>
+                <ActionForm
+                  action={payCheckoutAction}
+                  submitLabel={
+                    paystackIsLive()
+                      ? `Pay ${formatNaira(s.pay_now_total_kobo)}`
+                      : `Pay ${formatNaira(s.pay_now_total_kobo)} (test, no real money)`
+                  }
+                  pendingLabel="Opening the payment page…"
+                  size="lg"
+                >
+                  <input type="hidden" name="checkoutId" value={id} />
+                </ActionForm>
+                <ActionForm
+                  action={confirmPaymentAction}
+                  submitLabel="I have paid already"
+                  pendingLabel="Checking…"
+                  variant="secondary"
+                  size="lg"
+                >
+                  <input type="hidden" name="checkoutId" value={id} />
+                </ActionForm>
+              </>
+            ) : mockPaymentsAllowed() ? (
               <ActionForm
-                action={confirmPaymentAction}
-                submitLabel="Confirm my payment"
-                pendingLabel="Checking…"
+                action={mockPayCheckoutAction}
+                submitLabel="Pretend to pay (this computer only)"
+                pendingLabel="Paying…"
+                size="lg"
               >
                 <input type="hidden" name="checkoutId" value={id} />
               </ActionForm>
-            </div>
-          )}
-        </Card>
+            ) : (
+              <p className="rounded-2xl bg-warning-50 px-4 py-3 font-semibold text-warning-700">
+                Online payment is not open yet. We keep your order for 30 minutes.
+              </p>
+            )}
+          </div>
+        </div>
       )}
+
       <ul className="space-y-3">
         {s.orders.map((o) => (
           <li key={o.id}>
-            <Card className="space-y-1">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <Link
-                  href={`/orders/${o.id}`}
-                  className="font-bold text-navy-900 underline-offset-2 hover:underline"
-                >
-                  {o.order_number} · {o.vendor_name}
-                </Link>
-                <Money kobo={o.total_kobo} className="font-bold" />
-              </div>
-              <p className="text-sm text-muted">
-                {o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'} ·{' '}
-                {o.paid
-                  ? 'Paid'
-                  : o.pay_on_delivery
-                    ? 'You pay when you receive it'
-                    : o.status === 'PENDING_PAYMENT'
-                      ? o.is_food
-                        ? 'Food: must be paid before it arrives'
-                        : 'Waiting for payment'
-                      : 'Placed'}
-              </p>
-            </Card>
+            <Link
+              href={`/orders/${o.id}`}
+              className="flex items-center gap-4 rounded-[1.35rem] border border-line p-4 hover:border-line-strong"
+            >
+              <span className="min-w-0 flex-1">
+                <b className="block truncate text-lg">{o.vendor_name}</b>
+                <span className="block text-muted">
+                  {o.order_number}. {stateOf(o)}.
+                </span>
+              </span>
+              <span className="display shrink-0 text-lg">{formatNaira(o.total_kobo)}</span>
+              <Icon name="chevron-right" size={22} className="shrink-0 text-muted" />
+            </Link>
           </li>
         ))}
       </ul>
-      {s.pay_now_count === 0 && (
-        <Alert tone="success" className="mt-4">
-          Nothing is waiting for payment right now.
-        </Alert>
+
+      {!owing && (
+        <section aria-labelledby="next-h" className="mt-9">
+          <h2 id="next-h" className="mb-4 text-xl font-bold">
+            What happens next
+          </h2>
+          <ol className="space-y-4">
+            {steps.map((t, i) => (
+              <li key={t} className="flex gap-4">
+                <span
+                  aria-hidden="true"
+                  className="display grid size-9 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700"
+                >
+                  {i + 1}
+                </span>
+                <span className="pt-1">{t}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-7 grid gap-3 sm:grid-cols-2">
+            <ButtonLink href={one ? `/orders/${s.orders[0]!.id}` : '/orders'} size="lg">
+              {one ? 'Follow my order' : 'Follow my orders'}
+            </ButtonLink>
+            <ButtonLink href="/" size="lg" variant="secondary">
+              Keep shopping
+            </ButtonLink>
+          </div>
+        </section>
       )}
-    </>
+    </div>
   )
 }

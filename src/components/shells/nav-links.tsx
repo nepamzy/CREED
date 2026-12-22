@@ -20,11 +20,11 @@ const isActive = (path: string, href: string, siblings: NavItem[]) => {
 /** Sidebar / drawer navigation. Each area has its own look (see theme.ts). */
 export function SidebarNav({
   items,
-  theme = 'light',
+  theme,
   onNavigate,
 }: {
   items: NavItem[]
-  theme?: ShellTheme
+  theme: ShellTheme
   onNavigate?: () => void
 }) {
   const path = usePathname()
@@ -40,9 +40,7 @@ export function SidebarNav({
       {groups.map((g, gi) => (
         <div key={`${g.name ?? 'all'}-${gi}`}>
           {g.name && (
-            <p className={cn('mb-1 px-3 text-xs font-bold uppercase tracking-wider', t.label)}>
-              {g.name}
-            </p>
+            <p className={cn('mb-1 px-3 text-sm font-semibold', t.label)}>{g.name}</p>
           )}
           <ul className="space-y-0.5">
             {g.items.map((i) => {
@@ -55,7 +53,7 @@ export function SidebarNav({
                     aria-current={active ? 'page' : undefined}
                     className={cn(
                       'touch-target flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-[0.95rem] font-semibold transition-colors',
-                      active ? 'bg-gold-400 text-ink' : t.link,
+                      active ? 'bg-cuke-400 text-ink' : t.link,
                     )}
                   >
                     <Icon name={i.icon} size={19} />
@@ -84,11 +82,15 @@ export function BottomNav({ items, moreHref }: { items: NavItem[]; moreHref?: st
         href={href}
         aria-current={on ? 'page' : undefined}
         className={cn(
-          'touch-target flex flex-col items-center justify-center gap-0.5 border-t-4 px-1 py-1.5 text-xs font-semibold',
-          on ? 'border-gold-400 text-navy-900' : 'border-transparent text-muted',
+          'touch-target flex flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-xs font-semibold',
+          on ? 'text-ink' : 'text-muted',
         )}
       >
-        <Icon name={icon} size={22} />
+        <span
+          className={cn('grid h-7 w-12 place-items-center rounded-full', on && 'bg-cuke-400')}
+        >
+          <Icon name={icon} size={22} />
+        </span>
         <span>{label}</span>
       </Link>
     </li>
@@ -96,7 +98,7 @@ export function BottomNav({ items, moreHref }: { items: NavItem[]; moreHref?: st
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card shadow-[0_-4px_16px_rgb(8_28_69/0.08)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex max-w-xl">
         {shown.map((i) => slot(i.href, i.icon, i.label, active(i.href)))}

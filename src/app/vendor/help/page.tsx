@@ -41,11 +41,11 @@ export default function VendorHelp() {
           {STEPS.map(([title, body], i) => (
             <li key={title}>
               <Card className="flex gap-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gold-400 font-extrabold text-ink">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cuke-400 font-extrabold text-ink">
                   {i + 1}
                 </span>
                 <span>
-                  <span className="block font-bold text-navy-900">{title}</span>
+                  <span className="block font-bold text-plum-900">{title}</span>
                   <span className="text-muted">{body}</span>
                 </span>
               </Card>
@@ -56,7 +56,7 @@ export default function VendorHelp() {
       <Section title="Good to know" id="notes">
         <Card className="space-y-2">
           <p>
-            <strong>Commission.</strong> AFIT Market keeps 5% of the total of completed orders
+            <strong>Commission.</strong> Creed keeps 5% of the total of completed orders
             (items and delivery fee). You pay your own riders from the rest.
           </p>
           <p>

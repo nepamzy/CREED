@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic'
 export default function ShopApplied() {
   return (
     <>
-      <PageHeader title="Application successful" subtitle="Welcome to your shop on AFIT Market" />
+      <PageHeader title="Application successful" subtitle="Welcome to your shop on Creed" />
       <Card className="max-w-xl space-y-4">
         <p className="text-lg font-semibold">
           Your email is confirmed and your application has been sent. 🎉
@@ -30,7 +30,7 @@ export default function ShopApplied() {
           You can set everything up now, but customers cannot see your shop or order from it until
           we give the final approval. We will email you as soon as that happens.
         </p>
-        <ButtonLink href="/login?next=%2Fvendor" variant="gold">
+        <ButtonLink href="/login?next=%2Fvendor" variant="fresh">
           Sign in to my shop
         </ButtonLink>
       </Card>

@@ -70,7 +70,7 @@ export default async function QuickAddPage() {
         <>
           {waiting.length > 0 && (
             <Card className="mb-4">
-              <h2 className="text-lg font-extrabold text-navy-900">Saved, waiting for a price</h2>
+              <h2 className="text-lg font-extrabold text-plum-900">Saved, waiting for a price</h2>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {waiting.map((slug) => {
                   const it = items.find((i) => i.slug === slug)!

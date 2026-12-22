@@ -21,7 +21,7 @@ export class FieldCryptoError extends Error {
   }
 }
 
-const AAD = Buffer.from('afit-market:bank-account-number:v1')
+const AAD = Buffer.from('creed-market:bank-account-number:v1')
 const FORMAT = /^v1\.([A-Za-z0-9_-]{1,32})\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{20,200})$/
 
 export function parseKeys(raw: string | undefined): Map<string, Buffer> {

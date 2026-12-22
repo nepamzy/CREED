@@ -19,7 +19,7 @@ export default async function Emergency() {
   const reports = [...open, ...review]
   const waitingReturns = returns.filter((r) => r.status === 'requested')
   const section = (title: string, count: number, href: string) => (
-    <h2 className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-lg font-extrabold text-navy-900">
+    <h2 className="mb-3 flex flex-wrap items-baseline justify-between gap-2 text-lg font-extrabold text-plum-900">
       <span>
         {title} <Badge tone={count > 0 ? 'danger' : 'success'}>{count}</Badge>
       </span>

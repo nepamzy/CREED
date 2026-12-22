@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { listAddresses, saveAddress, type Address } from './addresses'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import {
   dbFailed,
@@ -17,62 +18,41 @@ import {
 const uuid = z.uuid()
 const CUSTOMER: AccessRequirement = { roles: ['customer'], aal: 'aal2' }
 
-/** Saves or removes an item from the wishlist. The answer says which, so the page never shows a state the server did not confirm. */
-export async function toggleWishlistAction(_p: ActionState, fd: FormData): Promise<ActionState> {
-  const g = await gate(CUSTOMER)
-  if ('state' in g) return g.state
-  const id = text(fd, 'productId', 40)
-  if (!uuid.safeParse(id).success) return failed('That item was not found.')
-  if (!(await rateLimit(`wish:${g.who.userId}`, 600, 60)))
-    return failed('Too many changes. Please wait a moment.')
-  const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('wishlist_toggle', { p_product: id })
-  if (error) {
-    if (error.message === 'wishlist_full')
-      return failed('Your wishlist is full (100 items). Remove one first.')
-    return dbFailed(error, 'Could not update your wishlist.')
-  }
-  revalidatePath('/account/wishlist')
-  return done(data === true ? 'Saved to your wishlist.' : 'Removed from your wishlist.')
-}
+export type AddressState = ActionState & { id?: string; addresses?: Address[] }
 
-export async function savePlaceAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+/** Saves an address (new or changed) and hands back the whole list, so checkout can use it without loading the page again. */
+export async function saveAddressAction(_p: AddressState, fd: FormData): Promise<AddressState> {
   const g = await gate(CUSTOMER)
   if ('state' in g) return g.state
-  const id = text(fd, 'id', 40)
-  const point = text(fd, 'point', 40)
-  const label = text(fd, 'label', 40)
-  if ((id && !uuid.safeParse(id).success) || !uuid.safeParse(point).success)
-    return failed('Choose a delivery point.')
-  if (label.length < 2) return failed('Give this place a short name (at least 2 letters).')
   if (!(await rateLimit(`place:${g.who.userId}`, 600, 30)))
     return failed('Too many changes. Please wait a moment.')
-  const sb = await createSupabaseServerClient()
-  const { error } = await sb.rpc('saved_place_save', {
-    p_id: id || null,
-    p_label: label,
-    p_point: point,
-    p_default: text(fd, 'default', 5) === 'on',
-  })
-  if (error) {
-    if (error.message === 'too_many_places')
-      return failed('You can save up to five places. Remove one first.')
-    return dbFailed(error, 'Could not save this place.')
-  }
+  const saved = await saveAddress(fd)
+  if ('error' in saved) return failed(saved.error)
   revalidatePath('/account/addresses')
-  return done(id ? 'Place updated.' : 'Place saved.')
+  return { ok: true, message: 'Address saved.', id: saved.id, addresses: await listAddresses() }
 }
 
-export async function deletePlaceAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+export async function deleteAddressAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate(CUSTOMER)
   if ('state' in g) return g.state
   const id = text(fd, 'id', 40)
-  if (!uuid.safeParse(id).success) return failed('That place was not found.')
-  const sb = await createSupabaseServerClient()
-  const { error } = await sb.rpc('saved_place_delete', { p_id: id })
-  if (error) return dbFailed(error, 'Could not remove this place.')
+  if (!uuid.safeParse(id).success) return failed('That address was not found.')
+  const { error } = await (
+    await createSupabaseServerClient()
+  ).rpc('address_delete', { p_id: id })
+  if (error) return dbFailed(error, 'Could not remove this address.')
   revalidatePath('/account/addresses')
-  return done('Place removed.')
+  return done('Address removed.')
+}
+
+export type Spot = { id: string; label: string; instructions: string | null }
+/** Known places in an area (a hostel, a gate, an estate), which a rider finds without explanation. */
+export async function areaSpotsAction(area: string): Promise<Spot[]> {
+  if (!uuid.safeParse(area).success) return []
+  const { data, error } = await (
+    await createSupabaseServerClient()
+  ).rpc('list_area_spots', { p_area: area })
+  return error ? [] : (data as Spot[])
 }
 
 export async function updateProfileAction(_p: ActionState, fd: FormData): Promise<ActionState> {

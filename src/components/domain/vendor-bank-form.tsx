@@ -39,7 +39,7 @@ export function VendorBankForm({ banks }: { banks: { name: string; code: string 
       action={saveVendorBankAction}
       submitLabel="Verify"
       pendingLabel="Verifying…"
-      variant="gold"
+      variant="fresh"
       hideSubmit={!(found && found.ok)}
     >
       <Select

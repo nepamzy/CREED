@@ -30,7 +30,7 @@ export default async function Settlements() {
           <dd className="font-semibold">
             <Money kobo={t.commission_kobo} />
           </dd>
-          <dt className="pl-4">AFIT Market allocation</dt>
+          <dt className="pl-4">Creed allocation</dt>
           <dd>
             <Money kobo={t.afit_allocation_kobo} />
           </dd>

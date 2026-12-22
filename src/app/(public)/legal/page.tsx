@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: 'Legal' }
 
 export default function LegalIndex() {
   return (
-    <InfoPage title="Legal" intro="The terms and policies that apply when you use AFIT Market.">
+    <InfoPage title="Legal" intro="The terms and policies that apply when you use Creed.">
       <ul className="not-prose space-y-2">
         {LEGAL_PUBLIC.map((d) => (
           <li key={d.slug}>

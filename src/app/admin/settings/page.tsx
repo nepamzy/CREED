@@ -39,7 +39,7 @@ export default async function Settings() {
       {groups.map(({ g, items }) => (
         <section key={g} className="mb-6 space-y-2" aria-labelledby={`g-${g}`}>
           <div>
-            <h2 id={`g-${g}`} className="text-lg font-extrabold text-navy-900">
+            <h2 id={`g-${g}`} className="text-lg font-extrabold text-plum-900">
               {GROUP_TITLE[g].title}
             </h2>
             <p className="text-sm text-muted">{GROUP_TITLE[g].blurb}</p>
@@ -71,7 +71,7 @@ export default async function Settings() {
         <TestEmailForm />
       </Card>
       <details className="rounded-[var(--radius-card)] border border-line bg-card p-4">
-        <summary className="cursor-pointer text-lg font-extrabold text-navy-900">
+        <summary className="cursor-pointer text-lg font-extrabold text-plum-900">
           Technical settings ({technical.length}): leave these as they are
         </summary>
         <p className="mt-2 text-sm text-muted">
@@ -126,7 +126,7 @@ function SettingRow({
   return (
     <details className="rounded-[var(--radius-card)] border border-line bg-card p-4">
       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
-        <span className="font-bold text-navy-900">{info.title}</span>
+        <span className="font-bold text-plum-900">{info.title}</span>
         <Badge tone="brand">{showValue(settingKey, value)}</Badge>
       </summary>
       <div className="mt-3 space-y-3">

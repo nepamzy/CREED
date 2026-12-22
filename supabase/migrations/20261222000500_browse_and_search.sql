@@ -91,8 +91,13 @@ create trigger products_search_text before insert or update of name, section, de
 
 create function app_private.shop_text_changed() returns trigger
 language plpgsql security definer set search_path to '' as $$
-declare v_vendor uuid := case when tg_table_name = 'vendors' then new.id when tg_op = 'DELETE' then old.vendor_id else new.vendor_id end;
+declare v_vendor uuid;
 begin
+  -- one table has `id`, the other `vendor_id`: each branch may only name the fields its own row has
+  if tg_table_name = 'vendors' then v_vendor := new.id;
+  elsif tg_op = 'DELETE' then v_vendor := old.vendor_id;
+  else v_vendor := new.vendor_id;
+  end if;
   update public.products p set search_text = app_private.product_text(p.vendor_id, p.category_id, p.name, p.section, p.description) where p.vendor_id = v_vendor;
   return null;
 end $$;
@@ -335,7 +340,10 @@ end $$;
 
 create or replace function public.list_categories() returns jsonb
 language sql stable security definer set search_path to '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'slug', c.slug, 'name', c.name, 'food', c.is_food, 'products', coalesce(n.n, 0)) order by c.sort_order, c.name), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'slug', c.slug, 'name', c.name, 'food', c.is_food, 'products', coalesce(n.n, 0),
+      'photo', (select jsonb_build_object('id', p.id, 'photo', extract(epoch from i.updated_at)::bigint) from public.products p
+                  join public.vendors v on v.id = p.vendor_id and v.status = 'approved' join public.product_images i on i.product_id = p.id
+                 where p.category_id = c.id and p.status = 'active' order by p.sold_count desc, p.created_at desc limit 1)) order by c.sort_order, c.name), '[]'::jsonb)
     from public.categories c left join (
       select t.cid, count(*) as n from (
         select p.category_id as cid from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved' where p.status = 'active' and p.category_id is not null

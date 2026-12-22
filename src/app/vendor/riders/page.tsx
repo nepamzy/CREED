@@ -34,7 +34,7 @@ export default async function MyRiders() {
       <Card className="mb-6 space-y-2 text-sm">
         <p>
           <strong>How to add a rider.</strong> Tap <strong>Generate code for a new rider</strong>.
-          Give the 6-digit code to the rider. The rider signs up on AFIT Market as a rider and types
+          Give the 6-digit code to the rider. The rider signs up on Creed as a rider and types
           the code on the <strong>last page</strong>, before the account is created. The rider is
           then linked to your shop and appears here. The code works once and lasts 10 minutes.
         </p>
@@ -42,7 +42,7 @@ export default async function MyRiders() {
           A rider sees and takes only your shop’s orders. For each delivery you can choose which of
           your riders takes it. A shop does not need a rider, but without one customers can only
           pick up. Want to deliver yourself? Sign up as a rider with one of your own codes (or open
-          Deliver on AFIT Market in your account and type it there).
+          Deliver on Creed in your account and type it there).
         </p>
       </Card>
       {!ready ? (

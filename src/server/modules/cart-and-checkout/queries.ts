@@ -1,92 +1,62 @@
 import 'server-only'
+import { cache } from 'react'
+import { bagCount } from '@/lib/bag'
+import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import type { CheckoutProblem } from '@/lib/db-errors'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { readBag } from './bag-cookie'
+import type { Cart, Checkout, CheckoutChoices } from './types'
 
-export type QuoteLine = {
-  item_id: string
-  product_id: string
-  name: string
-  quantity: number
-  base_price_kobo: number
-  unit_price_kobo: number
-  line_total_kobo: number
-  options: { id: string; group: string; name: string; price_delta_kobo: number }[]
-}
-export type Quote = {
-  empty: boolean
-  fulfilment: 'pickup' | 'delivery'
-  vendor_id?: string
-  vendor_name?: string
-  delivery_point_label?: string | null
-  lines: QuoteLine[]
-  problems: CheckoutProblem[]
-  items_total_kobo: number
-  delivery_fee_kobo: number
-  platform_fee_kobo: number
-  discount_kobo: number
-  total_kobo: number
-  delivery_fee_collection?: 'paystack' | 'direct_to_rider'
-  delivery_fee_to_rider_kobo?: number
-}
-/** One shop's part of a checkout: its own lines, its own pickup or delivery choice, and whether it is paid now or at the door. */
-export type VendorGroup = Quote & {
-  vendor_id: string
-  vendor_name: string
-  is_food: boolean
-  /** the shop has at least one rider of its own, so delivery can be chosen */
-  rider_available?: boolean
-  pay_timing: 'now' | 'door'
-  /** Paystack's charge on this group's total, when it is paid at the door. */
-  door_charge_kobo: number
-}
-export type MultiQuote = {
-  empty: boolean
-  groups: VendorGroup[]
-  problems: (CheckoutProblem & { vendor_id?: string })[]
-  /** What is paid online before the order goes ahead: items, Paystack's charge, and the total that Paystack will ask for. */
-  pay_now_items_kobo: number
-  pay_now_charge_kobo: number
-  pay_now_total_kobo: number
-  door_items_kobo: number
-  door_enabled: boolean
-  door_max_kobo: number
-}
-export type DeliveryPoint = { id: string; label: string; instructions: string | null }
+/** Visitors and customers have a cart. Shops, riders and staff do not. */
+export const cartOwner = cache(async (): Promise<'visitor' | 'customer' | null> => {
+  const who = await loadPrincipal()
+  if (!who.authenticated) return 'visitor'
+  return who.roles.includes('customer') && ['customer', 'admin'].includes(experienceOf(who))
+    ? 'customer'
+    : null
+})
 
-export async function getQuote(
-  fulfilment: 'pickup' | 'delivery',
-  point: string | null,
-): Promise<Quote | null> {
-  const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('cart_quote', {
-    p_fulfilment: fulfilment,
-    p_delivery_point: point,
+export async function checkoutPreview(c: CheckoutChoices): Promise<Checkout | null> {
+  const { data, error } = await (
+    await createSupabaseServerClient()
+  ).rpc('checkout_preview', {
+    p_choices: c.fulfilment,
+    p_address: c.address,
+    p_pod: c.payAtDoor,
+    p_promo: c.promo,
+    p_credit: c.useCredit,
   })
-  return error ? null : (data as Quote)
-}
-export async function getMultiQuote(
-  choices: Record<string, 'pickup' | 'delivery'>,
-  point: string | null,
-  payAtDoor: boolean,
-): Promise<MultiQuote | null> {
-  const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('cart_quote_multi', {
-    p_choices: choices,
-    p_point: point,
-    p_pod: payAtDoor,
-  })
-  return error ? null : (data as MultiQuote)
-}
-export async function listDeliveryPoints(): Promise<DeliveryPoint[]> {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('list_delivery_points')
-  return (data as DeliveryPoint[] | null) ?? []
+  return error ? null : (data as Checkout)
 }
 
-/** Number of items in the signed-in customer's cart, for the header badge. 0 when empty, signed out or not allowed. */
-export async function cartItemCount(): Promise<number> {
-  const q = await getMultiQuote({}, null, false)
-  return q && !q.empty
-    ? q.groups.reduce((n, g) => n + g.lines.reduce((m, l) => m + l.quantity, 0), 0)
-    : 0
+const EMPTY: Cart = { empty: true, groups: [], pieces: 0, goods_kobo: 0, regular_kobo: 0 }
+
+/** What is in the cart right now, with today's prices. Null when it could not be read. */
+export async function getCart(): Promise<Cart | null> {
+  const owner = await cartOwner()
+  if (!owner) return EMPTY
+  if (owner === 'customer')
+    return checkoutPreview({
+      fulfilment: {},
+      address: null,
+      payAtDoor: false,
+      promo: null,
+      useCredit: false,
+    })
+  const lines = await readBag()
+  if (lines.length === 0) return EMPTY
+  const { data, error } = await createSupabasePublicClient().rpc('price_guest_cart', {
+    p_items: lines,
+  })
+  return error ? null : (data as Cart)
 }
+
+/** Pieces in the cart, for the number on the bag. Cheap: it runs on every page. */
+export const cartCount = cache(async (): Promise<number> => {
+  const owner = await cartOwner()
+  if (!owner) return 0
+  if (owner === 'visitor') return bagCount(await readBag())
+  const { data } = await (await createSupabaseServerClient()).from('cart_items').select('quantity')
+  return (data ?? []).reduce((n, r) => n + Number(r.quantity), 0)
+})

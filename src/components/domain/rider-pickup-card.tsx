@@ -30,7 +30,7 @@ export function RiderPickupCard({ orderId }: { orderId: string }) {
           action={vendorRiderPickupSignedAction}
           submitLabel="Hand over to rider"
           pendingLabel="Checking…"
-          variant="gold"
+          variant="fresh"
         >
           <input type="hidden" name="orderId" value={orderId} />
           <SignaturePad

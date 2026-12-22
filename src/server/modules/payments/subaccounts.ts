@@ -61,7 +61,7 @@ export async function ensureSubaccounts(vendorIds: string[]): Promise<void> {
     }[]) {
       try {
         const code = await createSubaccount({
-          businessName: b.vendors?.name ?? 'AFIT Market shop',
+          businessName: b.vendors?.name ?? 'Creed shop',
           bankCode: b.bank_code,
           accountNumber: decryptField(b.account_cipher),
           commissionPercent: percent,

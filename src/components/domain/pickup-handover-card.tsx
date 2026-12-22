@@ -75,7 +75,7 @@ export function PickupHandoverCard({ orderId }: { orderId: string }) {
           action={completePickupByCodeAction}
           submitLabel="Complete handover"
           pendingLabel="Checking…"
-          variant="gold"
+          variant="fresh"
         >
           <input type="hidden" name="orderId" value={orderId} />
           <Input

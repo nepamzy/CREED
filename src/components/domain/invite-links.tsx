@@ -16,7 +16,7 @@ export function InviteLinkActions({
   const [copied, setCopied] = useState(false)
   const message = text
     ? `${text} ${url}`
-    : `${label ? `Hello ${label}. ` : ''}You are invited to sell on AFIT Market (beta). This personal link works once: ${url}`
+    : `${label ? `Hello ${label}. ` : ''}You are invited to sell on Creed (beta). This personal link works once: ${url}`
   return (
     <span className="flex flex-wrap items-center gap-2">
       <Button

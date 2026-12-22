@@ -1,303 +1,217 @@
+import type { Metadata } from 'next'
 import Link from 'next/link'
-import { VendorCardView } from '@/components/domain/vendor-card'
-import { ChannelCard } from '@/components/landing/channel-card'
-import { ContactBand } from '@/components/landing/contact-band'
-import { Faq } from '@/components/landing/faq'
-import { HeroPhoto } from '@/components/landing/hero-photo'
-import { OrderDemo } from '@/components/landing/order-demo'
-import { Reveal } from '@/components/landing/reveal'
-import { RoleTabs } from '@/components/landing/role-tabs'
+import { AreaPicker } from '@/components/shop/area-picker'
+import { CategoryTile } from '@/components/shop/category-tile'
+import { Hero, Promise as CreedPromise } from '@/components/shop/hero'
+import { JsonLd } from '@/components/shop/json-ld'
+import { ProductGrid, ProductRow } from '@/components/shop/product-tile'
+import { SectionHead } from '@/components/shop/section-head'
+import { ShopTile } from '@/components/shop/shop-tile'
+import { Wrap } from '@/components/shells/store-shell'
 import { ButtonLink } from '@/components/ui/button'
-import { Icon, type IconName } from '@/components/ui/icons'
-import { ProductCard, categoryIcon } from '@/components/ui/product-card'
-import { SearchField } from '@/components/ui/search-field'
-import { Section } from '@/components/ui/section'
-import { EmptyState } from '@/components/ui/states'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { cartItemCount } from '@/server/modules/cart-and-checkout/queries'
-import { listOrdersPage } from '@/server/modules/orders-and-state-machine/queries'
-import {
-  browseProducts,
-  browseVendors,
-  listCategories,
-  parseFilters,
-} from '@/server/modules/vendors-and-catalogue/public'
+import { Icon } from '@/components/ui/icons'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { siteUrl } from '@/lib/site'
+import { currentArea } from '@/server/modules/location/areas'
+import { buyAgain, facts, homeFeed, listAreas, savedIds } from '@/server/modules/shop/queries'
+import type { Category } from '@/server/modules/shop/types'
 
-const WHY: { icon: IconName; title: string; text: string }[] = [
-  {
-    icon: 'card',
-    title: 'Secure payments',
-    text: 'You pay with Paystack. The shop is only told to start once your payment is confirmed.',
-  },
-  {
-    icon: 'pin',
-    title: 'A live map',
-    text: 'Follow your rider as they come to you. They can see where to find you too.',
-  },
-  {
-    icon: 'check-circle',
-    title: 'Hand-over you can trust',
-    text: 'At the door you sign on the rider’s phone, or scan their QR code. No forgotten confirmations.',
-  },
-  {
-    icon: 'store',
-    title: 'Approved shops and riders',
-    text: 'Every shop and every rider is reviewed by an administrator before they start.',
-  },
-  {
-    icon: 'receipt',
-    title: 'Clear receipts',
-    text: 'See exactly what you paid and why, with your delivery fee shown separately.',
-  },
-  {
-    icon: 'help',
-    title: 'Help when it goes wrong',
-    text: 'Report a problem on any order and staff step in. Returns follow clear rules.',
-  },
-]
+export const metadata: Metadata = {
+  title: { absolute: 'Creed: buy from shops across Kaduna, delivered to your door' },
+  description:
+    'Rice, shoes, phones, furniture, food and more from shops across Kaduna. See the full price with delivery first, then sign when it arrives.',
+  alternates: { canonical: '/' },
+}
 
-export default async function Home() {
-  const who = await loadPrincipal()
-  const signedInCustomer = who.authenticated && who.roles.includes('customer')
-  const [active, cartCount] = signedInCustomer
-    ? await Promise.all([listOrdersPage({ finished: false, pageSize: 20 }), cartItemCount()])
-    : [null, 0]
-  const [cats, products, vendors] = await Promise.all([
-    listCategories(),
-    browseProducts(parseFilters({}), 8),
-    browseVendors({ ...parseFilters({}), open: '1' }),
+/** Categories that have something to sell come first; the rest fill the row while Creed is new. */
+const firstCategories = (all: Category[], n: number) =>
+  [...all].sort((a, b) => Number(b.products > 0) - Number(a.products > 0)).slice(0, n)
+
+export default async function HomePage() {
+  const area = await currentArea()
+  const [feed, saved, again, areas, f] = await Promise.all([
+    homeFeed(area?.id ?? null),
+    savedIds(),
+    buyAgain(area?.id ?? null),
+    listAreas(),
+    facts(),
   ])
+  const url = siteUrl()
+  const nothing = feed && feed.popular.length + feed.deals.length + feed.fresh.length === 0
   return (
-    <div className="space-y-10">
-      {active && (
-        <section aria-label="Your activity" className="grid gap-3 sm:grid-cols-3">
-          {[
+    <>
+      <JsonLd
+        data={{
+          '@context': 'https://schema.org',
+          '@graph': [
             {
-              href: '/orders?view=active',
-              icon: 'package' as IconName,
-              title: 'Orders in progress',
-              value: String(active.orders.length) + (active.hasMore ? '+' : ''),
+              '@type': 'Organization',
+              '@id': `${url}/#creed`,
+              name: 'Creed',
+              url,
+              logo: `${url}/icons/icon-512.png`,
+              areaServed: { '@type': 'State', name: 'Kaduna State, Nigeria' },
             },
             {
-              href: '/cart',
-              icon: 'cart' as IconName,
-              title: 'Items in your cart',
-              value: String(cartCount),
+              '@type': 'WebSite',
+              name: 'Creed',
+              url,
+              publisher: { '@id': `${url}/#creed` },
+              potentialAction: {
+                '@type': 'SearchAction',
+                target: `${url}/products?q={search_term_string}`,
+                'query-input': 'required name=search_term_string',
+              },
             },
-            {
-              href: '/account/wishlist',
-              icon: 'heart' as IconName,
-              title: 'Your wishlist',
-              value: 'Open',
-            },
-          ].map((s) => (
-            <Link
-              key={s.href}
-              href={s.href}
-              className="flex items-center gap-3 rounded-[var(--radius-card)] border border-line bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-pop)]"
-            >
-              <span className="grid size-11 place-items-center rounded-xl bg-brand-50 text-brand-700">
-                <Icon name={s.icon} />
-              </span>
-              <span>
-                <span className="block text-sm font-semibold text-muted">{s.title}</span>
-                <span className="block text-xl font-extrabold text-navy-900">{s.value}</span>
-              </span>
-            </Link>
-          ))}
-        </section>
-      )}
-      <section className="relative overflow-hidden rounded-[var(--radius-card)] bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 px-5 py-10 text-white sm:px-10 sm:py-14">
-        <div className="relative z-10 grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)]">
-          <div>
-            <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm font-semibold text-gold-400">
-              <Icon name="store" size={16} /> Campus marketplace
-            </p>
-            <h1 className="text-4xl font-extrabold tracking-tight sm:text-5xl">
-              Shop. Order. <span className="text-gold-400">Receive.</span>
-            </h1>
-            <p className="mt-4 text-lg text-navy-text">
-              Order food, clothing, accessories, gadgets and everyday items from campus shops.
-              Collect it yourself or have a rider bring it to you, and watch them arrive on a live
-              map.
-            </p>
-            <SearchField
-              action="/products"
-              placeholder="Search food, clothing, gadgets…"
-              label="Search items"
-              className="mt-6 max-w-lg text-ink"
-            />
-            <div className="mt-5 flex flex-wrap gap-3">
-              <ButtonLink href="/products" variant="gold">
-                Shop now
-              </ButtonLink>
-              <ButtonLink href="/signup" variant="secondary">
-                Create an account
-              </ButtonLink>
-            </div>
-            <ul className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-navy-text">
-              {['Pay securely with Paystack', 'Live rider map', 'Signature or QR hand-over'].map(
-                (t) => (
-                  <li key={t} className="inline-flex items-center gap-1.5">
-                    <Icon name="check-circle" size={18} className="text-gold-400" />
-                    {t}
-                  </li>
-                ),
-              )}
-            </ul>
-          </div>
-          <HeroPhoto className="w-full" />
-        </div>
-        <span aria-hidden="true" className="absolute -bottom-6 left-0 h-3 w-1/3 bg-gold-400" />
-      </section>
-
-      <Reveal>
-        <Section
-          title="Made for the three people on campus"
-          id="who"
-          description="Pick yours to see how AFIT Market works for you."
-        >
-          <RoleTabs />
-        </Section>
-      </Reveal>
-
-      {cats.length > 0 && (
-        <Section
-          title="Shop by category"
-          id="cats"
-          actions={
-            <Link href="/products" className="font-bold text-brand-700 hover:underline">
-              View all →
-            </Link>
-          }
-        >
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {cats.slice(0, 5).map((c) => (
-              <li key={c.id}>
-                <Link
-                  href={`/products?category=${c.slug}`}
-                  className="flex h-full flex-col items-center gap-2 rounded-[var(--radius-card)] border border-line bg-card p-4 text-center font-bold text-navy-900 shadow-[var(--shadow-card)] transition-shadow hover:shadow-[var(--shadow-pop)]"
+          ],
+        }}
+      />
+      <Hero />
+      {!feed ? (
+        <Wrap className="py-12">
+          <ErrorState title="We could not load the shops">
+            Check your connection and try again.
+          </ErrorState>
+        </Wrap>
+      ) : (
+        <Wrap className="space-y-12 pt-6 md:pt-14 lg:space-y-16">
+          <section aria-labelledby="cat-h">
+            <h2 id="cat-h" className="sr-only">
+              Shop by category
+            </h2>
+            <ul className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-6 lg:grid-cols-9">
+              {firstCategories(feed.categories, 17).map((c, i) => (
+                <li
+                  key={c.slug}
+                  className={
+                    i < 7
+                      ? ''
+                      : i < 11
+                        ? 'hidden sm:block'
+                        : 'hidden lg:block'
+                  }
                 >
-                  <span className="grid size-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
-                    <Icon name={categoryIcon(c.slug)} size={26} />
+                  <CategoryTile slug={c.slug} name={c.name} photo={c.photo} eager={i < 8} />
+                </li>
+              ))}
+              <li>
+                <Link href="/categories" className="flex flex-col items-center gap-2 text-center">
+                  <span className="grid aspect-square w-full max-w-28 place-items-center rounded-[1.4rem] bg-cuke-400">
+                    <Icon name="grid" size={30} />
                   </span>
-                  {c.name}
+                  <span className="text-[0.84rem] font-bold leading-tight">All categories</span>
                 </Link>
               </li>
-            ))}
-          </ul>
-        </Section>
+            </ul>
+          </section>
+
+          {!area && areas.length > 0 && (
+            <section
+              aria-labelledby="area-h"
+              className="flex flex-wrap items-center gap-x-6 gap-y-4 rounded-[1.4rem] bg-cuke-100 px-5 py-5 sm:px-7"
+            >
+              <div className="min-w-0 flex-1 basis-60">
+                <h2 id="area-h" className="text-lg font-bold leading-snug">
+                  Where are you in Kaduna?
+                </h2>
+                <p className="mt-1">Choose your area to see what delivery costs on every item.</p>
+              </div>
+              <AreaPicker areas={areas} current={null} look="button" />
+            </section>
+          )}
+
+          {nothing && (
+            <EmptyState
+              title="The first shops are setting up"
+              icon="store"
+              action={<ButtonLink href="/sell">Open your shop</ButtonLink>}
+            >
+              Nothing is on sale yet. Do you sell in Kaduna? Open your shop now and be the first
+              one people see here.
+            </EmptyState>
+          )}
+
+          {feed.deals.length > 0 && (
+            <section aria-labelledby="deals-h">
+              <SectionHead id="deals-h" title="Deals ending soon" href="/deals" />
+              <ProductRow items={feed.deals} saved={saved} />
+            </section>
+          )}
+
+          {again.length > 0 && (
+            <section aria-labelledby="again-h">
+              <SectionHead id="again-h" title="Buy again" href="/orders" label="My orders" />
+              <ProductRow items={again} saved={saved} />
+            </section>
+          )}
+
+          {feed.popular.length > 0 && (
+            <section aria-labelledby="pop-h">
+              <SectionHead
+                id="pop-h"
+                title={area ? `Popular in ${area.name}` : 'Popular in Kaduna'}
+                href="/products?sort=popular"
+              />
+              <ProductGrid items={feed.popular.slice(0, 10)} saved={saved} eager={2} />
+            </section>
+          )}
+
+          <CreedPromise />
+
+          {feed.shops.length > 0 && (
+            <section aria-labelledby="shops-h">
+              <SectionHead
+                id="shops-h"
+                title={area ? 'Shops near you' : 'Shops on Creed'}
+                href="/vendors"
+              />
+              <ul className="slide-row -mx-4 auto-cols-[78%] gap-3 px-4 pb-1 sm:auto-cols-[44%] sm:gap-4 lg:auto-cols-[31.8%]">
+                {feed.shops.map((s) => (
+                  <li key={s.id} className="min-w-0">
+                    <ShopTile s={s} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {feed.fresh.length > 0 && (
+            <section aria-labelledby="new-h">
+              <SectionHead id="new-h" title="Just added" href="/products?sort=newest" />
+              <ProductGrid items={feed.fresh.slice(0, 10)} saved={saved} />
+            </section>
+          )}
+
+          <section aria-labelledby="work-h" className="grid gap-4 md:grid-cols-2">
+            <h2 id="work-h" className="sr-only">
+              Work with Creed
+            </h2>
+            <div className="flex flex-col items-start rounded-[1.75rem] bg-brand-50 p-6 sm:p-8">
+              <h3 className="display text-xl leading-snug sm:text-2xl">
+                You sell in Kaduna? Put your shop here.
+              </h3>
+              <p className="mb-5 mt-2 text-muted">
+                Opening a shop is free. You pay {f ? `${f.commission_bps / 100}%` : 'a small share'}{' '}
+                only when something sells, and a Creed rider can carry it for you.
+              </p>
+              <ButtonLink href="/sell" className="mt-auto">
+                Open my shop
+              </ButtonLink>
+            </div>
+            <div className="flex flex-col items-start rounded-[1.75rem] bg-leaf-50 p-6 sm:p-8">
+              <h3 className="display text-xl leading-snug sm:text-2xl">
+                You have a bike, a keke or a car? Deliver with us.
+              </h3>
+              <p className="mb-5 mt-2 text-muted">
+                Choose your own hours. You see what each delivery pays before you accept it.
+              </p>
+              <ButtonLink href="/ride" className="mt-auto bg-leaf-600 hover:bg-leaf-700">
+                Become a rider
+              </ButtonLink>
+            </div>
+          </section>
+        </Wrap>
       )}
-
-      <Section
-        title="Featured items"
-        id="featured"
-        description="From shops that are open now, then the rest."
-        actions={
-          <Link href="/products" className="font-bold text-brand-700 hover:underline">
-            View all →
-          </Link>
-        }
-      >
-        {products && products.length > 0 ? (
-          <ul className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            {products.slice(0, 8).map((p) => (
-              <li key={p.id}>
-                <ProductCard
-                  href={`/products/${p.id}`}
-                  name={p.name}
-                  vendorName={p.vendor_name}
-                  priceKobo={p.price_kobo}
-                  available={p.available}
-                  openNow={p.open_now}
-                  icon={categoryIcon(p.category_slug)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="No items yet" icon="package">
-            Items appear here as soon as approved shops add them.
-          </EmptyState>
-        )}
-      </Section>
-
-      <Section
-        title="Shops open now"
-        id="shops"
-        actions={
-          <Link href="/vendors" className="font-bold text-brand-700 hover:underline">
-            All shops →
-          </Link>
-        }
-      >
-        {vendors && vendors.length > 0 ? (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {vendors.slice(0, 3).map((v) => (
-              <li key={v.id}>
-                <VendorCardView v={v} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState title="No shops are open right now" icon="store">
-            Check back later, or browse every shop to see opening hours.
-          </EmptyState>
-        )}
-      </Section>
-
-      <Reveal>
-        <OrderDemo />
-      </Reveal>
-
-      <Reveal>
-        <Section title="Why people use AFIT Market" id="why">
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {WHY.map((w) => (
-              <li
-                key={w.title}
-                className="rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)] transition hover:-translate-y-1 hover:shadow-[var(--shadow-pop)]"
-              >
-                <span className="grid size-12 place-items-center rounded-2xl bg-navy-900 text-gold-400">
-                  <Icon name={w.icon} size={24} />
-                </span>
-                <h3 className="mt-3 text-lg font-extrabold text-navy-900">{w.title}</h3>
-                <p className="mt-1 text-muted">{w.text}</p>
-              </li>
-            ))}
-          </ul>
-        </Section>
-      </Reveal>
-
-      <Reveal>
-        <Section title="Questions people ask" id="faq">
-          <Faq />
-        </Section>
-      </Reveal>
-
-      <Reveal>
-        <div className="mx-auto max-w-6xl px-4 pb-6">
-          <ChannelCard />
-        </div>
-        <ContactBand />
-      </Reveal>
-
-      <Reveal>
-        <section className="rounded-[var(--radius-card)] bg-gradient-to-r from-navy-900 to-navy-700 p-6 text-center text-white sm:p-10">
-          <h2 className="text-3xl font-extrabold">Ready when you are</h2>
-          <p className="mx-auto mt-2 max-w-xl text-navy-text">
-            Create a free account in a minute. Customers, shops and riders all start the same way.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <ButtonLink href="/signup" variant="gold">
-              Create an account
-            </ButtonLink>
-            <ButtonLink href="/login" variant="secondary">
-              Sign in
-            </ButtonLink>
-          </div>
-        </section>
-      </Reveal>
-    </div>
+    </>
   )
 }

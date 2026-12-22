@@ -6,7 +6,7 @@ import { SignatureStatement } from './signature-statement'
 
 export function SignatureSetupForm({ next }: { next: string }) {
   return (
-    <ActionForm action={saveMySignatureAction} submitLabel="Save my signature" variant="gold">
+    <ActionForm action={saveMySignatureAction} submitLabel="Save my signature" variant="fresh">
       <input type="hidden" name="next" value={next} />
       <SignatureStatement />
       <SignaturePad label="Sign here" />

@@ -3,8 +3,8 @@ import jsQR from 'jsqr'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 
-/** The text inside the shop's hand-over QR code is `afit-pickup:` followed by the one-time code. */
-export const PICKUP_QR_PREFIX = 'afit-pickup:'
+/** The text inside the shop's hand-over QR code is `creed-pickup:` followed by the one-time code. */
+export const PICKUP_QR_PREFIX = 'creed-pickup:'
 export const codeFromQr = (text: string): string | null => {
   const t = text.trim()
   if (!t.toLowerCase().startsWith(PICKUP_QR_PREFIX)) return null
@@ -13,8 +13,8 @@ export const codeFromQr = (text: string): string | null => {
 }
 
 /** Hand-over codes that carry an order: `<prefix><order id>.<code>`. Returns the order id and the code, or null. */
-export const DELIVERY_QR_PREFIX = 'afit-delivery:'
-export const PICKUP_ORDER_QR_PREFIX = 'afit-pickup-order:'
+export const DELIVERY_QR_PREFIX = 'creed-delivery:'
+export const PICKUP_ORDER_QR_PREFIX = 'creed-pickup-order:'
 export const orderCodeFromQr = (
   text: string,
   prefix: string,
@@ -85,7 +85,7 @@ export function QrScanButton({
                 ? `${o.orderId}.${o.code}`
                 : null
               : codeFromQr(hit.data)
-          if (!code) return setMsg('That QR code is not an AFIT Market hand-over code.')
+          if (!code) return setMsg('That QR code is not an Creed hand-over code.')
           stop()
           setOpen(false)
           onCode(code)
@@ -102,7 +102,7 @@ export function QrScanButton({
     <div className="space-y-2">
       <Button
         type="button"
-        variant="gold"
+        variant="fresh"
         onClick={() => {
           setMsg('')
           setOpen((o) => !o)

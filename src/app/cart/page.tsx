@@ -1,187 +1,230 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { Button, ButtonLink } from '@/components/ui/button'
+import { redirect } from 'next/navigation'
+import { CartRow } from '@/components/shop/cart-row'
+import { ProductRow } from '@/components/shop/product-tile'
+import { SectionHead } from '@/components/shop/section-head'
+import { ShopInitial } from '@/components/shop/shop-tile'
 import { Alert } from '@/components/ui/alert'
-import { PageHeader } from '@/components/ui/card'
+import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
-import { ProductPhoto } from '@/components/ui/product-photo'
-import { Money } from '@/components/ui/money'
-import { EmptyState } from '@/components/ui/states'
-import { describeProblems } from '@/lib/db-errors'
-import { clearCartAction, setQuantityAction } from '@/server/modules/cart-and-checkout/actions'
-import { canOrderNow } from '@/server/modules/cart-and-checkout/ordering'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { getMultiQuote } from '@/server/modules/cart-and-checkout/queries'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { lineKey } from '@/lib/bag'
+import { describeProblem, type CheckoutProblem } from '@/lib/db-errors'
+import { formatNaira } from '@/lib/money'
+import { opensAt } from '@/lib/shop-text'
+import { readBag } from '@/server/modules/cart-and-checkout/bag-cookie'
+import { cartOwner, getCart } from '@/server/modules/cart-and-checkout/queries'
+import type { CartGroup, CartLine } from '@/server/modules/cart-and-checkout/types'
+import { currentArea } from '@/server/modules/location/areas'
+import { homeFeed, savedIds } from '@/server/modules/shop/queries'
 
-export const metadata: Metadata = { title: 'Your cart' }
+export const metadata: Metadata = { title: 'Your cart', robots: { index: false } }
 
-export default async function CartPage() {
-  const q = await getMultiQuote({}, null, false)
-  if (!q)
+const about = (l: CartLine) => (p: CheckoutProblem) =>
+  p.item_id ? p.item_id === l.item_id : p.product_id === l.product_id
+const named = (p: CheckoutProblem) => Boolean(p.item_id ?? p.product_id)
+
+/** How far this shop's part is from free delivery. */
+function FreeDelivery({ g }: { g: CartGroup }) {
+  if (g.free_over_kobo === null) return null
+  const left = g.free_over_kobo - g.items_total_kobo
+  if (left <= 0)
     return (
-      <EmptyState title="We could not load your cart">Please try again in a moment.</EmptyState>
+      <p className="mt-1 flex items-center gap-1.5 pb-3 font-semibold text-leaf-600">
+        <Icon name="check" size={18} /> Free delivery from this shop
+      </p>
     )
-  if (q.empty)
+  return (
+    <div className="pb-4 pt-1">
+      <p>
+        Add <b>{formatNaira(left)}</b> more for free delivery.{' '}
+        <Link
+          href={`/vendors/${g.vendor_slug}`}
+          className="font-semibold text-brand-700 underline underline-offset-4"
+        >
+          See the shop
+        </Link>
+      </p>
+      <progress
+        value={g.items_total_kobo}
+        max={g.free_over_kobo}
+        aria-label="How close you are to free delivery"
+        className="creed-progress mt-2"
+      />
+    </div>
+  )
+}
+
+export default async function CartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ gone?: string; merged?: string }>
+}) {
+  const { gone, merged } = await searchParams
+  const owner = await cartOwner()
+  // a cart filled before signing in goes into the account once
+  if (owner === 'customer' && !merged && (await readBag()).length > 0)
+    redirect('/cart/merge?next=/cart')
+  if (!owner)
+    return (
+      <EmptyState title="Buying needs a customer account" icon="bag">
+        This account runs a shop, delivers or looks after Creed. Sign out and use another email
+        address to buy.
+      </EmptyState>
+    )
+  const [cart, area] = await Promise.all([getCart(), currentArea()])
+  if (!cart)
+    return (
+      <ErrorState title="We could not load your cart">
+        What you chose is safe. Check your connection and try again.
+      </ErrorState>
+    )
+  const lost = /^\d{1,2}$/.test(gone ?? '') ? Number(gone) : 0
+  const note = lost > 0 && (
+    <Alert tone="info" className="mb-5" plain>
+      {lost === 1
+        ? 'One item from that order is not sold any more, so we left it out.'
+        : `${lost} items from that order are not sold any more, so we left them out.`}
+    </Alert>
+  )
+  if (cart.empty) {
+    const [feed, saved] = await Promise.all([homeFeed(area?.id ?? null), savedIds()])
+    const ideas = feed ? (feed.deals.length > 2 ? feed.deals : feed.popular) : []
     return (
       <>
-        <PageHeader title="Your cart" />
+        <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
+        {note}
         <EmptyState
-          title="Your cart is empty"
-          action={
-            <ButtonLink href="/products" variant="gold">
-              Browse items
-            </ButtonLink>
-          }
+          title="Nothing in here yet"
+          icon="bag"
+          action={<ButtonLink href="/products">Start shopping</ButtonLink>}
         >
-          Add something from an approved vendor to get started.
+          What you add stays here for 30 days, even before you sign in.
         </EmptyState>
+        {ideas.length > 0 && (
+          <section aria-labelledby="ideas-h" className="mt-10">
+            <SectionHead
+              id="ideas-h"
+              title={feed && feed.deals.length > 2 ? 'Deals ending soon' : 'Popular right now'}
+              href={feed && feed.deals.length > 2 ? '/deals' : '/products'}
+            />
+            <ProductRow items={ideas} saved={saved} />
+          </section>
+        )}
       </>
     )
-  const who = await loadPrincipal()
-  const closed = !(await canOrderNow(who.userId ?? null, who.roles.includes('platform_admin')))
-  const warnings = describeProblems(q.problems)
-  const allLines = q.groups.flatMap((g) => g.lines)
-  const itemCount = allLines.reduce((n, l) => n + l.quantity, 0)
-  const itemsTotal = q.groups.reduce((n, g) => n + g.items_total_kobo, 0)
-  const qtyForm = (itemId: string, qty: number, label: string, icon: 'plus' | 'minus') => (
-    <form action={setQuantityAction}>
-      <input type="hidden" name="itemId" value={itemId} />
-      <input type="hidden" name="quantity" value={qty} />
-      <button
-        type="submit"
-        aria-label={label}
-        disabled={qty < 1 || qty > 20}
-        className="touch-target grid size-10 place-items-center rounded-lg border border-line-strong bg-card text-navy-900 hover:bg-brand-50 disabled:opacity-40"
-      >
-        <Icon name={icon} size={18} />
-      </button>
-    </form>
-  )
+  }
+  const troubled = cart.groups.filter((g) => g.problems.length > 0).length
+  const stuck = troubled === cart.groups.length
+  const off = cart.regular_kobo - cart.goods_kobo
+  const checkout = owner === 'customer' ? '/checkout' : `/signup?next=${encodeURIComponent('/checkout')}`
   return (
     <>
-      <PageHeader
-        title="Your cart"
-        subtitle={`${q.groups.length} ${q.groups.length === 1 ? 'shop' : 'shops'} · ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`}
-        breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Cart' }]}
-      />
-      {warnings.length > 0 && (
-        <Alert tone="warning" title="Check your cart" className="mb-4">
-          <ul className="list-disc pl-5">
-            {warnings.map((w) => (
-              <li key={w}>{w}</li>
-            ))}
-          </ul>
-        </Alert>
-      )}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
+      {note}
+      <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="space-y-6">
-          {q.groups.map((g) => (
-            <section key={g.vendor_id} aria-label={g.vendor_name} className="space-y-3">
-              <h2 className="flex flex-wrap items-baseline justify-between gap-2 text-lg font-extrabold text-navy-900">
-                <span>{g.vendor_name}</span>
-                <span className="text-sm font-bold text-muted">
-                  Subtotal <Money kobo={g.items_total_kobo} />
-                </span>
-              </h2>
-              <ul className="space-y-3">
-                {g.lines.map((l) => (
-                  <li key={l.item_id}>
-                    <article className="flex gap-3 rounded-[var(--radius-card)] border border-line bg-card p-3 shadow-[var(--shadow-card)]">
-                      <ProductPhoto
-                        productId={l.product_id}
-                        label={l.name}
-                        className="aspect-square! w-20! shrink-0 rounded-xl"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="font-bold text-navy-900">{l.name}</p>
-                            {l.options.length > 0 && (
-                              <p className="text-sm text-muted">
-                                {l.options.map((o) => o.name).join(', ')}
-                              </p>
-                            )}
-                            <p className="text-sm text-muted">
-                              <Money kobo={l.unit_price_kobo} /> each
-                            </p>
-                          </div>
-                          <Money
-                            kobo={l.line_total_kobo}
-                            className="text-lg font-extrabold text-navy-900"
-                          />
-                        </div>
-                        <div className="mt-2 flex items-center gap-2">
-                          {qtyForm(
-                            l.item_id,
-                            l.quantity - 1,
-                            `Decrease quantity of ${l.name}`,
-                            'minus',
-                          )}
-                          <span
-                            aria-label={`Quantity ${l.quantity}`}
-                            className="w-8 text-center font-bold"
-                          >
-                            {l.quantity}
-                          </span>
-                          {qtyForm(
-                            l.item_id,
-                            l.quantity + 1,
-                            `Increase quantity of ${l.name}`,
-                            'plus',
-                          )}
-                          <form action={setQuantityAction} className="ml-auto">
-                            <input type="hidden" name="itemId" value={l.item_id} />
-                            <button
-                              type="submit"
-                              name="remove"
-                              value="1"
-                              className="touch-target inline-flex items-center gap-1 px-2 text-sm font-bold text-danger-700 hover:underline"
-                            >
-                              <Icon name="trash" size={16} /> Remove
-                            </button>
-                          </form>
-                        </div>
-                      </div>
-                    </article>
-                  </li>
+          {cart.groups.map((g) => (
+            <section
+              key={g.vendor_id}
+              aria-label={g.vendor_name}
+              className="rounded-[1.5rem] border border-line px-4 pt-4 sm:px-6"
+            >
+              <div className="flex items-center gap-3 pb-1">
+                <ShopInitial name={g.vendor_name} className="size-10 rounded-xl text-base" />
+                <h2 className="min-w-0 flex-1 truncate font-sans text-lg font-bold tracking-normal">
+                  <Link href={`/vendors/${g.vendor_slug}`} className="hover:underline">
+                    {g.vendor_name}
+                  </Link>
+                </h2>
+              </div>
+              {g.is_food && !g.open_now && (
+                <p className="mb-1 mt-2 rounded-2xl bg-warning-50 px-4 py-2.5 text-warning-700">
+                  <b>Closed now. {opensAt(g.opens_at)}.</b> Food is cooked while the shop is open.
+                </p>
+              )}
+              {g.problems
+                .filter((p) => !named(p) && p.code !== 'vendor_closed')
+                .map((p) => (
+                  <p key={p.code} role="alert" className="mt-2 font-semibold text-danger-700">
+                    {describeProblem(p)}
+                  </p>
                 ))}
+              <ul className="divide-y divide-line">
+                {g.lines.map((l) => {
+                  const p = g.problems.find((x) => named(x) && about(l)(x))
+                  const id = l.item_id ?? lineKey(l)
+                  return (
+                    <CartRow key={id} id={id} line={l} problem={p ? describeProblem(p) : null} />
+                  )
+                })}
               </ul>
+              <FreeDelivery g={g} />
             </section>
           ))}
+          <ButtonLink href="/products" variant="ghost">
+            <Icon name="plus" size={18} /> Add more items
+          </ButtonLink>
         </div>
-        <aside className="h-fit space-y-3 rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)] lg:sticky lg:top-24">
-          <h2 className="text-lg font-extrabold text-navy-900">Order summary</h2>
-          <p className="flex justify-between">
-            <span>Items</span>
-            <Money kobo={itemsTotal} className="font-bold" />
+
+        <section
+          aria-label="Total"
+          className="hidden rounded-[1.5rem] bg-surface p-6 lg:sticky lg:top-34 lg:block"
+        >
+          <dl className="space-y-2">
+            {off > 0 && (
+              <>
+                <div className="flex justify-between">
+                  <dt>Normal price</dt>
+                  <dd className="nums">{formatNaira(cart.regular_kobo)}</dd>
+                </div>
+                <div className="flex justify-between font-semibold text-leaf-600">
+                  <dt>You save</dt>
+                  <dd className="nums">−{formatNaira(off)}</dd>
+                </div>
+              </>
+            )}
+            <div className="flex items-baseline justify-between">
+              <dt className="font-bold">
+                {cart.pieces} {cart.pieces === 1 ? 'item' : 'items'}
+              </dt>
+              <dd className="display text-2xl font-extrabold">{formatNaira(cart.goods_kobo)}</dd>
+            </div>
+          </dl>
+          <p className="mb-5 mt-2 text-muted">
+            Next you choose where it goes and see the delivery price, before you pay.
           </p>
-          <p className="text-sm text-muted">
-            Each shop gets its own order. The delivery fee (if you choose delivery) and
-            Paystack&apos;s charge are shown in your bill at checkout, before you pay. Prices are
-            checked again when you place the order.
+          <CheckoutLink href={checkout} stuck={stuck} />
+        </section>
+      </div>
+      <div className="buy-bar fixed inset-x-0 bottom-0 z-30 border-t border-line bg-card px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 lg:hidden">
+        <div className="mx-auto flex max-w-xl items-center gap-4">
+          <p className="min-w-0">
+            <span className="display block text-xl font-extrabold leading-tight">
+              {formatNaira(cart.goods_kobo)}
+            </span>
+            <span className="block truncate text-sm text-muted">
+              {off > 0 ? `You save ${formatNaira(off)}` : 'Before delivery'}
+            </span>
           </p>
-          {closed ? (
-            <Alert tone="warning" title="Awaiting final approval from the AFIT board">
-              Your cart is saved. Ordering opens as soon as the AFIT board approves, and then you
-              can check out here.
-            </Alert>
-          ) : (
-            <ButtonLink href="/checkout" variant="gold" className="w-full">
-              Proceed to checkout
-            </ButtonLink>
-          )}
-          <div className="flex items-center justify-between">
-            <Link href="/products" className="text-sm font-bold text-brand-700 hover:underline">
-              Continue shopping
-            </Link>
-            <form action={clearCartAction}>
-              <Button type="submit" variant="ghost" className="px-2 py-1 text-sm">
-                Empty cart
-              </Button>
-            </form>
-          </div>
-        </aside>
+          <CheckoutLink href={checkout} stuck={stuck} />
+        </div>
       </div>
     </>
+  )
+}
+
+function CheckoutLink({ href, stuck }: { href: string; stuck: boolean }) {
+  if (stuck)
+    return (
+      <p className="flex-1 rounded-[var(--radius-control)] bg-neutral-100 px-4 py-3.5 text-center font-semibold">
+        Fix what is marked first
+      </p>
+    )
+  return (
+    <ButtonLink href={href} size="lg" className="w-full flex-1">
+      Checkout
+    </ButtonLink>
   )
 }

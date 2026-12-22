@@ -22,7 +22,7 @@ export function Section({
     <section aria-labelledby={hid} className={cn('mb-8', className)}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id={hid} className="text-xl font-extrabold tracking-tight text-navy-900">
+          <h2 id={hid} className="text-xl font-extrabold tracking-tight text-plum-900">
             {title}
           </h2>
           {description && <p className="text-sm text-muted">{description}</p>}

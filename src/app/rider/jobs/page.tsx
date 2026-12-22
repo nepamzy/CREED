@@ -114,7 +114,7 @@ export default async function Jobs() {
           assignments.map((a) => (
             <Card key={a.assignment_id} className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-lg font-extrabold text-navy-900">
+                <span className="text-lg font-extrabold text-plum-900">
                   {customerNames.get(a.order_id) ?? 'Customer'}
                 </span>
                 <span className="font-bold text-muted">

@@ -1,7 +1,7 @@
 // Same algorithm and format as src/server/security/field-crypto.ts (a unit test proves they interoperate).
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 
-const AAD = Buffer.from('afit-market:bank-account-number:v1')
+const AAD = Buffer.from('creed-market:bank-account-number:v1')
 const FORMAT = /^v1\.([A-Za-z0-9_-]{1,32})\.([A-Za-z0-9_-]{16})\.([A-Za-z0-9_-]{20,200})$/
 
 function keys() {

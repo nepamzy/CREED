@@ -161,7 +161,7 @@ export function ArrivedButton({ assignmentId }: { assignmentId: string }) {
       action={arrivedAction}
       submitLabel="I have arrived"
       pendingLabel="Opening hand-over…"
-      variant="gold"
+      variant="fresh"
     >
       <input type="hidden" name="assignmentId" value={assignmentId} />
     </ActionForm>

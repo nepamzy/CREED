@@ -41,7 +41,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="space-y-4">
           <Card>
-            <h2 className="mb-2 text-lg font-extrabold text-navy-900">Items and price breakdown</h2>
+            <h2 className="mb-2 text-lg font-extrabold text-plum-900">Items and price breakdown</h2>
             <ul className="space-y-2">
               {items.map((i) => (
                 <li key={i.id} className="flex justify-between gap-2">
@@ -82,7 +82,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             </dl>
           </Card>
           <Card>
-            <h2 className="mb-2 text-lg font-extrabold text-navy-900">Payment records</h2>
+            <h2 className="mb-2 text-lg font-extrabold text-plum-900">Payment records</h2>
             {payments.length === 0 && txns.length === 0 ? (
               <p className="text-muted">No payment has been recorded for this order.</p>
             ) : (
@@ -119,7 +119,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
         </div>
         <div className="space-y-4">
           <Card>
-            <h2 className="mb-2 text-lg font-extrabold text-navy-900">Fulfilment</h2>
+            <h2 className="mb-2 text-lg font-extrabold text-plum-900">Fulfilment</h2>
             <dl>
               {row('Type', order.fulfilment === 'delivery' ? 'Delivery' : 'Pickup')}
               {order.fulfilment === 'delivery'
@@ -133,7 +133,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             </dl>
           </Card>
           <Card>
-            <h2 className="mb-3 text-lg font-extrabold text-navy-900">Order timeline</h2>
+            <h2 className="mb-3 text-lg font-extrabold text-plum-900">Order timeline</h2>
             <Timeline
               steps={history.map((h, i) => ({
                 label: label(h.to_status),

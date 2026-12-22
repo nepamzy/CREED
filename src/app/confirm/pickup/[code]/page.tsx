@@ -50,7 +50,7 @@ export default async function ConfirmPickupByQr({ params }: { params: Promise<{ 
             action={confirmPickupByQrAction}
             submitLabel="Yes, I collected my order"
             pendingLabel="Confirming…"
-            variant="gold"
+            variant="fresh"
           >
             <input type="hidden" name="orderId" value={order.id} />
             <input type="hidden" name="token" value={token} />

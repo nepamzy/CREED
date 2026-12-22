@@ -70,7 +70,7 @@ export default async function ReportsPage({
           </MetricGrid>
           <div className="mb-8 grid gap-4 lg:grid-cols-2">
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">Orders per day</h2>
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">Orders per day</h2>
               <BarChart
                 label={`Orders per day, last ${days} days`}
                 data={r.by_day.map((d) => ({
@@ -83,7 +83,7 @@ export default async function ReportsPage({
               />
             </Card>
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">
                 Payments received per day
               </h2>
               <BarChart

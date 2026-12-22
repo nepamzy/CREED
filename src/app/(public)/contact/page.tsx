@@ -20,7 +20,7 @@ export default function Contact() {
             <p className="flex items-start gap-3">
               <Icon name="mail" className="mt-0.5 text-brand-700" />
               <span>
-                <span className="block font-bold text-navy-900">Email</span>
+                <span className="block font-bold text-plum-900">Email</span>
                 <a className="text-brand-700 underline" href={`mailto:${supportEmail()}`}>
                   {supportEmail()}
                 </a>
@@ -30,7 +30,7 @@ export default function Contact() {
           <p className="flex items-start gap-3">
             <Icon name="mail" className="mt-0.5 text-brand-700" />
             <span>
-              <span className="block font-bold text-navy-900">By message</span>
+              <span className="block font-bold text-plum-900">By message</span>
               <span className="text-sm text-muted">
                 Use the form. We reply to the email address you give.
               </span>
@@ -39,7 +39,7 @@ export default function Contact() {
           <p className="flex items-start gap-3">
             <Icon name="help" className="mt-0.5 text-brand-700" />
             <span>
-              <span className="block font-bold text-navy-900">Order problems</span>
+              <span className="block font-bold text-plum-900">Order problems</span>
               <span className="text-sm text-muted">
                 Open the order in your account and use Report a problem so staff can see it.
               </span>

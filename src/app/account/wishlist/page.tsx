@@ -22,7 +22,7 @@ export default async function WishlistPage() {
           title="Nothing saved yet"
           icon="heart"
           action={
-            <ButtonLink href="/products" variant="gold">
+            <ButtonLink href="/products" variant="fresh">
               Browse items
             </ButtonLink>
           }

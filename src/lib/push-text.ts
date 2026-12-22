@@ -25,7 +25,7 @@ function cut(s: string, n: number): string {
 }
 
 export function safePushText(title: string, body: string): { title: string; body: string } {
-  const t = cut(scrub(title), MAX_TITLE) || 'AFIT Market'
+  const t = cut(scrub(title), MAX_TITLE) || 'Creed'
   const b = cut(scrub(body), MAX_BODY) || 'You have a new update. Tap to open.'
   return { title: t, body: b }
 }

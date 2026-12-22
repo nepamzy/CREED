@@ -42,13 +42,13 @@ describe('control borders meet 3:1 (WCAG 1.4.11) on every background they sit on
     expect(ratio(token('success-700'), token('success-50'))).toBeGreaterThanOrEqual(4.5)
     expect(ratio(token('info-700'), token('info-50'))).toBeGreaterThanOrEqual(4.5)
     // navy surfaces (Administration sidebar, footer, auth panel): light text and gold accents stay readable
-    expect(ratio('#ffffff', token('navy-900'))).toBeGreaterThanOrEqual(4.5)
-    expect(ratio(token('navy-text'), token('navy-900'))).toBeGreaterThanOrEqual(4.5)
-    expect(ratio(token('navy-text'), token('navy-800'))).toBeGreaterThanOrEqual(4.5)
-    expect(ratio(token('gold-400'), token('navy-900'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio('#ffffff', token('plum-900'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(token('plum-text'), token('plum-900'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(token('plum-text'), token('plum-800'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(token('cuke-400'), token('plum-900'))).toBeGreaterThanOrEqual(4.5)
     expect(ratio('#ffffff', token('danger-700'))).toBeGreaterThanOrEqual(4.5)
     // gold is a fill: dark ink on gold passes, so any label placed on it is readable
-    expect(ratio(token('ink'), token('gold-400'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(token('ink'), token('cuke-400'))).toBeGreaterThanOrEqual(4.5)
     // keyboard focus ring (brand-600) is visible against the page surface and white
     expect(ratio(token('brand-600'), token('surface'))).toBeGreaterThanOrEqual(3)
   })

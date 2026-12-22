@@ -24,7 +24,7 @@ export function AddRiderForm({ vendorId }: { vendorId: string }) {
         type="email"
         required
         autoComplete="off"
-        hint="This becomes the rider’s sign-in e-mail. Use an address that has no AFIT Market account yet."
+        hint="This becomes the rider’s sign-in e-mail. Use an address that has no Creed account yet."
       />
       <Input label="Rider’s phone" name="riderPhone" type="tel" inputMode="tel" required />
     </ActionForm>

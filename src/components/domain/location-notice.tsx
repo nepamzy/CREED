@@ -9,8 +9,8 @@ export function LocationNotice({ text, id }: { text: string; id: string }) {
   const [show, setShow] = useState(false)
   useEffect(() => {
     try {
-      if (sessionStorage.getItem(`afit-loc-notice-${id}`)) return
-      sessionStorage.setItem(`afit-loc-notice-${id}`, '1')
+      if (sessionStorage.getItem(`creed-loc-notice-${id}`)) return
+      sessionStorage.setItem(`creed-loc-notice-${id}`, '1')
     } catch {
       /* private window: the notice may show again, which is harmless */
     }
@@ -27,7 +27,7 @@ export function LocationNotice({ text, id }: { text: string; id: string }) {
       type="button"
       role="status"
       onClick={() => setShow(false)}
-      className="fixed inset-x-3 bottom-20 z-[2000] mx-auto max-w-md rounded-[var(--radius-card)] bg-navy-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-lg"
+      className="fixed inset-x-3 bottom-20 z-[2000] mx-auto max-w-md rounded-[var(--radius-card)] bg-plum-900 px-4 py-3 text-left text-sm font-semibold text-white shadow-lg"
     >
       <span aria-hidden="true">📍 </span>
       {text}

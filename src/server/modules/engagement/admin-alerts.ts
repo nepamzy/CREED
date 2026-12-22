@@ -60,7 +60,7 @@ export function adminAlertConfig(
   const to = (env.ADMIN_ALERT_TO ?? '').trim()
   const from = (env.ADMIN_ALERT_FROM ?? '').trim()
   if (apiKey.length < 20 || !EMAIL.test(to) || !EMAIL.test(from)) return null
-  const fromName = clean(env.ADMIN_ALERT_FROM_NAME ?? '', 40) || 'AFIT Market'
+  const fromName = clean(env.ADMIN_ALERT_FROM_NAME ?? '', 40) || 'Creed'
   return { apiKey, to, from, fromName }
 }
 
@@ -111,27 +111,27 @@ export function buildAdminAlert(
   let link = '/admin'
   switch (event.type) {
     case 'signup':
-      subject = '[AFIT Market] New sign-up'
+      subject = '[Creed] New sign-up'
       lines.push(`A new account was created (not yet confirmed): ${maskEmail(event.email)}`)
       link = '/admin/roles'
       break
     case 'vendor_application':
-      subject = '[AFIT Market] New vendor application'
+      subject = '[Creed] New vendor application'
       lines.push(`Business: ${clean(event.businessName, 80)}`, 'It is waiting for your decision.')
       link = '/admin/applications'
       break
     case 'rider_application':
-      subject = '[AFIT Market] New rider application'
+      subject = '[Creed] New rider application'
       lines.push('A rider application is waiting for your decision.')
       link = '/admin/riders'
       break
     case 'order_placed':
-      subject = '[AFIT Market] New order placed'
+      subject = '[Creed] New order placed'
       lines.push(`Order id: ${ident(event.orderId, 40)}`, 'Status: waiting for payment.')
       link = '/admin/payments'
       break
     case 'payment':
-      subject = '[AFIT Market] Payment update'
+      subject = '[Creed] Payment update'
       lines.push(
         `Result: ${ident(event.outcome, 30)}`,
         `Amount: ${formatNaira(Math.max(0, Math.trunc(event.amountKobo)))} ${ident(event.currency, 3)}`,
@@ -140,22 +140,22 @@ export function buildAdminAlert(
       link = '/admin/payments'
       break
     case 'refund_requested':
-      subject = '[AFIT Market] Refund requested'
+      subject = '[Creed] Refund requested'
       lines.push(`Order id: ${ident(event.orderId, 40)}`, `Requested by: ${event.by}`)
       link = '/admin/emergency'
       break
     case 'return_requested':
-      subject = '[AFIT Market] Return requested'
+      subject = '[Creed] Return requested'
       lines.push(`Order id: ${ident(event.orderId, 40)}`)
       link = '/admin/returns'
       break
     case 'contact_message':
-      subject = '[AFIT Market] New contact message'
+      subject = '[Creed] New contact message'
       lines.push('A message from the public contact form is waiting.')
       link = '/admin/messages'
       break
     case 'delivery_fee':
-      subject = '[AFIT Market] Delivery fee update'
+      subject = '[Creed] Delivery fee update'
       lines.push(
         event.step === 'reported'
           ? 'A customer says they sent the delivery fee to their rider. The rider has been asked to confirm.'
@@ -166,7 +166,7 @@ export function buildAdminAlert(
       link = '/admin/delivery-fee-payments'
       break
     case 'payout_failed':
-      subject = '[AFIT Market] A shop split did not go through'
+      subject = '[Creed] A shop split did not go through'
       lines.push(
         `${Math.max(1, Math.floor(event.count))} split(s) failed. They will be tried again automatically.`,
         'If this keeps happening, check that the shop’s Paystack sub-account is verified and its bank details are right.',
@@ -174,7 +174,7 @@ export function buildAdminAlert(
       link = '/admin/payouts'
       break
     case 'split_refused':
-      subject = '[AFIT Market] Paystack refused a shop split'
+      subject = '[Creed] Paystack refused a shop split'
       lines.push(
         'Paystack would not split a customer’s payment between the shops, so the payment went through to your main account without the split.',
         'The shop’s share is still in your Paystack balance. Check that each shop has a verified sub-account and correct bank details, then pay the shop by hand if needed.',
@@ -183,7 +183,7 @@ export function buildAdminAlert(
       link = '/admin/payouts'
       break
     case 'subaccount_created':
-      subject = '[AFIT Market] Verify a new shop sub-account in Paystack'
+      subject = '[Creed] Verify a new shop sub-account in Paystack'
       lines.push(
         `A Paystack sub-account was just created for ${clean(event.shopName, 80)}.`,
         'Paystack holds the first payout to a new sub-account until you verify it, so please do this before the shop gets its first order.',
@@ -200,12 +200,12 @@ export function buildAdminAlert(
       link = '/admin/vendors'
       break
     case 'cofounder':
-      subject = `[AFIT Market] ${clean(event.title, 60)}`
+      subject = `[Creed] ${clean(event.title, 60)}`
       lines.push(clean(event.text, 200))
       link = '/admin/cofounder'
       break
     case 'support_case':
-      subject = '[AFIT Market] New support report'
+      subject = '[Creed] New support report'
       lines.push(`Case: ${ident(event.caseNo, 30)}`, `Type: ${ident(event.kind, 30)}`)
       link = '/admin/cases'
       break
@@ -216,11 +216,11 @@ export function buildAdminAlert(
     subject,
     preheader: lines[0] ?? subject,
     emoji: ALERT_EMOJI[event.type],
-    heading: subject.replace(/^\[AFIT Market\]\s*/, ''),
+    heading: subject.replace(/^\[Creed\]\s*/, ''),
     paragraphs: lines,
     details: [...extraDetails, ['Time (Lagos)', when]],
     button: external ?? { label: 'Open in the admin area', url: `${base}${link}` },
-    note: 'Automatic alert from AFIT Market.',
+    note: 'Automatic alert from Creed.',
     siteUrl,
   })
   return {
@@ -232,7 +232,7 @@ export function buildAdminAlert(
       `Time (Lagos): ${when}`,
       `Open: ${external?.url ?? `${base}${link}`}`,
       '',
-      'Automatic alert from AFIT Market.',
+      'Automatic alert from Creed.',
     ].join('\n'),
   }
 }

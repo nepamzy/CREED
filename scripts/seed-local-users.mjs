@@ -21,7 +21,7 @@ const accounts = [
   ['admin', 'platform_admin'],
 ]
 for (const [name, role] of accounts) {
-  const email = `${name}@seed.afit-market.test`
+  const email = `${name}@seed.creed-market.test`
   const password = randomBytes(12).toString('base64url') + 'aZ9'
   const { data, error } = await admin.auth.admin.createUser({
     email,

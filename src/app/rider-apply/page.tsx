@@ -4,7 +4,7 @@ import { RiderFreeNotice } from '@/components/domain/rider-free-notice'
 import { Card, PageHeader } from '@/components/ui/card'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
-export const metadata: Metadata = { title: 'Deliver on AFIT Market' }
+export const metadata: Metadata = { title: 'Deliver on Creed' }
 
 /** Every rider works for one shop. This page links a signed-in person to a shop with the shop's rider code. */
 export default async function RiderApply() {
@@ -14,8 +14,8 @@ export default async function RiderApply() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Deliver on AFIT Market' }]}
-        title="Deliver on AFIT Market"
+        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Deliver on Creed' }]}
+        title="Deliver on Creed"
         subtitle="Riders work for a shop and deliver that shop's orders"
       />
       <div className="mb-5 max-w-xl">

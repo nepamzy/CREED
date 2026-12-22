@@ -68,3 +68,24 @@ language sql stable security definer set search_path to '' as $$
 $$;
 
 grant execute on function public.admin_growth(integer) to authenticated;
+
+-- The few numbers public pages quote (commission, delivery price, friend rewards), so a page never says 5% after the owner changed it.
+create function public.creed_facts() returns jsonb language sql stable security definer set search_path to '' as $$
+  select jsonb_build_object(
+    'ordering_open', app_private.setting_on('ordering_open'),
+    'invite_only', app_private.setting_on('vendor_invite_only'),
+    'commission_bps', app_private.setting_int('vendor_commission_bps', 500),
+    'rider_share_bps', app_private.setting_int('rider_share_bps', 8000),
+    'door', app_private.setting_on('pay_on_delivery_enabled'),
+    'door_max_kobo', app_private.setting_int('pay_on_delivery_max_kobo', 5000000),
+    'delivery_base_kobo', app_private.setting_int('delivery_base_kobo', 70000),
+    'delivery_base_km', app_private.setting_int('delivery_base_km', 2),
+    'delivery_per_km_kobo', app_private.setting_int('delivery_per_km_kobo', 13000),
+    'delivery_max_km', app_private.setting_int('delivery_max_km', 35),
+    'boost', app_private.setting_on('boost_enabled'),
+    'referral', app_private.setting_on('referral_enabled'),
+    'referral_give_kobo', app_private.setting_int('referral_give_kobo', 50000),
+    'referral_get_kobo', app_private.setting_int('referral_get_kobo', 50000),
+    'referral_min_order_kobo', app_private.setting_int('referral_min_order_kobo', 500000))
+$$;
+grant execute on function public.creed_facts() to anon, authenticated;

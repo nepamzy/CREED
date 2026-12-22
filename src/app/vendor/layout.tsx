@@ -4,42 +4,32 @@ import { LocationNotice } from '@/components/domain/location-notice'
 import { VendorLocationBeacon } from '@/components/domain/vendor-location-beacon'
 import { AppShell } from '@/components/shells/app-shell'
 import { VENDOR_NAV } from '@/components/shells/nav-config'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { Alert } from '@/components/ui/alert'
 import { enforceRoutePolicy } from '@/server/modules/identity-and-access/guard'
+import { signedInEmail } from '@/server/modules/identity-and-access/session'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export default async function Layout({ children }: { children: ReactNode }) {
   await enforceRoutePolicy('/vendor')
-  const [{ data }, vendor] = await Promise.all([
-    (await createSupabaseServerClient()).auth.getUser(),
-    getMyVendor(),
-  ])
+  const [email, vendor] = await Promise.all([signedInEmail(), getMyVendor()])
   return (
     <AppShell
-      area={vendor ? `Vendor · ${vendor.name}` : 'Vendor'}
-      signedInAs={data.user?.email}
+      name={vendor?.name ?? 'My shop'}
+      signedInAs={email}
       items={VENDOR_NAV}
       theme="vendor"
       moreHref="/vendor/menu"
     >
       {vendor?.status === 'suspended' && (
-        <p
-          role="alert"
-          className="mb-4 rounded-[var(--radius-control)] bg-danger-50 px-4 py-3 font-semibold text-danger-700"
-        >
-          Your vendor account is suspended. Customers cannot see or order from you, and you cannot
-          make changes. Contact support.
-        </p>
+        <Alert tone="danger" title="Your shop is suspended" className="mb-5">
+          Customers cannot see it or order from it, and you cannot change anything. Contact us.
+        </Alert>
       )}
       {vendor?.status === 'pending' && (
-        <p
-          role="status"
-          className="mb-4 rounded-[var(--radius-control)] border-l-4 border-gold-500 bg-gold-50 px-4 py-3 font-semibold"
-        >
-          Welcome to your shop. Your application is waiting for final approval. You can set your
-          shop up now (banner, hours, items, bank account), but customers cannot see it or order
-          from it until it is approved.
-        </p>
+        <Alert tone="warning" title="Your shop is waiting for approval" className="mb-5">
+          Set it up now: photos, prices, opening hours and your bank account. Customers see it and
+          can order as soon as we approve it.
+        </Alert>
       )}
       {vendor?.status === 'approved' && (
         <>
@@ -47,7 +37,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
           <AllowLocationButton className="mb-4" />
           <LocationNotice
             id="vendor"
-            text="We are using your shop’s location while you have open orders, so riders and customers can find you."
+            text="We use your shop’s location while you have open orders, so riders and customers can find you."
           />
         </>
       )}

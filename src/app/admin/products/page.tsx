@@ -41,7 +41,7 @@ export default async function AdminProducts({
         actions={
           <Link
             href="/admin/categories"
-            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-navy-900 hover:bg-brand-50"
+            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-plum-900 hover:bg-brand-50"
           >
             Manage categories
           </Link>
@@ -78,7 +78,7 @@ export default async function AdminProducts({
             columns={[
               {
                 header: 'Item',
-                cell: (p) => <span className="font-bold text-navy-900">{p.name}</span>,
+                cell: (p) => <span className="font-bold text-plum-900">{p.name}</span>,
               },
               {
                 header: 'Shop',

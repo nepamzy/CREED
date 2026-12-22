@@ -170,7 +170,7 @@ export function StaffSection({
             name="email"
             type="email"
             required
-            hint="They must already have an AFIT Market account. Staff can manage the menu but not the shop profile, hours or other staff."
+            hint="They must already have an Creed account. Staff can manage the menu but not the shop profile, hours or other staff."
           />
         </ActionForm>
       ) : (

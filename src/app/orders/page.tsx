@@ -49,8 +49,8 @@ export default async function OrdersPage({
             className={cn(
               'touch-target inline-flex items-center rounded-full border px-4 text-sm font-bold',
               view === v
-                ? 'border-navy-900 bg-navy-900 text-white'
-                : 'border-line-strong bg-card text-navy-900 hover:bg-brand-50',
+                ? 'border-plum-900 bg-plum-900 text-white'
+                : 'border-line-strong bg-card text-plum-900 hover:bg-brand-50',
             )}
           >
             {label}
@@ -67,7 +67,7 @@ export default async function OrdersPage({
               title={view === 'all' ? 'No orders yet' : 'No orders here'}
               icon="package"
               action={
-                <ButtonLink href="/products" variant="gold">
+                <ButtonLink href="/products" variant="fresh">
                   Browse items
                 </ButtonLink>
               }

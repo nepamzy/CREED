@@ -1,101 +1,156 @@
 @import 'tailwindcss';
 
-/* AFIT Market design tokens. Contrast ratios checked against WCAG AA (4.5:1 text, 3:1 UI) by tests/unit/visual-fixes.test.ts.
-   PROVISIONAL palette (blue, gold, red, white): our own working choices, NOT official AFIT colours and NOT approved branding.
-   See docs/design-tokens.md. Change colours here only; components use the tokens. */
+/* Creed's look. Zobo (hibiscus drink) for the brand, cucumber for what you can save, leaf for "open" and "done", plum for text and dark areas.
+   Contrast is checked by tests/unit/visual-fixes.test.ts. Change colours here only; components use the names. */
+@font-face {
+  font-family: 'Unbounded';
+  src: url('/fonts/unbounded-latin.woff2') format('woff2');
+  font-weight: 500 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Unbounded';
+  src: url('/fonts/unbounded-ng.woff2') format('woff2');
+  font-weight: 500 900;
+  font-display: swap;
+  unicode-range:
+    U+20A6, U+0181, U+018A, U+0198-0199, U+01B3-01B4, U+0253, U+0257, U+0300-0304, U+0323, U+0143-0144,
+    U+01F8-01F9, U+1E44-1E45, U+1E62-1E63, U+1EB8-1EB9, U+1ECA-1ECD, U+1EE4-1EE5;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/archivo-ng.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+20A6, U+0300-0304, U+0323, U+1E62-1E63;
+}
+/* Archivo has no hooked Hausa letters; Onest draws them close enough to sit in the same line. */
+@font-face {
+  font-family: 'Archivo';
+  src: url('/fonts/onest-ng.woff2') format('woff2');
+  font-weight: 400 800;
+  font-display: swap;
+  unicode-range: U+0181, U+018A, U+0198-0199, U+01B3-01B4, U+0253, U+0257;
+}
+
 @theme {
-  --font-sans:
-    ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-display: 'Unbounded', 'Archivo', ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #131c2b;
-  --color-muted: #44536a;
-  --color-surface: #f3f7fc;
+  --color-ink: #2a0f1c;
+  --color-muted: #6a5460;
+  --color-surface: #fbf6f8;
   --color-card: #ffffff;
-  --color-line: #cdd6e4;
-  --color-line-strong: #70819c;
+  --color-line: #ecdfe5;
+  --color-line-strong: #947b88;
 
-  --color-brand-50: #e8f1fb;
-  --color-brand-100: #d0e3f7;
-  --color-brand-600: #1261b0;
-  --color-brand-700: #0b4c99;
-  --color-brand-800: #073b7a;
+  --color-brand-50: #fef3f7;
+  --color-brand-100: #fbdfe9;
+  --color-brand-200: #f4b9ce;
+  --color-brand-600: #c81a5c;
+  --color-brand-700: #b5124e;
+  --color-brand-800: #8e0c3d;
+  --color-brand-900: #6e0b33;
 
-  /* Gold: decorative fills and rules only (never text on white); text uses accent-600/700. */
-  --color-gold-400: #ffc928;
-  --color-gold-700: #946a00;
-  --color-accent-50: #fff4cf;
-  --color-accent-600: #8f6400;
-  --color-accent-700: #7a5400;
+  /* Cucumber: fills only, always with ink on top. Text on white uses cuke-700. */
+  --color-cuke-100: #f3fce6;
+  --color-cuke-200: #e5f9c6;
+  --color-cuke-400: #cdf58f;
+  --color-cuke-500: #b6e86c;
+  --color-cuke-700: #3f6212;
 
-  --color-success-50: #e5f4ea;
-  --color-success-700: #17673a;
-  --color-warning-50: #fff4cf;
-  --color-warning-700: #7a5400;
-  --color-red-500: #d92d3a; /* errors / destructive fills only; text uses danger-700 */
-  --color-danger-50: #fdebe9;
-  --color-danger-700: #a3211a;
-  --color-danger-800: #82170f;
-  --color-neutral-100: #e6ebf3;
-  --color-info-50: #e6eefa;
-  --color-info-700: #1a4a8a;
+  --color-leaf-50: #e8f6ec;
+  --color-leaf-600: #1d7a3a;
+  --color-leaf-700: #17652f;
+  --color-star: #f2a01e;
 
-  /* Navy: the Administration sidebar, hero bands and footer. Light text on navy is checked in visual-fixes.test.ts. */
-  --color-navy-950: #052a58;
-  --color-navy-900: #073b7a;
-  --color-navy-800: #0d4a94;
-  --color-navy-700: #1261b0;
-  --color-navy-text: #dbe8f8;
+  --color-accent-50: #fff4dc;
+  --color-accent-600: #8a5a00;
+  --color-accent-700: #704800;
 
-  /* Role looks, so nobody wonders which account they are in: administration is navy, shops are green, riders are orange.
-     Customers get their own colour by kind: students violet, military olive, everyone else rose. */
-  --color-vendor-900: #0f4a2a;
-  --color-vendor-800: #17673a;
-  --color-vendor-700: #1d7d47;
-  --color-vendor-50: #e5f4ea;
-  --color-vendor-text: #dff3e6;
-  --color-rider-900: #7c2d08;
-  --color-rider-800: #a13c0a;
-  --color-rider-700: #c24d0e;
-  --color-rider-50: #fdecdc;
-  --color-rider-text: #fce6d2;
-  --color-student-900: #3b1a73;
-  --color-student-800: #4f2896;
-  --color-student-700: #6334b3;
-  --color-student-50: #efe8fb;
-  --color-student-text: #e7dcfb;
-  --color-military-900: #3a3d14;
-  --color-military-800: #4d5219;
-  --color-military-700: #62681f;
-  --color-military-50: #f0f1db;
-  --color-military-text: #e9ebc9;
-  --color-other-900: #6a1030;
-  --color-other-800: #8a1740;
-  --color-other-700: #a81f4f;
-  --color-other-50: #fbe6ee;
-  --color-other-text: #f8dbe5;
+  --color-success-50: #e8f6ec;
+  --color-success-700: #17652f;
+  --color-warning-50: #fff4dc;
+  --color-warning-700: #704800;
+  /* Errors lean orange so they never look like the brand. */
+  --color-red-500: #d9480f;
+  --color-danger-50: #fdeee6;
+  --color-danger-700: #ad370a;
+  --color-danger-800: #872a07;
+  --color-neutral-100: #f3eaef;
+  --color-info-50: #f2eef8;
+  --color-info-700: #54408a;
 
-  --radius-card: 0.875rem;
-  --radius-control: 0.625rem;
-  --shadow-card: 0 1px 2px rgb(19 28 43 / 0.06), 0 2px 8px rgb(19 28 43 / 0.05);
-  --shadow-pop: 0 8px 28px rgb(8 28 69 / 0.18);
+  --color-plum-950: #1b0811;
+  --color-plum-900: #2a0f1c;
+  --color-plum-800: #451a2f;
+  --color-plum-700: #622944;
+  --color-plum-text: #f1e0e8;
+
+  /* The side bars of the three workplaces: shops deep zobo, riders leaf, administration plum. */
+  --color-vendor-900: #6e0b33;
+  --color-vendor-800: #8e0c3d;
+  --color-vendor-700: #b5124e;
+  --color-vendor-50: #fef3f7;
+  --color-vendor-text: #fbdfe9;
+  --color-rider-900: #0f3d1e;
+  --color-rider-800: #17652f;
+  --color-rider-700: #1d7a3a;
+  --color-rider-50: #e8f6ec;
+  --color-rider-text: #d8f0df;
+
+  --radius-card: 1.125rem;
+  --radius-control: 0.875rem;
+  --shadow-card: none;
+  --shadow-pop: 0 14px 44px rgb(42 15 28 / 0.22);
   --text-base: 1rem;
 }
 
 html {
   color-scheme: light;
+  scroll-padding-top: 6rem;
 }
 body {
-  background: var(--color-surface);
+  background: var(--color-card);
   color: var(--color-ink);
   font-family: var(--font-sans);
   line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   overflow-x: hidden;
 }
+/* The three workplaces sit on petal so their cards stand out; the shop front stays white. */
+.on-petal {
+  background: var(--color-surface);
+}
+h1,
+h2,
+.display {
+  font-family: var(--font-display);
+  letter-spacing: -0.045em;
+}
+.display {
+  font-weight: 700;
+}
+.nums {
+  font-variant-numeric: tabular-nums lining-nums;
+}
 :focus-visible {
   outline: 3px solid var(--color-brand-600);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
+}
+.on-dark :focus-visible {
+  outline-color: var(--color-cuke-400);
+}
+::selection {
+  background: var(--color-cuke-400);
+  color: var(--color-ink);
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -107,22 +162,134 @@ body {
     scroll-behavior: auto !important;
   }
 }
-@keyframes afit-pulse {
+
+/* ---- The Creed edge: crocodile teeth, pinking shears, a torn receipt. Used where something is cut: under the first band, on deal tags, under a bill. */
+.zig-bottom {
+  --zig: 22px;
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zig) 100%;
+}
+.zig-sm {
+  --zig: 14px;
+}
+.deal-tag {
+  padding: 0.4rem 1rem 0.4rem 0.6rem;
+  background: var(--color-cuke-400);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  line-height: 1;
+  clip-path: polygon(
+    0 0, 100% 0, calc(100% - 6px) 16.6%, 100% 33.3%, calc(100% - 6px) 50%, 100% 66.6%, calc(100% - 6px) 83.3%, 100% 100%, 0 100%
+  );
+}
+
+/* ---- A row that slides sideways on phones */
+.slide-row {
+  display: grid;
+  grid-auto-flow: column;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.slide-row::-webkit-scrollbar {
+  display: none;
+}
+.slide-row > * {
+  scroll-snap-align: start;
+  scroll-margin-left: 1rem;
+}
+
+/* On a phone, a page with its own bar at the bottom (an item, the cart, checkout) hides the tabs, and an item hides the search. */
+@media (max-width: 47.99rem) {
+  body:has(.buy-bar) .store-tabs,
+  body:has(.product-page) .store-search {
+    display: none;
+  }
+}
+@media (max-width: 63.99rem) {
+  body:has(.buy-bar) footer {
+    padding-bottom: 7rem;
+  }
+}
+
+/* A bar that fills up: free delivery, the month's goal. */
+.creed-progress {
+  display: block;
+  width: 100%;
+  height: 0.6rem;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--color-neutral-100);
+}
+.creed-progress::-webkit-progress-bar {
+  background: var(--color-neutral-100);
+}
+.creed-progress::-webkit-progress-value {
+  border-radius: 9999px;
+  background: var(--color-leaf-600);
+}
+.creed-progress::-moz-progress-bar {
+  border-radius: 9999px;
+  background: var(--color-leaf-600);
+}
+
+/* ---- Moments */
+@keyframes creed-pulse {
   50% {
     opacity: 0.5;
   }
 }
-.afit-skeleton {
-  animation: afit-pulse 1.6s ease-in-out infinite;
+.creed-skeleton {
+  animation: creed-pulse 1.6s ease-in-out infinite;
 }
+/* The signature on the front page writes itself once. */
+@keyframes creed-write {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.sign-line {
+  stroke-dasharray: 1;
+  animation: creed-write 1.8s cubic-bezier(0.6, 0.1, 0.3, 1) 0.35s both;
+}
+/* Something was added: the cart answers. */
+@keyframes creed-bump {
+  40% {
+    transform: scale(1.35);
+  }
+}
+.cart-bump {
+  animation: creed-bump 0.35s ease-out;
+}
+@keyframes creed-sheet {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+dialog[open] > .sheet {
+  animation: creed-sheet 0.22s ease-out;
+}
+dialog::backdrop {
+  background: rgb(27 8 17 / 0.55);
+}
+
 /* Minimum touch target for interactive controls */
 .touch-target {
   min-height: 44px;
   min-width: 44px;
 }
 
-/* Live map pins (see components/domain/live-map.tsx). Classes only: the page's CSP forbids inline style attributes in markup. */
-.afit-pin {
+/* ---- Live map pins (components/domain/live-map.tsx). Classes only: the page's security rules forbid inline styles in markup. */
+.creed-pin {
   display: grid;
   place-items: center;
   width: 34px;
@@ -134,177 +301,29 @@ body {
   font-weight: 800;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
 }
-.afit-pin-rider {
-  background: var(--color-rider-800);
+.creed-pin-rider {
+  background: var(--color-rider-700);
 }
-.afit-pin-customer {
+.creed-pin-customer {
+  background: var(--color-plum-800);
+}
+.creed-pin-destination {
   background: var(--color-brand-700);
 }
-.afit-pin-destination {
-  background: var(--color-danger-700);
-}
-.afit-pin-stale {
+.creed-pin-stale {
   opacity: 0.55;
 }
-
-/* Accuracy circle around a rough position (live-map.tsx). */
-.afit-accuracy {
+.creed-accuracy {
   stroke: var(--color-brand-700);
   fill: var(--color-brand-700);
   fill-opacity: 0.12;
 }
-
-/* Landing page motion. Everything here stops for people who ask their device for less motion. */
-@keyframes afit-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-@keyframes afit-ride {
-  0% {
-    transform: translateX(-70px);
-  }
-  50% {
-    transform: translateX(110px);
-  }
-  100% {
-    transform: translateX(-70px);
-  }
-}
-@keyframes afit-dash {
-  to {
-    stroke-dashoffset: -28;
-  }
-}
-@keyframes afit-rise {
-  from {
-    opacity: 0;
-    transform: translateY(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.afit-float-slow {
-  animation: afit-float 7s ease-in-out infinite;
-}
-.afit-bob {
-  animation: afit-float 3.2s ease-in-out infinite;
-}
-.afit-ride {
-  animation: afit-ride 9s ease-in-out infinite;
-}
-.afit-route {
-  animation: afit-dash 1.6s linear infinite;
-}
-.afit-wa-float {
-  animation: afit-float 4s ease-in-out infinite;
-}
-.afit-reveal {
-  opacity: 0;
-}
-.afit-reveal[data-in='1'] {
-  animation: afit-rise 0.6s ease-out forwards;
-}
-@keyframes afit-kenburns {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.06) translate(-1%, -1%);
-  }
-}
-.afit-kenburns {
-  animation: afit-kenburns 18s ease-in-out infinite;
-  transform-origin: 40% 50%;
-}
-@keyframes afit-drift {
-  0%,
-  100% {
-    transform: translate(-52%, -50%) scale(1);
-  }
-  50% {
-    transform: translate(-48%, -50%) scale(1.05);
-  }
-}
-.afit-drift {
-  animation: afit-drift 22s ease-in-out infinite;
-  transform: translate(-50%, -50%);
-}
-@media (prefers-reduced-motion: reduce) {
-  .afit-drift,
-  .afit-kenburns,
-  .afit-float-slow,
-  .afit-bob,
-  .afit-ride,
-  .afit-route,
-  .afit-wa-float {
-    animation: none;
-  }
-  .afit-reveal {
-    opacity: 1;
-  }
-  .afit-reveal[data-in='1'] {
-    animation: none;
-  }
+.leaflet-container {
+  font-family: var(--font-sans);
+  z-index: 0;
 }
 
-@keyframes letter-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-/* The private letter: envelope and stationery paper */
-.letter-wrap {
-  background: linear-gradient(to bottom, #fff4f6, #f9e1e8);
-}
-.letter-accent {
-  color: #b3243f;
-}
-.letter-ink {
-  color: #3b2f25;
-}
-.letter-env-body {
-  background: #fffaf2;
-  border: 1px solid #ecd9c3;
-}
-.letter-env-flap {
-  background: #f6e6d2;
-  clip-path: polygon(0 0, 100% 0, 50% 100%);
-}
-.letter-seal {
-  background: #b3243f;
-  color: #fff;
-}
-.letter-env-to {
-  color: #7a5b3f;
-}
-.letter-paper {
-  background-color: #fffdf8;
-  border: 1px solid #efe3cf;
-  background-image: repeating-linear-gradient(transparent, transparent 31px, #f1e6d3 32px);
-}
-.letter-spine {
-  background: linear-gradient(to bottom, #d34a6a, #b3243f);
-}
-
-.letter-note {
-  background: #fff9e3;
-}
-
-/* "Built by NOBS Agent" credit badge in the footer */
+/* "Built by NOBS Agent" credit in the footer */
 .built-by-badge {
   display: inline-flex;
   align-items: center;
@@ -330,95 +349,6 @@ body {
 .built-by-name {
   color: #e4b343;
   font-weight: 600;
-}
-
-/* Sign-up: what would you like to shop. Two rows of category pictures drift sideways in opposite directions (the movement
-   is done in the page's script so it can be swiped by hand and never stops when a picture is tapped). */
-.afit-marquee {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  user-select: none;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-}
-.afit-marquee::-webkit-scrollbar {
-  display: none;
-}
-.afit-marquee-track {
-  display: flex;
-  width: max-content;
-}
-
-/* "Built by NOBS Agent" credit badge in the footer */
-.built-by-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: #0b0d12;
-  text-decoration: none;
-  font-size: 13px;
-  line-height: 1;
-}
-.built-by-badge:hover {
-  outline: 2px solid #e4b343;
-}
-.built-by-mark {
-  display: block;
-  border-radius: 3px;
-}
-.built-by-label {
-  color: #8b93a3;
-}
-.built-by-name {
-  color: #e4b343;
-  font-weight: 600;
-}
-
-/* Sign-up: what would you like to shop. Two rows of category pictures slide sideways in opposite directions. */
-@keyframes afit-marquee {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}
-.afit-marquee {
-  overflow: hidden;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-  mask-image: linear-gradient(to right, transparent, #000 6%, #000 94%, transparent);
-}
-.afit-marquee-track {
-  display: flex;
-  width: max-content;
-  animation: afit-marquee var(--afit-marquee-s, 40s) linear infinite;
-}
-.afit-marquee-track[data-reverse='1'] {
-  animation-direction: reverse;
-}
-.afit-marquee:hover .afit-marquee-track,
-.afit-marquee:focus-within .afit-marquee-track,
-.afit-marquee:active .afit-marquee-track,
-.afit-marquee[data-paused='1'] .afit-marquee-track {
-  animation-play-state: paused;
-}
-@media (prefers-reduced-motion: reduce) {
-  .afit-marquee {
-    overflow-x: auto;
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-  .afit-marquee-track {
-    animation: none;
-  }
-  .afit-marquee-copy {
-    display: none;
-  }
 }
 
 /* Share buttons: the networks' own colours */
@@ -436,29 +366,46 @@ body {
 }
 .share-tiktok {
   background: #000000;
-  box-shadow:
-    2px 2px 0 #fe2c55,
-    -2px -2px 0 #25f4ee;
 }
 .share-copy {
-  background: var(--color-navy-800);
+  background: var(--color-plum-800);
 }
 
-/* code entry (OtpCode): a short shake when a code is refused, and a pop for the check mark */
+/* Code entry (OtpCode): a short shake when a code is refused, a pop for the check mark */
 @keyframes otp-shake {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-6px); }
-  40% { transform: translateX(6px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(4px); }
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
 }
 @keyframes otp-pop {
-  0% { transform: scale(0.4); opacity: 0; }
-  70% { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1); }
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
 }
-.otp-shake { animation: otp-shake 0.4s ease-in-out; }
-.otp-pop { animation: otp-pop 0.35s ease-out; }
-@media (prefers-reduced-motion: reduce) {
-  .otp-shake, .otp-pop { animation: none; }
+.otp-shake {
+  animation: otp-shake 0.4s ease-in-out;
+}
+.otp-pop {
+  animation: otp-pop 0.35s ease-out;
 }

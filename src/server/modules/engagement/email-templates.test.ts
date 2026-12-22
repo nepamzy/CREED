@@ -14,7 +14,7 @@ import {
 import { describeDevice } from './dispatch'
 import { sendMailDetailed } from './mail'
 
-const SITE = 'https://afit-market.vercel.app'
+const SITE = 'https://creed-market.vercel.app'
 
 describe('branded e-mails', () => {
   it('every template has a subject with an emoji, a plain-text part, the brand and an escaped body', () => {
@@ -102,7 +102,7 @@ describe('application e-mails', () => {
       { kind: 'vendor', approved: false, reason: 'Phone number <b>invalid</b>' },
       SITE,
     )
-    expect(no.subject).toMatch(/About your AFIT Market shop application/)
+    expect(no.subject).toMatch(/About your Creed shop application/)
     expect(no.html).toContain('Phone number &lt;b&gt;invalid&lt;/b&gt;')
     expect(no.html).not.toContain('<b>invalid</b>')
   })

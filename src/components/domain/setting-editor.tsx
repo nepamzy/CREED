@@ -54,7 +54,7 @@ export function SettingEditor({
               role="radio"
               aria-checked={v === on}
               onClick={() => setV(on)}
-              className={`touch-target rounded-[var(--radius-control)] border-2 px-4 font-bold ${v === on ? 'border-navy-900 bg-brand-50 text-navy-900' : 'border-line bg-card text-muted'}`}
+              className={`touch-target rounded-[var(--radius-control)] border-2 px-4 font-bold ${v === on ? 'border-plum-900 bg-brand-50 text-plum-900' : 'border-line bg-card text-muted'}`}
             >
               {on ? kind.on : kind.off}
             </button>

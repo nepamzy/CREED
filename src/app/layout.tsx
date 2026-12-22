@@ -14,16 +14,16 @@ import { pushConfig } from '@/server/modules/engagement/push'
 import { ToastProvider } from '@/components/ui/toast'
 import './globals.css'
 
-const SITE = process.env.SITE_URL ?? 'https://afit-market.vercel.app'
+const SITE = process.env.SITE_URL ?? 'https://creed-market.vercel.app'
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE),
-  title: { default: 'AFIT Market: Shop. Order. Receive.', template: '%s | AFIT Market' },
+  title: { default: 'Creed: Shop. Order. Receive.', template: '%s | Creed' },
   description: 'Order from vendors for pickup or delivery.',
   openGraph: {
     type: 'website',
-    siteName: 'AFIT Market',
-    title: 'AFIT Market: Shop. Order. Receive.',
+    siteName: 'Creed',
+    title: 'Creed: Shop. Order. Receive.',
     description: 'Order from campus vendors for pickup or delivery.',
     locale: 'en_NG',
     images: [
@@ -31,18 +31,18 @@ export const metadata: Metadata = {
         url: '/brand/share.jpg',
         width: 1200,
         height: 630,
-        alt: 'AFIT Market: Shop. Order. Receive.',
+        alt: 'Creed: Shop. Order. Receive.',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AFIT Market',
+    title: 'Creed',
     description: 'Order from campus vendors for pickup or delivery.',
     images: ['/brand/share.jpg'],
   },
   manifest: '/manifest.webmanifest',
-  applicationName: 'AFIT Market',
+  applicationName: 'Creed',
 }
 export const viewport: Viewport = { themeColor: '#0b2a5c', width: 'device-width', initialScale: 1 }
 

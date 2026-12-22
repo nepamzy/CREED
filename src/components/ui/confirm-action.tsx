@@ -1,5 +1,5 @@
 'use client'
-import { useActionState, useEffect, useRef, useState } from 'react'
+import { useActionState, useEffect, useId, useRef, useState } from 'react'
 import { Button } from './button'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 
@@ -18,6 +18,8 @@ export function ConfirmAction({
   reasonLabel,
   reasonName = 'reason',
   variant,
+  size = 'sm',
+  className,
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>
   fields?: Record<string, string>
@@ -29,9 +31,12 @@ export function ConfirmAction({
   /** When set, a required reason field is shown (and sent as `reasonName`). */
   reasonLabel?: string
   reasonName?: string
-  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'gold'
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'fresh'
+  size?: 'sm' | 'md' | 'lg'
+  className?: string
 }) {
   const [open, setOpen] = useState(false)
+  const heading = useId()
   const [state, formAction, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const next = await action(prev, fd)
     if (next.ok) setOpen(false)
@@ -49,7 +54,8 @@ export function ConfirmAction({
       <Button
         type="button"
         variant={variant ?? (danger ? 'danger' : 'secondary')}
-        className="px-3 py-1.5 text-sm"
+        size={size}
+        className={className}
         onClick={() => setOpen(true)}
       >
         {label}
@@ -62,11 +68,11 @@ export function ConfirmAction({
       <dialog
         ref={ref}
         onClose={() => setOpen(false)}
-        aria-labelledby="confirm-title"
-        className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-[var(--radius-card)] border border-line bg-card p-5 text-ink shadow-xl backdrop:bg-black/50"
+        aria-labelledby={heading}
+        className="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-[1.5rem] bg-card p-6 text-ink shadow-[var(--shadow-pop)] backdrop:bg-plum-950/60"
       >
         <form action={formAction} className="space-y-4">
-          <h2 id="confirm-title" className="text-lg font-extrabold text-navy-900">
+          <h2 id={heading} className="text-xl font-bold">
             {title}
           </h2>
           <p className="text-muted">{description}</p>
@@ -82,14 +88,14 @@ export function ConfirmAction({
                 minLength={5}
                 maxLength={300}
                 rows={3}
-                className="mt-1 block w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-3 py-2 text-base font-normal"
+                className="mt-1.5 block w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base font-normal"
               />
             </label>
           )}
           {state.error && (
             <p
               role="alert"
-              className="rounded-[var(--radius-control)] bg-danger-50 px-3 py-2 font-medium text-danger-700"
+              className="rounded-2xl bg-danger-50 px-4 py-3 font-semibold text-danger-700"
             >
               {state.error}
             </p>

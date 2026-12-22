@@ -29,7 +29,7 @@ export default async function ChallengePage({
     <Card>
       <h1 className="text-2xl font-bold">Enter your code</h1>
       <p className="mb-4 mt-1 text-muted">
-        Open your authenticator app and type the 6-digit code for AFIT Market.
+        Open your authenticator app and type the 6-digit code for Creed.
       </p>
       <ChallengeForm factors={factors} next={next} />
       <p className="mt-4 text-sm text-muted">

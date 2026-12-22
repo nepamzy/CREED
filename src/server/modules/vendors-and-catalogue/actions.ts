@@ -310,7 +310,7 @@ export async function addStaffAction(_p: ActionState, fd: FormData): Promise<Act
   if (error) return dbFailed(error)
   revalidatePath('/vendor/profile')
   // Same answer whether or not the person has an account (no account lookup oracle).
-  return done('If that person has an AFIT Market account, they now have staff access.')
+  return done('If that person has an Creed account, they now have staff access.')
 }
 
 export async function removeStaffAction(fd: FormData): Promise<void> {

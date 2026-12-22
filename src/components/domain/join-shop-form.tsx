@@ -36,7 +36,7 @@ export function JoinShopForm({ defaultName }: { defaultName?: string }) {
         Ask the shop to tap Generate code for a new rider. The code has 6 digits, works once and
         lasts 10 minutes.
       </p>
-      <Button type="submit" variant="gold" disabled={pending || code.length < 6}>
+      <Button type="submit" variant="fresh" disabled={pending || code.length < 6}>
         {pending ? 'Joining…' : 'Join this shop as a rider'}
       </Button>
     </form>

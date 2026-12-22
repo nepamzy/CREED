@@ -12,3 +12,6 @@ playwright-report
 test-results
 coverage
 .DS_Store
+
+# made by scripts/seed-demo.mjs
+.demo-login.json

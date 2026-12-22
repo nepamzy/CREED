@@ -64,7 +64,7 @@ export default async function AdminHome() {
         className={`mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border-2 p-4 shadow-[var(--shadow-card)] ${emergencyTotal > 0 ? 'border-danger-600 bg-danger-50' : 'border-line bg-card'}`}
       >
         <span>
-          <span className="block text-lg font-extrabold text-navy-900">
+          <span className="block text-lg font-extrabold text-plum-900">
             Emergency: reports and returns
           </span>
           <span className="text-sm text-muted">
@@ -124,7 +124,7 @@ export default async function AdminHome() {
           </MetricGrid>
           <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">Orders, last 14 days</h2>
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">Orders, last 14 days</h2>
               <BarChart
                 label="Orders per day over the last 14 days"
                 data={d.orders_by_day.map((x) => ({
@@ -137,13 +137,13 @@ export default async function AdminHome() {
               />
             </Card>
             <Card>
-              <h2 className="mb-3 text-lg font-extrabold text-navy-900">Quick actions</h2>
+              <h2 className="mb-3 text-lg font-extrabold text-plum-900">Quick actions</h2>
               <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {ACTIONS.map(([href, label]) => (
                   <li key={href}>
                     <Link
                       href={href}
-                      className="touch-target flex items-center justify-between rounded-[var(--radius-control)] border border-line px-3 py-2 font-bold text-navy-900 hover:bg-brand-50"
+                      className="touch-target flex items-center justify-between rounded-[var(--radius-control)] border border-line px-3 py-2 font-bold text-plum-900 hover:bg-brand-50"
                     >
                       {label} <span aria-hidden="true">→</span>
                     </Link>
@@ -216,7 +216,7 @@ export default async function AdminHome() {
                   >
                     <span className="text-sm font-semibold text-muted">{label}</span>
                     <span
-                      className={`text-2xl font-extrabold ${v > 0 ? 'text-navy-900' : 'text-muted'}`}
+                      className={`text-2xl font-extrabold ${v > 0 ? 'text-plum-900' : 'text-muted'}`}
                     >
                       {v}
                     </span>

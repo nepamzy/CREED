@@ -151,11 +151,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         {ORDER_STATES.find((s) => s.code === order.status)?.meaning}
       </Alert>
       {next && (
-        <Card className="mb-5 space-y-2 border-2 border-navy-900" data-testid="next-step">
-          <h2 className="text-lg font-extrabold text-navy-900">What to do now</h2>
+        <Card className="mb-5 space-y-2 border-2 border-plum-900" data-testid="next-step">
+          <h2 className="text-lg font-extrabold text-plum-900">What to do now</h2>
           <p>{next.text}</p>
           {next.href && next.action && (
-            <ButtonLink href={next.href} variant="gold">
+            <ButtonLink href={next.href} variant="fresh">
               {next.action}
             </ButtonLink>
           )}
@@ -207,9 +207,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {payAtDoor && !pv?.paid && order.status !== 'CANCELLED' && (
         <Card
           id="pay-at-door"
-          className="mb-5 scroll-mt-20 space-y-3 border-2 border-gold-400 bg-accent-50/50"
+          className="mb-5 scroll-mt-20 space-y-3 border-2 border-cuke-400 bg-accent-50/50"
         >
-          <h2 className="text-lg font-extrabold text-navy-900">
+          <h2 className="text-lg font-extrabold text-plum-900">
             {mustPayNow ? 'Pay for your order' : 'You pay when you receive it'}
           </h2>
           <dl className="space-y-1">
@@ -225,7 +225,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <Money kobo={pv?.charge_kobo ?? 0} />
               </dd>
             </div>
-            <div className="flex justify-between font-bold text-navy-900">
+            <div className="flex justify-between font-bold text-plum-900">
               <dt>Total to pay</dt>
               <dd>
                 <Money kobo={order.total_kobo + (pv?.charge_kobo ?? 0)} />
@@ -276,9 +276,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {unpaid && (
         <Card
           id="pay"
-          className="mb-5 scroll-mt-20 space-y-3 border-2 border-gold-400 bg-accent-50/50"
+          className="mb-5 scroll-mt-20 space-y-3 border-2 border-cuke-400 bg-accent-50/50"
         >
-          <h2 className="text-lg font-extrabold text-navy-900">Payment needed</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Payment needed</h2>
           <dl className="space-y-1">
             <div className="flex justify-between">
               <dt>Order</dt>
@@ -292,7 +292,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <Money kobo={pv?.charge_kobo ?? 0} />
               </dd>
             </div>
-            <div className="flex justify-between font-bold text-navy-900">
+            <div className="flex justify-between font-bold text-plum-900">
               <dt>Total to pay</dt>
               <dd>
                 <Money kobo={order.total_kobo + (pv?.charge_kobo ?? 0)} />
@@ -363,7 +363,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       {order.fulfilment === 'delivery' && (
         <Card className="mb-5 space-y-1">
-          <h2 className="text-lg font-extrabold text-navy-900">Delivery fee</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Delivery fee</h2>
           <p>The delivery fee is already part of your payment. There is nothing to pay your rider.</p>
         </Card>
       )}
@@ -378,14 +378,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           'PICKUP_AWAITING_HANDOVER',
         ].includes(order.status) && (
           <Card id="shop-map" className="mb-5 scroll-mt-20 space-y-2">
-            <h2 className="text-lg font-extrabold text-navy-900">Where to collect</h2>
+            <h2 className="text-lg font-extrabold text-plum-900">Where to collect</h2>
             <PickupShopMap orderId={order.id} mapKey={process.env.ARCGIS_API_KEY ?? null} />
           </Card>
         )}
 
       {order.status === 'PICKUP_AWAITING_HANDOVER' && (
         <Card id="pickup" className="mb-5 scroll-mt-20 space-y-3 border-brand-700">
-          <h2 className="text-lg font-extrabold text-navy-900">Collect your order</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Collect your order</h2>
           <HandoverChoice
             sign={
               <div className="space-y-2">
@@ -441,7 +441,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           order.status,
         ) && (
           <Card id="tracking" className="mb-5 scroll-mt-20 space-y-2">
-            <h2 className="text-lg font-extrabold text-navy-900">Delivery tracking</h2>
+            <h2 className="text-lg font-extrabold text-plum-900">Delivery tracking</h2>
             <OrderTracking orderId={order.id} mapKey={process.env.ARCGIS_API_KEY ?? null} />
           </Card>
         )}
@@ -449,7 +449,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {order.fulfilment === 'delivery' &&
         ['ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF'].includes(order.status) && (
           <Card id="handover" className="mb-5 scroll-mt-20 border-brand-700">
-            <h2 className="text-lg font-extrabold text-navy-900">Your rider has arrived</h2>
+            <h2 className="text-lg font-extrabold text-plum-900">Your rider has arrived</h2>
             <p className="mb-3 mt-1">Check that you have everything, then confirm.</p>
             <HandoverChoice
               sign={
@@ -480,13 +480,13 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       {review?.can_review && (
         <Card className="mb-5 space-y-2">
-          <h2 className="text-lg font-extrabold text-navy-900">Review this order</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Review this order</h2>
           <ReviewForm orderId={order.id} />
         </Card>
       )}
       {review?.review && (
         <Card className="mb-5 space-y-1">
-          <h2 className="text-lg font-extrabold text-navy-900">Your review</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Your review</h2>
           <p aria-label={`${review.review.rating} out of 5`}>{'★'.repeat(review.review.rating)}</p>
           {review.review.comment && <p>{review.review.comment}</p>}
         </Card>
@@ -494,7 +494,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <Card className="space-y-3">
-          <h2 className="text-lg font-extrabold text-navy-900">Items</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Items</h2>
           <ul className="space-y-2">
             {items.map((i) => (
               <li key={i.id} className="flex justify-between gap-2">
@@ -594,7 +594,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
         </Card>
         <Card>
-          <h2 className="mb-3 text-lg font-extrabold text-navy-900">Order timeline</h2>
+          <h2 className="mb-3 text-lg font-extrabold text-plum-900">Order timeline</h2>
           <Timeline
             steps={history.map((h, i) => ({
               label:

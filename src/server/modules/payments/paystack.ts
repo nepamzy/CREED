@@ -209,7 +209,7 @@ export async function createSubaccount(a: {
     account_number: a.accountNumber,
     // required by Paystack; the real amounts are sent with every payment (a flat split), this is only the fallback
     percentage_charge: a.commissionPercent,
-    description: 'AFIT Market shop',
+    description: 'Creed shop',
   })
   const code = r.body?.data?.subaccount_code
   if (!r.ok || !code)
@@ -345,7 +345,7 @@ export async function createRefund(a: {
     transaction: a.reference,
     amount: a.amountKobo,
     customer_note: a.note.slice(0, 200),
-    merchant_note: 'AFIT Market automatic refund',
+    merchant_note: 'Creed automatic refund',
   })
   const id = body.data?.id
   return {

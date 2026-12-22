@@ -246,7 +246,7 @@ export async function refundExecuteAction(_p: ActionState, fd: FormData): Promis
       outcome = await createRefund({
         reference,
         amountKobo: amount_kobo,
-        note: 'Your refund from AFIT Market.',
+        note: 'Your refund from Creed.',
       })
     } catch (e) {
       logger.error('paystack refund failed', { err: e instanceof Error ? e.name : 'error' })

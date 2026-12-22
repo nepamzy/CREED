@@ -1,121 +1,109 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ShopFilters } from '@/components/domain/shop-filters'
-import { VendorCardView } from '@/components/domain/vendor-card'
-import { PageHeader } from '@/components/ui/card'
-import { ProductCard, categoryIcon } from '@/components/ui/product-card'
-import { Section } from '@/components/ui/section'
-import { EmptyState } from '@/components/ui/states'
-import {
-  PAGE_SIZE,
-  allowSearch,
-  browseVendors,
-  listCategories,
-  parseFilters,
-  searchProducts,
-} from '@/server/modules/vendors-and-catalogue/public'
+import { AreaPicker } from '@/components/shop/area-picker'
+import { Chip, Chips } from '@/components/shop/filters'
+import { ShopTile } from '@/components/shop/shop-tile'
+import { Wrap } from '@/components/shells/store-shell'
+import { ButtonLink } from '@/components/ui/button'
+import { Icon } from '@/components/ui/icons'
+import { Pager } from '@/components/ui/pager'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { currentArea } from '@/server/modules/location/areas'
+import { filterQuery, parseFilters } from '@/server/modules/shop/filters'
+import { allowSearch, browseShops, listAreas, listCategories } from '@/server/modules/shop/queries'
 
-export const metadata: Metadata = { title: 'Shops' }
+export const metadata: Metadata = {
+  title: 'Shops in Kaduna',
+  description: 'Shops across Kaduna that sell on Creed, with opening hours and delivery prices.',
+  alternates: { canonical: '/vendors' },
+}
 
-export default async function Vendors({
+export default async function ShopsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
   const f = parseFilters(await searchParams)
-  const cats = await listCategories()
-  const searching = f.q !== ''
-  const allowed = !searching || (await allowSearch())
-  const [vendors, products] = allowed
-    ? await Promise.all([browseVendors(f), searchProducts(f)])
-    : [null, null]
-  const qs = (page: number) => {
-    const p = new URLSearchParams()
-    if (f.q) p.set('q', f.q)
-    if (f.category) p.set('category', f.category)
-    if (f.open) p.set('open', '1')
-    if (f.max) p.set('max', String(f.max))
-    if (page > 1) p.set('page', String(page))
-    const s = p.toString()
-    return `/vendors${s ? `?${s}` : ''}`
-  }
-  const hasNext = (vendors?.length ?? 0) > PAGE_SIZE || (products?.length ?? 0) > PAGE_SIZE
+  const [area, areas, categories] = await Promise.all([
+    currentArea(),
+    listAreas(),
+    listCategories(),
+  ])
+  const allowed = f.q === '' || (await allowSearch())
+  const page = allowed ? await browseShops(f, area?.id ?? null) : null
+  const chips = categories
+    .filter((c) => c.products > 0 || c.slug === f.category)
+    .sort((a, b) => Number(b.slug === f.category) - Number(a.slug === f.category))
+  const to = (change: Parameters<typeof filterQuery>[1]) => `/vendors${filterQuery(f, change)}`
   return (
-    <>
-      <PageHeader
-        title="Shops"
-        subtitle="Approved campus vendors"
-        breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Shops' }]}
-      />
-      <ShopFilters
-        action="/vendors"
-        filters={f}
-        categories={cats}
-        showSort={false}
-        showPrice={false}
-      />
-      {!allowed ? (
-        <EmptyState title="Too many searches" icon="clock">
-          Please wait a minute and try again.
-        </EmptyState>
-      ) : vendors === null ? (
-        <EmptyState title="We could not load vendors" icon="alert">
-          Please try again in a moment.
-        </EmptyState>
-      ) : (
-        <div className="space-y-8">
-          {vendors.length === 0 && (products?.length ?? 0) === 0 ? (
-            <EmptyState title={searching ? 'No matches' : 'No vendors yet'} icon="store">
-              {searching
-                ? 'Try a different word, or clear the filters.'
-                : 'Approved vendors will appear here.'}
-            </EmptyState>
-          ) : (
+    <Wrap className="pb-4 pt-2 lg:pt-10">
+      <h1 className="text-2xl font-bold sm:text-3xl">
+        {f.q ? `Shops for “${f.q}”` : area ? `Shops near ${area.name}` : 'Shops in Kaduna'}
+      </h1>
+      <p className="mb-4 mt-1 text-muted">
+        {area ? 'The nearest and best come first. ' : 'See which shops are near you. '}
+        <AreaPicker areas={areas} current={area} look="link" />
+      </p>
+      <Chips label="Kind of shop">
+        <Chip href={to({ open: f.open ? undefined : '1' })} on={f.open === '1'}>
+          Open now {f.open === '1' && <Icon name="close" size={16} label="Remove" />}
+        </Chip>
+        {area && (
+          <Chip
+            href={to({ sort: f.sort === 'nearest' ? 'recommended' : 'nearest' })}
+            on={f.sort === 'nearest'}
+          >
+            Nearest {f.sort === 'nearest' && <Icon name="close" size={16} label="Remove" />}
+          </Chip>
+        )}
+        {chips.slice(0, 18).map((c) => (
+          <Chip
+            key={c.slug}
+            href={to({ category: c.slug === f.category ? undefined : c.slug })}
+            on={c.slug === f.category}
+          >
+            {c.name} {c.slug === f.category && <Icon name="close" size={16} label="Remove" />}
+          </Chip>
+        ))}
+      </Chips>
+      <div className="mt-6">
+        {!page ? (
+          <ErrorState title="We could not load the shops">
+            Check your connection and try again.
+          </ErrorState>
+        ) : page.items.length === 0 ? (
+          <EmptyState
+            title={f.q || f.category || f.open ? 'No shop matches this' : 'The first shops are setting up'}
+            icon="store"
+            action={
+              f.q || f.category || f.open ? (
+                <ButtonLink href="/vendors" variant="secondary">
+                  See all shops
+                </ButtonLink>
+              ) : (
+                <ButtonLink href="/sell">Open your shop</ButtonLink>
+              )
+            }
+          >
+            {f.open ? 'They may all be closed right now.' : 'Look again soon.'}
+          </EmptyState>
+        ) : (
+          <>
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {vendors.slice(0, PAGE_SIZE).map((v) => (
-                <li key={v.id}>
-                  <VendorCardView v={v} />
+              {page.items.map((s) => (
+                <li key={s.id}>
+                  <ShopTile s={s} />
                 </li>
               ))}
             </ul>
-          )}
-          {searching && (products ?? []).length > 0 && (
-            <Section title="Matching items" id="items">
-              <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-                {(products ?? []).slice(0, PAGE_SIZE).map((p) => (
-                  <li key={p.id}>
-                    <ProductCard
-                      href={`/products/${p.id}`}
-                      name={p.name}
-                      vendorName={p.vendor_name}
-                      priceKobo={p.price_kobo}
-                      available={p.available}
-                      openNow={p.open_now}
-                      icon={categoryIcon(null)}
-                    />
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-          <nav aria-label="Pages" className="flex justify-between">
-            {f.page > 1 ? (
-              <Link className="font-bold text-brand-700 underline" href={qs(f.page - 1)}>
-                ← Previous
-              </Link>
-            ) : (
-              <span />
-            )}
-            {hasNext ? (
-              <Link className="font-bold text-brand-700 underline" href={qs(f.page + 1)}>
-                Next →
-              </Link>
-            ) : (
-              <span />
-            )}
-          </nav>
-        </div>
-      )}
-    </>
+            <Pager
+              basePath="/vendors"
+              page={f.page}
+              hasMore={page.more}
+              params={Object.fromEntries(new URLSearchParams(filterQuery(f, { page: 1 }).slice(1)))}
+            />
+          </>
+        )}
+      </div>
+    </Wrap>
   )
 }

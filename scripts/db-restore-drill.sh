@@ -15,9 +15,9 @@ fi
 C="${DB_CONTAINER:-$(docker ps --format '{{.Names}}' | grep '^supabase_db_' | head -1)}"
 [ -n "$C" ] || { echo "local database container not running (pnpm db:start)"; exit 2; }
 SCRATCH=restore_check
-OUT="${BACKUP_DIR:-/tmp/afit-backups}"; mkdir -p "$OUT"
+OUT="${BACKUP_DIR:-/tmp/creed-backups}"; mkdir -p "$OUT"
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-FILE="$OUT/afit-local-$STAMP.dump"
+FILE="$OUT/creed-local-$STAMP.dump"
 psqlc() { docker exec -i "$C" psql -U postgres -v ON_ERROR_STOP=1 -qAt "$@"; }
 
 ORDERS=$(psqlc -d postgres -c "select count(*) from public.orders")

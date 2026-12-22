@@ -62,9 +62,9 @@ export default async function VerifyReceipt({ params }: { params: Promise<{ toke
       <Card className="mt-4 space-y-2 text-sm">
         <h2 className="text-base font-bold">What this page does and does not show</h2>
         <ul className="list-disc space-y-1 pl-5">
-          <li>It shows that AFIT Market issued this receipt record. That is all.</li>
+          <li>It shows that Creed issued this receipt record. That is all.</li>
           <li>
-            It is not a bank statement. AFIT Market cannot see a customer’s or rider’s bank and has
+            It is not a bank statement. Creed cannot see a customer’s or rider’s bank and has
             not checked that any money moved.
           </li>
           <li>

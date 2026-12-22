@@ -45,7 +45,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       />
       {identity && (
         <Card className="mb-4">
-          <h2 className="mb-2 text-lg font-extrabold text-navy-900">Details given at sign-up</h2>
+          <h2 className="mb-2 text-lg font-extrabold text-plum-900">Details given at sign-up</h2>
           <dl>
             {row(
               'Customer type',
@@ -74,7 +74,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       )}
       {riderId && (
         <Card className="mb-4">
-          <h2 className="mb-2 text-lg font-extrabold text-navy-900">
+          <h2 className="mb-2 text-lg font-extrabold text-plum-900">
             Rider details given at sign-up
           </h2>
           <dl>
@@ -103,7 +103,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
       )}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <h2 className="mb-2 text-lg font-extrabold text-navy-900">Account</h2>
+          <h2 className="mb-2 text-lg font-extrabold text-plum-900">Account</h2>
           <dl>
             {row(
               'Status',
@@ -120,7 +120,7 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
           </dl>
         </Card>
         <Card>
-          <h2 className="mb-2 text-lg font-extrabold text-navy-900">Roles and activity</h2>
+          <h2 className="mb-2 text-lg font-extrabold text-plum-900">Roles and activity</h2>
           <dl>
             {row(
               'Roles',

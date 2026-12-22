@@ -41,7 +41,7 @@ export function DataTable<T>({
       >
         <table className="w-full text-left text-[0.95rem]">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-navy-900 text-sm text-white">
+          <thead className="bg-plum-900 text-sm text-white">
             <tr>
               {columns.map((c) => (
                 <th

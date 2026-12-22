@@ -1,6 +1,8 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
 import 'leaflet/dist/leaflet.css'
+import { Icon } from '@/components/ui/icons'
+import { addTiles, TILE_CREDIT } from './map-tiles'
 
 export type MapPin = {
   id: 'rider' | 'customer' | 'destination' | 'me' | 'shop'
@@ -22,11 +24,11 @@ const Z: Record<MapPin['id'], number> = {
   destination: 0,
 }
 const CLASS: Record<MapPin['id'], string> = {
-  rider: 'afit-pin afit-pin-rider',
-  customer: 'afit-pin afit-pin-customer',
-  me: 'afit-pin afit-pin-customer',
-  destination: 'afit-pin afit-pin-destination',
-  shop: 'afit-pin afit-pin-destination',
+  rider: 'creed-pin creed-pin-rider',
+  customer: 'creed-pin creed-pin-customer',
+  me: 'creed-pin creed-pin-customer',
+  destination: 'creed-pin creed-pin-destination',
+  shop: 'creed-pin creed-pin-destination',
 }
 const TEXT: Record<MapPin['id'], string> = {
   rider: 'R',
@@ -37,12 +39,9 @@ const TEXT: Record<MapPin['id'], string> = {
 }
 
 /**
- * Satellite map (Esri World Imagery tiles + place labels) with a pin for each person or place. Pins move as the props
+ * Satellite map with a pin for each person or place. Pins move as the props
  * change; the view re-fits only when a pin appears or disappears, so a person who zooms in is not pulled back.
  */
-const FREE_HOST = 'https://server.arcgisonline.com/ArcGIS/rest/services'
-const KEYED_HOST = 'https://ibasemaps-api.arcgis.com/arcgis/rest/services'
-
 export function LiveMap({
   pins,
   label,
@@ -95,7 +94,7 @@ export function LiveMap({
           p.id,
           L.circle([p.lat, p.lng], {
             radius: p.radiusM!,
-            className: 'afit-accuracy',
+            className: 'creed-accuracy',
             weight: 2,
             interactive: false,
           }).addTo(map),
@@ -104,7 +103,7 @@ export function LiveMap({
     for (const p of now) {
       const icon = L.divIcon({
         className: '',
-        html: `<span class="${CLASS[p.id]}${p.stale ? ' afit-pin-stale' : ''}">${TEXT[p.id]}</span>`,
+        html: `<span class="${CLASS[p.id]}${p.stale ? ' creed-pin-stale' : ''}">${TEXT[p.id]}</span>`,
         iconSize: [34, 34],
         iconAnchor: [17, 17],
       })
@@ -148,44 +147,7 @@ export function LiveMap({
         zoom: first ? 16 : 2,
         attributionControl: false,
       })
-      // With an ArcGIS Location Platform key the maps are metered to the owner's own account; without one the free
-      // public tiles are used.
-      const host = mapKey ? KEYED_HOST : FREE_HOST
-      const q = mapKey ? `?token=${encodeURIComponent(mapKey)}` : ''
-      // Satellite pictures of some places stop at a lower zoom: past it the tiles are stretched instead of asking for
-      // pictures that do not exist (which left a blank blue map).
-      const imagery = L.tileLayer(`${host}/World_Imagery/MapServer/tile/{z}/{y}/{x}${q}`, {
-        maxZoom: 19,
-        maxNativeZoom: 17,
-        attribution: 'Esri',
-      }).addTo(map)
-      const places = L.tileLayer(
-        `${host}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}${q}`,
-        { maxZoom: 19, maxNativeZoom: 17 },
-      ).addTo(map)
-      // If the satellite tiles do not arrive (blocked, slow, or no picture here), switch to the street map so the
-      // person never stares at an empty screen.
-      let loaded = false
-      let errors = 0
-      const toStreets = () => {
-        if (loaded || cancelled) return
-        loaded = true
-        imagery.remove()
-        places.remove()
-        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '© OpenStreetMap',
-        }).addTo(map)
-        setStreets(true)
-      }
-      imagery.on('tileload', () => {
-        loaded = true
-      })
-      imagery.on('tileerror', () => {
-        errors += 1
-        if (errors >= 3) toStreets()
-      })
-      window.setTimeout(toStreets, 6000)
+      addTiles(L, map, mapKey, () => !cancelled && setStreets(true))
       state.current = { map, L, markers: new Map(), circles: new Map(), fitted: '' }
       sync()
     })()
@@ -227,15 +189,15 @@ export function LiveMap({
   return (
     <div
       ref={wrap}
-      className={full ? 'fixed inset-0 z-[3000] flex flex-col bg-navy-950' : 'relative'}
+      className={full ? 'fixed inset-0 z-[3000] flex flex-col bg-plum-950' : 'relative'}
     >
       <button
         type="button"
         onClick={toggle}
         aria-label={full ? 'Close the full-screen map' : 'Expand the map to fill the screen'}
-        className="touch-target absolute right-2 top-2 z-[1000] rounded-full bg-white px-4 py-2 text-sm font-bold text-navy-900 shadow-lg"
+        className="touch-target absolute right-2 top-2 z-[1000] inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-sm font-bold shadow-lg"
       >
-        {full ? '✕ Close map' : '⛶ Expand map'}
+        <Icon name={full ? 'close' : 'grid'} size={16} /> {full ? 'Close map' : 'Bigger map'}
       </button>
       {/* The map element's class name must never change after the map starts: React would overwrite the classes Leaflet put
           on it and the map would turn into a blank blue box. Only the style changes when the map is expanded. */}
@@ -248,13 +210,11 @@ export function LiveMap({
           borderRadius: full ? 0 : 'var(--radius-card)',
           flex: full ? '1 1 0%' : undefined,
         }}
-        className="afit-map w-full overflow-hidden border border-line bg-navy-950"
+        className="creed-map w-full overflow-hidden border border-line bg-plum-950"
       />
       {!full && (
         <p className="mt-1 text-xs text-muted">
-          {streets
-            ? 'Map © OpenStreetMap contributors.'
-            : 'Satellite imagery © Esri and its data providers.'}
+          {streets ? TILE_CREDIT.streets : TILE_CREDIT.satellite}
         </p>
       )}
     </div>

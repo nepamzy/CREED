@@ -30,7 +30,7 @@ test('the public pages never mention the administrator, and sign-up offers custo
   await expect(page.getByLabel('Administrator')).toHaveCount(0)
   await page.goto('/signup')
   await expect(page.getByText('Administrator')).toHaveCount(0)
-  const group = page.getByRole('group', { name: 'I want to use AFIT Market as a' })
+  const group = page.getByRole('group', { name: 'I want to use Creed as a' })
   await expect(group.getByRole('radio', { name: /Customer/ })).toBeChecked()
   await expect(group.getByRole('radio', { name: /Vendor/ })).not.toBeChecked()
   await expect(group.getByRole('radio', { name: /Rider/ })).not.toBeChecked()
@@ -41,7 +41,7 @@ test('a vendor says who they are and what the shop sells (one or more categories
 }) => {
   await page.goto('/signup')
   await page
-    .getByRole('group', { name: 'I want to use AFIT Market as a' })
+    .getByRole('group', { name: 'I want to use Creed as a' })
     .getByRole('radio', { name: /Vendor/ })
     .check()
   const choices = page.getByTestId('vendor-choices')
@@ -85,7 +85,7 @@ test('a vendor says who they are and what the shop sells (one or more categories
   await expect(next).toBeEnabled()
   // customers and riders are not asked
   await page
-    .getByRole('group', { name: 'I want to use AFIT Market as a' })
+    .getByRole('group', { name: 'I want to use Creed as a' })
     .getByRole('radio', { name: /Customer/ })
     .check()
   await expect(choices).toHaveCount(0)
@@ -187,7 +187,7 @@ test('three quick taps on the logo on the home page open the administrator sign-
   await page.goto('/')
   // taps only count once the page has started its scripts; before that the logo is a plain link home
   await page.waitForLoadState('networkidle')
-  const logo = page.getByRole('link', { name: 'AFIT Market home' }).first()
+  const logo = page.getByRole('link', { name: 'Creed home' }).first()
   await logo.click()
   await expect(page).toHaveURL(/127\.0\.0\.1:3000\/$/)
   // the single tap above must not count towards the three (taps only count within a second of each other)
@@ -445,7 +445,7 @@ test('a new rider must give a matric number, a phone number and the front and ba
   const email = uniqueEmail('signup-rider-id')
   await page.goto('/signup')
   await page
-    .getByRole('group', { name: 'I want to use AFIT Market as a' })
+    .getByRole('group', { name: 'I want to use Creed as a' })
     .getByRole('radio', { name: /Rider/ })
     .check()
 

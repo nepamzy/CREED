@@ -51,7 +51,7 @@ export default function Faq() {
         {FAQ.map((f) => (
           <li key={f.q}>
             <details className="group rounded-[var(--radius-card)] border border-line bg-card shadow-[var(--shadow-card)]">
-              <summary className="touch-target flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold text-navy-900 [&::-webkit-details-marker]:hidden">
+              <summary className="touch-target flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold text-plum-900 [&::-webkit-details-marker]:hidden">
                 {f.q}
                 <Icon
                   name="chevron-down"

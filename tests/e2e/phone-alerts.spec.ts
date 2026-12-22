@@ -72,7 +72,7 @@ test('top bar: shows both buttons, 44px tall, install help, close for 7 days', a
   await page.reload()
   await expect(bar).toBeHidden()
   // after 7 days it is back
-  await page.evaluate(() => localStorage.setItem('afit.bar.hiddenUntil', String(Date.now() - 1)))
+  await page.evaluate(() => localStorage.setItem('creed.bar.hiddenUntil', String(Date.now() - 1)))
   await page.reload()
   await expect(bar).toBeVisible()
   await context.close()
@@ -181,7 +181,7 @@ test('signed in: notifications from the top bar, sound plays once, muted device 
     p.evaluate(
       (x) =>
         navigator.serviceWorker.dispatchEvent(
-          new MessageEvent('message', { data: { type: 'afit-notification', id: x } }),
+          new MessageEvent('message', { data: { type: 'creed-notification', id: x } }),
         ),
       i,
     )
@@ -193,10 +193,10 @@ test('signed in: notifications from the top bar, sound plays once, muted device 
   expect(await plays(p)).toBe(2)
 
   // a device that has sound switched off (saved on the device) stays silent
-  await p.evaluate(() => localStorage.setItem('afit.sound.muted', '1'))
+  await p.evaluate(() => localStorage.setItem('creed.sound.muted', '1'))
   await ping(randomUUID())
   expect(await plays(p)).toBe(2)
-  await p.evaluate(() => localStorage.removeItem('afit.sound.muted'))
+  await p.evaluate(() => localStorage.removeItem('creed.sound.muted'))
 
   // a real new notification reaches an open, un-muted page through the 30-second check
   await p.locator('main').click({ position: { x: 5, y: 5 } })

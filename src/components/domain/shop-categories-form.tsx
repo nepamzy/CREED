@@ -36,7 +36,7 @@ export function ShopCategoriesForm({
         ))}
       </Select>
       <fieldset className="rounded-[var(--radius-control)] border border-line p-3">
-        <legend className="px-1 text-sm font-bold text-navy-900">Also sells</legend>
+        <legend className="px-1 text-sm font-bold text-plum-900">Also sells</legend>
         <ul className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
           {categories.map((c) => (
             <li key={c.id}>

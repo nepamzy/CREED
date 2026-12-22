@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { Icon } from './icons'
 
 /** Previous / next links for server-paginated lists. `hasMore` comes from fetching one more row than shown, or a known total. */
 export function Pager({
@@ -23,20 +24,20 @@ export function Pager({
   }
   if (page <= 1 && !hasMore) return null
   const cls =
-    'touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong px-4 font-semibold hover:bg-brand-50'
+    'touch-target inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-card px-4 font-bold inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface'
   return (
-    <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-3">
+    <nav aria-label="Pages" className="mt-8 flex items-center justify-between gap-3">
       {page > 1 ? (
-        <Link className={cls} href={href(page - 1)}>
-          ← Newer
+        <Link className={cls} href={href(page - 1)} rel="prev">
+          <Icon name="chevron-left" size={18} /> Previous
         </Link>
       ) : (
         <span />
       )}
       <span className="text-sm text-muted">Page {page}</span>
       {hasMore ? (
-        <Link className={cls} href={href(page + 1)}>
-          Older →
+        <Link className={cls} href={href(page + 1)} rel="next">
+          Next <Icon name="chevron-right" size={18} />
         </Link>
       ) : (
         <span />

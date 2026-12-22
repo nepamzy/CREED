@@ -94,8 +94,8 @@ ${emoji}<h1 style="margin:0 0 18px;text-align:center;font-size:24px;line-height:
 ${p}${highlight}${details}${button}${note}
 </td></tr>
 <tr><td style="padding:20px 30px;background:${BRAND.card};border-top:1px solid ${BRAND.line};font-size:12.5px;line-height:1.6;color:${BRAND.muted}">
-&#128274; We will never ask for your password, your card details or a code by phone or message. This e-mail is about your activity on AFIT Market and does not contain payment details.
-<br><br>&#127979; AFIT Market &middot; <a href="${escapeHtml(site)}" style="color:${BRAND.blue};text-decoration:none">${escapeHtml(site.replace(/^https?:\/\//, ''))}</a> &middot; Kaduna, Nigeria
+&#128274; We will never ask for your password, your card details or a code by phone or message. This e-mail is about your activity on Creed and does not contain payment details.
+<br><br>&#127979; Creed &middot; <a href="${escapeHtml(site)}" style="color:${BRAND.blue};text-decoration:none">${escapeHtml(site.replace(/^https?:\/\//, ''))}</a> &middot; Kaduna, Nigeria
 </td></tr></table></td></tr></table></body></html>`
   const text = [
     `${l.emoji ? `${l.emoji} ` : ''}${l.heading}`,
@@ -107,7 +107,7 @@ ${p}${highlight}${details}${button}${note}
     ...(l.note ? ['', l.note] : []),
     '',
     '--',
-    'AFIT Market, your campus marketplace at your doorstep. We will never ask for your password, card details or a code by phone or message.',
+    'Creed, your campus marketplace at your doorstep. We will never ask for your password, card details or a code by phone or message.',
   ].join('\n')
   return { subject: l.subject, html, text }
 }
@@ -118,8 +118,8 @@ const root = (siteUrl: string) => siteUrl.replace(/\/+$/, '')
 export function confirmEmail(confirmUrl: string, siteUrl: string, code?: string): RenderedEmail {
   return renderEmail({
     subject: code
-      ? `\u2709\uFE0F Your AFIT Market code: ${code}`
-      : '\u2709\uFE0F Confirm your AFIT Market account',
+      ? `\u2709\uFE0F Your Creed code: ${code}`
+      : '\u2709\uFE0F Confirm your Creed account',
     preheader: code
       ? `Your confirmation code is ${code}. Paste it on the sign-up page.`
       : 'One tap to confirm your e-mail and finish creating your account.',
@@ -127,11 +127,11 @@ export function confirmEmail(confirmUrl: string, siteUrl: string, code?: string)
     heading: code ? 'Your confirmation code' : 'Confirm your e-mail',
     paragraphs: code
       ? [
-          'Welcome to AFIT Market! Copy the code below and paste it into the sign-up page to confirm this e-mail address.',
+          'Welcome to Creed! Copy the code below and paste it into the sign-up page to confirm this e-mail address.',
           'After that you can sign in and start using the marketplace.',
         ]
       : [
-          'Welcome! Tap the button below to confirm this e-mail address and finish creating your AFIT Market account.',
+          'Welcome! Tap the button below to confirm this e-mail address and finish creating your Creed account.',
           'After that you can sign in and start using the marketplace.',
         ],
     highlight: code,
@@ -146,10 +146,10 @@ export function confirmEmail(confirmUrl: string, siteUrl: string, code?: string)
 
 export function welcomeEmail(siteUrl: string): RenderedEmail {
   return renderEmail({
-    subject: '\uD83C\uDF89 Welcome to AFIT Market',
+    subject: '\uD83C\uDF89 Welcome to Creed',
     preheader: 'Your account is ready. Here is what you can do next.',
     emoji: '\uD83C\uDF89',
-    heading: 'Welcome to AFIT Market!',
+    heading: 'Welcome to Creed!',
     paragraphs: [
       'Thank you for joining. Your account is ready.',
       '\uD83C\uDF54 Browse food, clothing, accessories and gadgets from campus shops.',
@@ -164,7 +164,7 @@ export function welcomeEmail(siteUrl: string): RenderedEmail {
 
 export function resetCodeEmail(code: string, siteUrl: string): RenderedEmail {
   return renderEmail({
-    subject: `\uD83D\uDD11 Your AFIT Market reset code: ${code}`,
+    subject: `\uD83D\uDD11 Your Creed reset code: ${code}`,
     preheader: `Your password reset code is ${code}`,
     emoji: '\uD83D\uDD11',
     heading: 'Reset your password',
@@ -184,12 +184,12 @@ export function signInAlertEmail(
   siteUrl: string,
 ): RenderedEmail {
   return renderEmail({
-    subject: '\uD83D\uDD10 New sign-in to your AFIT Market account',
+    subject: '\uD83D\uDD10 New sign-in to your Creed account',
     preheader: 'Was this you? Here are the details of the sign-in.',
     emoji: '\uD83D\uDD10',
     heading: 'New sign-in',
     paragraphs: [
-      'Someone signed in to your AFIT Market account. If this was you, there is nothing to do.',
+      'Someone signed in to your Creed account. If this was you, there is nothing to do.',
     ],
     details: [
       ['When', info.when],
@@ -207,12 +207,12 @@ export function signInAlertEmail(
 /** Sent after a password was changed through the reset flow. */
 export function passwordChangedEmail(siteUrl: string): RenderedEmail {
   return renderEmail({
-    subject: '\u2705 Your AFIT Market password was changed',
+    subject: '\u2705 Your Creed password was changed',
     preheader: 'Your password was changed just now.',
     emoji: '\u2705',
     heading: 'Password changed',
     paragraphs: [
-      'The password on your AFIT Market account was changed just now, and you were signed out everywhere else.',
+      'The password on your Creed account was changed just now, and you were signed out everywhere else.',
       'If this was not you, reset your password again straight away.',
     ],
     button: { label: '\uD83D\uDD11 Reset my password', url: `${root(siteUrl)}/forgot-password` },
@@ -223,13 +223,13 @@ export function passwordChangedEmail(siteUrl: string): RenderedEmail {
 type NotificationLike = { kind: string; title: string; body: string; link: string | null }
 
 function buttonLabel(link: string | null): string {
-  if (!link) return 'Open AFIT Market'
+  if (!link) return 'Open Creed'
   if (link.startsWith('/orders')) return '\uD83D\uDCE6 View your order'
   if (link.startsWith('/vendor')) return '\uD83C\uDFEA Open your shop orders'
   if (link.startsWith('/rider')) return '\uD83D\uDEB4 Open rider area'
   if (link.startsWith('/cases')) return '\uD83D\uDEDF View your report'
   if (link.startsWith('/admin')) return '\uD83D\uDEE0\uFE0F Open admin area'
-  return 'Open AFIT Market'
+  return 'Open Creed'
 }
 
 const KIND_EMOJI: Record<string, string> = {
@@ -281,7 +281,7 @@ export function applicationReceivedEmail(kind: 'vendor' | 'rider', siteUrl: stri
     emoji: '\uD83D\uDCDD',
     heading: 'Application received',
     paragraphs: [
-      `Thank you for applying to be a ${what === 'shop' ? 'seller' : 'rider'} on AFIT Market. An administrator will review your application soon.`,
+      `Thank you for applying to be a ${what === 'shop' ? 'seller' : 'rider'} on Creed. An administrator will review your application soon.`,
       'We will e-mail you as soon as there is a decision. You do not need to do anything else for now.',
     ],
     button: {
@@ -300,7 +300,7 @@ export function applicationDecisionEmail(
   const vendor = d.kind === 'vendor'
   if (d.approved)
     return renderEmail({
-      subject: "\uD83C\uDF89 You're approved on AFIT Market!",
+      subject: "\uD83C\uDF89 You're approved on Creed!",
       preheader: vendor ? 'Your shop is approved. Add your items.' : 'You are approved as a rider.',
       emoji: '\uD83C\uDF89',
       heading: "You're approved!",
@@ -312,7 +312,7 @@ export function applicationDecisionEmail(
           ]
         : [
             'Great news: your rider application was approved. Read and accept the rider terms, add your bank details, then go active to see delivery offers.',
-            '\uD83D\uDE9A AFIT Market is currently free for riders: no commission is deducted from your delivery earnings.',
+            '\uD83D\uDE9A Creed is currently free for riders: no commission is deducted from your delivery earnings.',
           ],
       button: {
         label: vendor ? '\uD83C\uDFEA Open my shop' : '\uD83D\uDEB4 Open the rider area',
@@ -321,7 +321,7 @@ export function applicationDecisionEmail(
       siteUrl,
     })
   return renderEmail({
-    subject: `\u26A0\uFE0F About your AFIT Market ${vendor ? 'shop' : 'rider'} application`,
+    subject: `\u26A0\uFE0F About your Creed ${vendor ? 'shop' : 'rider'} application`,
     preheader: 'Your application was not approved this time.',
     emoji: '\u26A0\uFE0F',
     heading: 'Application not approved',

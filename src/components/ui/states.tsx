@@ -2,12 +2,11 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from './button'
-import { Card } from './card'
 import { Icon, type IconName } from './icons'
 import { cn } from './cn'
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cn('afit-skeleton h-4 rounded bg-line', className)} />
+  return <div aria-hidden="true" className={cn('creed-skeleton h-4 rounded bg-line', className)} />
 }
 export function LoadingState({ label = 'Loading' }: { label?: string }) {
   return (
@@ -31,14 +30,14 @@ export function EmptyState({
   icon?: IconName
 }) {
   return (
-    <Card className="px-4 py-10 text-center">
-      <span className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-brand-50 text-brand-700">
-        <Icon name={icon} size={24} />
+    <div className="rounded-[1.5rem] bg-surface px-5 py-12 text-center">
+      <span className="mx-auto mb-4 grid size-16 -rotate-6 place-items-center rounded-[1.25rem] bg-card text-brand-700">
+        <Icon name={icon} size={30} />
       </span>
-      <h2 className="text-lg font-bold text-navy-900">{title}</h2>
+      <h2 className="text-xl font-bold">{title}</h2>
       {children && <p className="mx-auto mt-1 max-w-prose text-muted">{children}</p>}
-      {action && <div className="mt-4 flex justify-center">{action}</div>}
-    </Card>
+      {action && <div className="mt-5 flex justify-center">{action}</div>}
+    </div>
   )
 }
 export function RetryButton({ label = 'Try again' }: { label?: string }) {
@@ -59,12 +58,12 @@ export function ErrorState({
   onRetry?: () => void
 }) {
   return (
-    <Card role="alert" className="border-danger-700 px-4 py-10 text-center">
-      <span className="mx-auto mb-3 grid size-12 place-items-center rounded-full bg-danger-50 text-danger-700">
-        <Icon name="alert" size={24} />
+    <div role="alert" className="rounded-[1.5rem] bg-danger-50 px-5 py-12 text-center">
+      <span className="mx-auto mb-4 grid size-16 place-items-center rounded-[1.25rem] bg-card text-danger-700">
+        <Icon name="alert" size={30} />
       </span>
-      <h2 className="text-lg font-bold text-danger-700">{title}</h2>
-      <p className="mx-auto mt-1 max-w-prose text-muted">
+      <h2 className="text-xl font-bold">{title}</h2>
+      <p className="mx-auto mt-1 max-w-prose">
         {children ?? 'Please try again. If it keeps happening, contact support.'}
       </p>
       <div className="mt-4 flex justify-center">
@@ -76,7 +75,7 @@ export function ErrorState({
           <RetryButton />
         )}
       </div>
-    </Card>
+    </div>
   )
 }
 export function OfflineBanner() {

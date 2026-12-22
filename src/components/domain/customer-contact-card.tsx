@@ -10,12 +10,12 @@ export async function CustomerContactCard({ assignmentId }: { assignmentId: stri
       className="space-y-1 rounded-[var(--radius-control)] border border-line bg-brand-50 p-3"
       data-testid="customer-contact"
     >
-      <p className="font-bold text-navy-900">The customer{c.name ? `: ${c.name}` : ''}</p>
+      <p className="font-bold text-plum-900">The customer{c.name ? `: ${c.name}` : ''}</p>
       {tel ? (
         <p>
           <a
             href={`tel:${tel}`}
-            className="touch-target inline-flex items-center rounded-full bg-navy-900 px-4 py-2 font-bold text-white"
+            className="touch-target inline-flex items-center rounded-full bg-plum-900 px-4 py-2 font-bold text-white"
           >
             📞 Call {c.phone}
           </a>

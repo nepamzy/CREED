@@ -1,15 +1,15 @@
 import { Card } from '@/components/ui/card'
 
-/** What a shop should know before it makes its account: what AFIT Market keeps, how the money and the work go, and riders. */
+/** What a shop should know before it makes its account: what Creed keeps, how the money and the work go, and riders. */
 export function VendorHowItWorks({ commissionPercent = 5 }: { commissionPercent?: number }) {
   return (
     <Card className="max-w-2xl space-y-4" data-testid="vendor-how-it-works">
-      <h2 className="text-xl font-extrabold text-navy-900">How AFIT Market works for your shop</h2>
+      <h2 className="text-xl font-extrabold text-plum-900">How Creed works for your shop</h2>
 
       <section className="space-y-1">
-        <h3 className="font-bold text-navy-900">What we take</h3>
+        <h3 className="font-bold text-plum-900">What we take</h3>
         <p>
-          AFIT Market keeps <strong>{commissionPercent}%</strong> of each completed order. That is{' '}
+          Creed keeps <strong>{commissionPercent}%</strong> of each completed order. That is{' '}
           {commissionPercent}% of the order total: your items and the delivery fee when the customer
           chose delivery. The rate is the same for pickup and delivery. Customers pay no platform
           fee, only Paystack&apos;s own small charge. You keep the rest. If a delivery fee is part
@@ -19,7 +19,7 @@ export function VendorHowItWorks({ commissionPercent = 5 }: { commissionPercent?
       </section>
 
       <section className="space-y-1">
-        <h3 className="font-bold text-navy-900">How it goes, step by step</h3>
+        <h3 className="font-bold text-plum-900">How it goes, step by step</h3>
         <ol className="list-decimal space-y-1 pl-5">
           <li>Create your shop account with your invitation link.</li>
           <li>Send your shop details. We check them and give you final approval.</li>
@@ -49,10 +49,10 @@ export function VendorHowItWorks({ commissionPercent = 5 }: { commissionPercent?
       </section>
 
       <section className="space-y-1">
-        <h3 className="font-bold text-navy-900">Your own riders: how to get and add one</h3>
+        <h3 className="font-bold text-plum-900">Your own riders: how to get and add one</h3>
         <ol className="list-decimal space-y-1 pl-5">
           <li>
-            The person you want as a rider first creates a rider account on AFIT Market and is
+            The person you want as a rider first creates a rider account on Creed and is
             approved.
           </li>
           <li>

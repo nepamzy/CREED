@@ -21,7 +21,7 @@ export default function Reports() {
             same day you receive your order: the window closes at midnight (Nigeria time).
           </li>
           <li>
-            A person at AFIT Market reviews it. They may ask for more detail and can see the order
+            A person at Creed reviews it. They may ask for more detail and can see the order
             history.
           </li>
         </ol>

@@ -408,11 +408,11 @@ export async function sendTestEmailAction(): Promise<ActionState> {
   const out = await sendMailDetailed(
     to,
     renderEmail({
-      subject: '\u2705 AFIT Market test e-mail',
+      subject: '\u2705 Creed test e-mail',
       preheader: 'If you can read this, e-mail delivery works.',
       emoji: '\u2705',
       heading: 'E-mail delivery works',
-      paragraphs: ['This is a test message from the AFIT Market settings page.'],
+      paragraphs: ['This is a test message from the Creed settings page.'],
       siteUrl: site,
     }),
   )

@@ -146,7 +146,7 @@ export function QuickAdd({
                           />
                         )}
                         <span className="flex flex-1 flex-col gap-1 p-2 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-2px]">
-                          <span className="text-sm font-bold text-navy-900">{item.name}</span>
+                          <span className="text-sm font-bold text-plum-900">{item.name}</span>
                           {onTheMenu && (
                             <span className="text-xs font-semibold text-success-700">
                               On your menu
@@ -187,7 +187,7 @@ export function QuickAdd({
         </fieldset>
       ))}
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-[var(--radius-card)] border border-line bg-card p-3 shadow-[var(--shadow-card)]">
-        <Button type="submit" variant="gold" disabled={pending || loading || ticked.length === 0}>
+        <Button type="submit" variant="fresh" disabled={pending || loading || ticked.length === 0}>
           {pending
             ? 'Adding…'
             : loading

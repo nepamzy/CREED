@@ -78,12 +78,12 @@ export function VendorChoices({
       {s.vendorType === 'afit_shop' && <input type="hidden" name="shopPlace" value={s.place} />}
 
       <fieldset className="rounded-[var(--radius-control)] border border-line p-3">
-        <legend className="px-1 text-sm font-bold text-navy-900">I am a (required)</legend>
+        <legend className="px-1 text-sm font-bold text-plum-900">I am a (required)</legend>
         <div className="grid gap-2 sm:grid-cols-3">
           {TYPES.map((t) => (
             <label
               key={t.value}
-              className="touch-target relative flex cursor-pointer flex-col gap-1 rounded-[var(--radius-control)] border-2 border-line bg-white p-3 transition hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-gold-400/60"
+              className="touch-target relative flex cursor-pointer flex-col gap-1 rounded-[var(--radius-control)] border-2 border-line bg-white p-3 transition hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-cuke-400/60"
             >
               <input
                 type="radio"
@@ -93,7 +93,7 @@ export function VendorChoices({
                 onChange={() => set({ vendorType: t.value })}
                 className="absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0"
               />
-              <span className="font-bold text-navy-900">{t.title}</span>
+              <span className="font-bold text-plum-900">{t.title}</span>
               <span className="text-sm text-muted">{t.text}</span>
             </label>
           ))}
@@ -119,7 +119,7 @@ export function VendorChoices({
       {s.vendorType === 'student' && askIdCard && <IdCardFields />}
 
       <fieldset className="rounded-[var(--radius-control)] border border-line p-3">
-        <legend className="px-1 text-sm font-bold text-navy-900">
+        <legend className="px-1 text-sm font-bold text-plum-900">
           What will your shop sell? (required, tick all that fit)
         </legend>
         <p className="mb-2 text-sm text-muted">

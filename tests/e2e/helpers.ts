@@ -628,7 +628,7 @@ export async function uiSignUpSteps(
   const step = (m: string) => console.log(`[signup ${role}] ${new Date().toISOString()} ${m}`)
   step('choose role')
   await page
-    .getByRole('group', { name: 'I want to use AFIT Market as a' })
+    .getByRole('group', { name: 'I want to use Creed as a' })
     .getByRole('radio', { name: new RegExp(role) })
     .check()
   if (role === 'Customer') await page.getByRole('radio', { name: 'Other', exact: true }).check()

@@ -1,163 +1,199 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ShopFilters } from '@/components/domain/shop-filters'
+import { AreaPicker } from '@/components/shop/area-picker'
+import { Chip, Chips, FilterButton, FilterForm, SortSelect } from '@/components/shop/filters'
+import { ProductGrid } from '@/components/shop/product-tile'
+import { ShopInitial } from '@/components/shop/shop-tile'
+import { Wrap } from '@/components/shells/store-shell'
+import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
-import { PageHeader } from '@/components/ui/card'
-import { ProductCard, categoryIcon } from '@/components/ui/product-card'
-import { EmptyState } from '@/components/ui/states'
+import { Pager } from '@/components/ui/pager'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { currentArea } from '@/server/modules/location/areas'
+import { filterQuery, filtersOn, parseFilters } from '@/server/modules/shop/filters'
 import {
-  PAGE_SIZE,
   allowSearch,
-  browseProducts,
+  browse,
+  browseShops,
+  listAreas,
   listCategories,
-  parseFilters,
-} from '@/server/modules/vendors-and-catalogue/public'
-import { cn } from '@/components/ui/cn'
+  noteSearch,
+  savedIds,
+} from '@/server/modules/shop/queries'
 
-export const metadata: Metadata = { title: 'Items' }
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> }
 
-export default async function Products({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>
-}) {
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const f = parseFilters(await searchParams)
-  const cats = await listCategories()
-  const allowed = f.q === '' || (await allowSearch())
-  const rows = allowed ? await browseProducts(f) : null
-  const href = (over: Record<string, string | undefined>) => {
-    const p = new URLSearchParams()
-    const base = {
-      q: f.q,
-      category: f.category,
-      open: f.open,
-      maxn: f.max ? String(Math.round(f.max / 100)) : '',
-      sort: f.sort === 'recommended' ? '' : f.sort,
-      ...over,
+  const category = f.category
+    ? (await listCategories()).find((c) => c.slug === f.category)
+    : undefined
+  if (f.q) return { title: `“${f.q}”`, robots: { index: false, follow: true } }
+  if (category)
+    return {
+      title: `${category.name} in Kaduna`,
+      description: `Buy ${category.name.toLowerCase()} from shops in Kaduna. See the full price with delivery before you pay.`,
+      alternates: { canonical: `/products?category=${category.slug}` },
     }
-    for (const [k, v] of Object.entries(base)) if (v) p.set(k, v)
-    const s = p.toString()
-    return `/products${s ? `?${s}` : ''}`
+  return {
+    title: 'All items',
+    description: 'Everything on sale from shops across Kaduna.',
+    alternates: { canonical: '/products' },
   }
-  const hasNext = (rows?.length ?? 0) > PAGE_SIZE
-  // only a few categories show at first; the one being used always does, the rest sit behind "See all categories"
-  const VISIBLE = 5
-  const shown = cats.filter((c, i) => i < VISIBLE || c.slug === f.category)
-  const rest = cats.filter((c) => !shown.includes(c))
-  const chip = (active: boolean) =>
-    cn(
-      'touch-target inline-flex items-center rounded-full border px-4 text-sm font-bold',
-      active
-        ? 'border-navy-900 bg-navy-900 text-white'
-        : 'border-line-strong bg-card text-navy-900 hover:bg-brand-50',
-    )
-  const catChip = (c: (typeof cats)[number]) => (
-    <Link
-      key={c.id}
-      href={href({ category: c.slug })}
-      className={chip(f.category === c.slug)}
-      aria-current={f.category === c.slug ? 'true' : undefined}
-    >
-      <Icon name={categoryIcon(c.slug)} size={16} className="mr-1.5" />
-      {c.name}
-    </Link>
-  )
+}
+
+export default async function ProductsPage({ searchParams }: Props) {
+  const f = parseFilters(await searchParams)
+  const [area, areas, categories, saved] = await Promise.all([
+    currentArea(),
+    listAreas(),
+    listCategories(),
+    savedIds(),
+  ])
+  const category = categories.find((c) => c.slug === f.category)
+  const searching = f.q !== ''
+  const allowed = !searching || (await allowSearch())
+  const [page, shops] = allowed
+    ? await Promise.all([
+        browse(f, area?.id ?? null),
+        searching && f.page === 1
+          ? browseShops({ ...f, category: undefined }, area?.id ?? null, 3)
+          : null,
+      ])
+    : [null, null]
+  if (searching && page && f.page === 1)
+    noteSearch(f.q, page.close ? 0 : page.items.length, area?.id ?? null)
+
+  const chips = categories
+    .filter((c) => c.products > 0 || c.slug === f.category)
+    .sort((a, b) => Number(b.slug === f.category) - Number(a.slug === f.category))
+  const title = searching ? `“${f.q}”` : (category?.name ?? 'All items')
+  const on = filtersOn(f)
   return (
-    <>
-      <PageHeader
-        title="Items"
-        subtitle="Everything from approved campus shops"
-        breadcrumbs={[{ label: 'Home', href: '/' }, { label: 'Items' }]}
-      />
-      <nav aria-label="Categories" className="mb-4" data-testid="category-chips">
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href={href({ category: undefined, page: undefined })}
-            className={chip(!f.category)}
-            aria-current={!f.category ? 'true' : undefined}
+    <Wrap className="pb-4 pt-1 lg:pt-8">
+      <Chips label="Categories">
+        <Chip href="/categories">
+          <Icon name="grid" size={18} /> All
+        </Chip>
+        {chips.slice(0, 18).map((c) => (
+          <Chip
+            key={c.slug}
+            href={`/products${filterQuery(f, { category: c.slug === f.category ? undefined : c.slug })}`}
+            on={c.slug === f.category}
           >
-            All
-          </Link>
-          {shown.map(catChip)}
-        </div>
-        {rest.length > 0 && (
-          <details className="group mt-2">
-            <summary className="touch-target inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-card px-4 text-sm font-bold text-brand-700 hover:bg-brand-50 [&::-webkit-details-marker]:hidden">
-              <span className="group-open:hidden">See all categories ({cats.length})</span>
-              <span className="hidden group-open:inline">Show fewer categories</span>
-            </summary>
-            <div className="mt-2 flex flex-wrap gap-2">{rest.map(catChip)}</div>
-          </details>
-        )}
-      </nav>
-      <ShopFilters action="/products" filters={f} categories={cats} />
-      {!allowed ? (
-        <EmptyState title="Too many searches" icon="clock">
-          Please wait a minute and try again.
-        </EmptyState>
-      ) : rows === null ? (
-        <EmptyState title="We could not load items" icon="alert">
-          Please try again in a moment.
-        </EmptyState>
-      ) : rows.length === 0 ? (
-        <EmptyState
-          title={f.q || f.category || f.max ? 'No items match' : 'No items yet'}
-          icon="search"
-          action={
-            <Link href="/products" className="font-bold text-brand-700 hover:underline">
-              Clear filters
-            </Link>
-          }
-        >
-          {f.q || f.category || f.max
-            ? 'Try different words, a higher price limit, or another category.'
-            : 'Items appear here as soon as approved shops add them.'}
-        </EmptyState>
-      ) : (
-        <>
-          <p className="mb-3 text-sm text-muted">
-            Showing {Math.min(rows.length, PAGE_SIZE)} items on page {f.page}
+            {c.name}
+            {c.slug === f.category && <Icon name="close" size={16} label="Remove" />}
+          </Chip>
+        ))}
+      </Chips>
+
+      <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
+          <p className="mt-1 text-muted">
+            {area ? `With delivery prices to ${area.name}. ` : 'See what delivery costs. '}
+            <AreaPicker areas={areas} current={area} look="link" />
           </p>
-          <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
-            {rows.slice(0, PAGE_SIZE).map((p) => (
-              <li key={p.id}>
-                <ProductCard
-                  href={`/products/${p.id}`}
-                  name={p.name}
-                  vendorName={p.vendor_name}
-                  priceKobo={p.price_kobo}
-                  available={p.available}
-                  openNow={p.open_now}
-                  icon={categoryIcon(p.category_slug)}
-                />
-              </li>
-            ))}
-          </ul>
-          <nav aria-label="Pages" className="mt-6 flex items-center justify-between">
-            {f.page > 1 ? (
-              <Link
-                className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold hover:bg-brand-50"
-                href={href({ page: String(f.page - 1) })}
-              >
-                ← Previous
-              </Link>
-            ) : (
-              <span />
-            )}
-            <span className="text-sm text-muted">Page {f.page}</span>
-            {hasNext ? (
-              <Link
-                className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold hover:bg-brand-50"
-                href={href({ page: String(f.page + 1) })}
-              >
-                Next →
-              </Link>
-            ) : (
-              <span />
-            )}
-          </nav>
-        </>
-      )}
-    </>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="lg:hidden">
+            <FilterButton f={f} count={on} />
+          </div>
+          <SortSelect f={f} />
+        </div>
+      </div>
+
+      <div className="mt-5 grid gap-10 lg:grid-cols-[15rem_1fr]">
+        <aside aria-label="Filters" className="hidden lg:block">
+          <FilterForm key={JSON.stringify(f)} f={f} />
+        </aside>
+        <div className="min-w-0">
+          {shops && shops.items.length > 0 && (
+            <ul aria-label="Shops with this name" className="mb-6 grid gap-2.5 sm:grid-cols-2">
+              {shops.items.map((s) => (
+                <li key={s.id}>
+                  <Link
+                    href={`/vendors/${s.slug}`}
+                    className="flex items-center gap-3 rounded-[1.25rem] border border-line p-3 hover:bg-surface"
+                  >
+                    <ShopInitial name={s.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{s.name}</span>
+                      <span className="block truncate text-sm text-muted">
+                        {[s.area, `${s.products} items`].filter(Boolean).join(', ')}
+                      </span>
+                    </span>
+                    <Icon name="chevron-right" className="shrink-0 text-muted" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!allowed ? (
+            <EmptyState title="That was a lot of searching" icon="clock">
+              Wait a minute, then search again.
+            </EmptyState>
+          ) : !page ? (
+            <ErrorState title="We could not load the items">
+              Check your connection and try again.
+            </ErrorState>
+          ) : page.items.length === 0 ? (
+            <EmptyState
+              title={
+                f.page > 1
+                  ? 'There are no more items'
+                  : searching
+                    ? `Nobody sells “${f.q}” here yet`
+                    : 'Nothing here yet'
+              }
+              icon="search"
+              action={
+                on > 0 || f.page > 1 ? (
+                  <ButtonLink
+                    href={`/products${filterQuery({ q: f.q, category: f.category, sort: f.sort, page: 1 })}`}
+                    variant="secondary"
+                  >
+                    {f.page > 1 ? 'Back to the first page' : 'Clear the filters'}
+                  </ButtonLink>
+                ) : (
+                  <ButtonLink href="/categories" variant="secondary">
+                    See all categories
+                  </ButtonLink>
+                )
+              }
+            >
+              {on > 0
+                ? 'Your filters may be hiding something.'
+                : searching
+                  ? 'Try a shorter word or another spelling. We keep a list of what people look for and find shops that sell it.'
+                  : 'Shops are still adding their items. Look again soon.'}
+            </EmptyState>
+          ) : (
+            <>
+              {page.close && (
+                <p className="mb-4 rounded-2xl bg-surface px-4 py-3">
+                  Nothing matches “{f.q}” exactly. These are close.
+                </p>
+              )}
+              <ProductGrid
+                items={page.items}
+                saved={saved}
+                eager={4}
+                className="xl:grid-cols-4"
+              />
+              <Pager
+                basePath="/products"
+                page={f.page}
+                hasMore={page.more}
+                params={Object.fromEntries(
+                  new URLSearchParams(filterQuery(f, { page: 1 }).slice(1)),
+                )}
+              />
+            </>
+          )}
+        </div>
+      </div>
+    </Wrap>
   )
 }

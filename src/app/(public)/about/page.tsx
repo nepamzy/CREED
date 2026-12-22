@@ -26,13 +26,13 @@ const VALUES: { icon: IconName; title: string; text: string }[] = [
 export default function About() {
   return (
     <InfoPage
-      title="About AFIT Market"
+      title="About Creed"
       intro="One place to order food, clothing, accessories, gadgets and everyday items from campus shops, for pickup or delivery."
     >
       <section>
         <h2>What it is</h2>
         <p>
-          AFIT Market is a marketplace for customers, shops and delivery riders. Customers browse
+          Creed is a marketplace for customers, shops and delivery riders. Customers browse
           items, pay online and either collect their order or have it delivered to an approved
           delivery point. Shops manage their own items and orders. Riders take approved deliveries.
         </p>
@@ -46,17 +46,17 @@ export default function About() {
             <span className="grid size-10 place-items-center rounded-xl bg-brand-50 text-brand-700">
               <Icon name={v.icon} />
             </span>
-            <h3 className="mt-2 font-extrabold text-navy-900">{v.title}</h3>
+            <h3 className="mt-2 font-extrabold text-plum-900">{v.title}</h3>
             <p className="text-sm text-muted">{v.text}</p>
           </li>
         ))}
       </ul>
       <section>
         <h2>Who we are</h2>
-        <p>AFIT Market is your campus marketplace, at your doorstep.</p>
+        <p>Creed is your campus marketplace, at your doorstep.</p>
       </section>
       <div className="flex flex-wrap gap-3">
-        <ButtonLink href="/products" variant="gold">
+        <ButtonLink href="/products" variant="fresh">
           Start shopping
         </ButtonLink>
         <ButtonLink href="/contact" variant="secondary">

@@ -81,7 +81,7 @@ export function SignInForm({ next, staff = false }: { next: string; staff?: bool
         spellCheck={false}
         required
       />
-      <Button type="submit" variant="gold" disabled={pending} className="w-full">
+      <Button type="submit" variant="fresh" disabled={pending} className="w-full">
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
       <p className="text-center text-sm">
@@ -129,11 +129,11 @@ function SignUpDone({ email, message }: { email: string; message?: string }) {
           max={8}
           status={confirming ? 'checking' : confirm.ok ? 'ok' : confirm.error ? 'bad' : 'idle'}
           autoFocus
-          hint={`Open the message from AFIT Market sent to ${email}, copy the code and paste it here.`}
+          hint={`Open the message from Creed sent to ${email}, copy the code and paste it here.`}
         />
         <Button
           type="submit"
-          variant="gold"
+          variant="fresh"
           disabled={confirming || emailCode.length < 8}
           className="w-full"
         >
@@ -162,13 +162,13 @@ function SignUpDone({ email, message }: { email: string; message?: string }) {
       <div className="grid gap-2 sm:grid-cols-2">
         <Link
           href="/login"
-          className="touch-target flex items-center justify-center rounded-[var(--radius-control)] border border-line-strong px-4 font-bold text-navy-900 hover:bg-brand-50"
+          className="touch-target flex items-center justify-center rounded-[var(--radius-control)] border border-line-strong px-4 font-bold text-plum-900 hover:bg-brand-50"
         >
           Back to sign in
         </Link>
         <a
           href="/signup"
-          className="touch-target flex items-center justify-center rounded-[var(--radius-control)] border border-line-strong px-4 font-bold text-navy-900 hover:bg-brand-50"
+          className="touch-target flex items-center justify-center rounded-[var(--radius-control)] border border-line-strong px-4 font-bold text-plum-900 hover:bg-brand-50"
         >
           Use a different email
         </a>
@@ -250,8 +250,8 @@ function PersonIcon({ kind }: { kind: PersonType }) {
   if (kind === 'student')
     return (
       <svg {...common}>
-        <circle cx="24" cy="24" r="22" className="fill-gold-400/30" />
-        <path d="M24 12 6 21l18 9 18-9z" className="fill-navy-900" />
+        <circle cx="24" cy="24" r="22" className="fill-cuke-400/30" />
+        <path d="M24 12 6 21l18 9 18-9z" className="fill-plum-900" />
         <path d="M13 26v8c0 3 5 6 11 6s11-3 11-6v-8l-11 5z" className="fill-brand-700" />
         <path d="M40 22v12" stroke="rgb(255 201 40)" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
@@ -260,18 +260,18 @@ function PersonIcon({ kind }: { kind: PersonType }) {
     return (
       <svg {...common}>
         <circle cx="24" cy="24" r="22" className="fill-brand-50" />
-        <path d="M24 7 38 12v11c0 8-6 14-14 18C16 37 10 31 10 23V12z" className="fill-navy-900" />
+        <path d="M24 7 38 12v11c0 8-6 14-14 18C16 37 10 31 10 23V12z" className="fill-plum-900" />
         <path
           d="m24 15 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"
-          className="fill-gold-400"
+          className="fill-cuke-400"
         />
       </svg>
     )
   if (kind === 'lecturer')
     return (
       <svg {...common}>
-        <circle cx="24" cy="24" r="22" className="fill-gold-400/30" />
-        <rect x="8" y="10" width="32" height="20" rx="3" className="fill-navy-900" />
+        <circle cx="24" cy="24" r="22" className="fill-cuke-400/30" />
+        <rect x="8" y="10" width="32" height="20" rx="3" className="fill-plum-900" />
         <path
           d="M14 17h14M14 22h20M14 26h9"
           stroke="rgb(255 255 255)"
@@ -284,7 +284,7 @@ function PersonIcon({ kind }: { kind: PersonType }) {
   return (
     <svg {...common}>
       <circle cx="24" cy="24" r="22" className="fill-brand-50" />
-      <circle cx="24" cy="18" r="7" className="fill-navy-900" />
+      <circle cx="24" cy="18" r="7" className="fill-plum-900" />
       <path d="M10 40c1-9 7-13 14-13s13 4 14 13z" className="fill-brand-700" />
     </svg>
   )
@@ -311,7 +311,7 @@ export function ResumeConfirmEmail({ hint }: { hint: string }) {
       />
       <Button
         type="button"
-        variant="gold"
+        variant="fresh"
         disabled={!email.includes('@')}
         onClick={() => setGo(true)}
       >
@@ -387,7 +387,7 @@ export function SignUpForm({
     if (step === 1) {
       if (noInvite)
         return setProblem(
-          'Shop sign-up is by invitation during our beta. Open your personal invitation link, or ask AFIT Market for one.',
+          'Shop sign-up is by invitation during our beta. Open your personal invitation link, or ask Creed for one.',
         )
       if (isVendor) {
         if (!vendor.vendorType)
@@ -417,7 +417,7 @@ export function SignUpForm({
       if (!looksLikePhone(phone))
         return setProblem('Enter a valid Nigerian phone number, for example 0803 123 4567.')
       if (!dob) return setProblem('Enter your date of birth.')
-      if (ageOf(dob) < 18) return setProblem('AFIT Market is only for people aged 18 and over.')
+      if (ageOf(dob) < 18) return setProblem('Creed is only for people aged 18 and over.')
       // customers pick what they would like to shop; shops give their shop details; riders go straight on
       return setStep(isRider ? 4 : 3)
     }
@@ -489,15 +489,15 @@ export function SignUpForm({
           className={`relative isolate overflow-hidden rounded-[var(--radius-control)] border border-line bg-accent-50/60 p-3 ${cofounderInvite ? 'hidden' : ''}`}
         >
           <Watermark />
-          <legend className="relative z-10 px-1 text-sm font-bold text-navy-900">
-            I want to use AFIT Market as a
+          <legend className="relative z-10 px-1 text-sm font-bold text-plum-900">
+            I want to use Creed as a
           </legend>
           <div className="relative z-10 grid gap-2 sm:grid-cols-3">
             {(Object.keys(ROLE_HELP) as ChosenIntent[]).map((value) => {
               return (
                 <label
                   key={value}
-                  className="touch-target group relative flex cursor-pointer items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-white p-3 transition hover:-translate-y-0.5 hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:checked]:shadow-[var(--shadow-card)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-gold-400/60 sm:flex-col sm:text-center"
+                  className="touch-target group relative flex cursor-pointer items-center gap-3 rounded-[var(--radius-card)] border-2 border-line bg-white p-3 transition hover:-translate-y-0.5 hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:checked]:shadow-[var(--shadow-card)] has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-cuke-400/60 sm:flex-col sm:text-center"
                 >
                   <input
                     type="radio"
@@ -515,7 +515,7 @@ export function SignUpForm({
                     className="size-20 shrink-0 transition-transform duration-300 group-hover:scale-105 group-has-[:checked]:scale-105 sm:size-28"
                   />
                   <span>
-                    <span className="block font-bold text-navy-900">{ROLE_HELP[value][0]}</span>
+                    <span className="block font-bold text-plum-900">{ROLE_HELP[value][0]}</span>
                     <span className="block text-sm text-muted">{ROLE_HELP[value][1]}</span>
                   </span>
                   <span
@@ -535,22 +535,22 @@ export function SignUpForm({
           {noInvite && (
             <p
               role="status"
-              className="relative z-10 mt-2 rounded-[var(--radius-control)] bg-gold-100 px-3 py-2 text-sm font-semibold text-navy-900"
+              className="relative z-10 mt-2 rounded-[var(--radius-control)] bg-gold-100 px-3 py-2 text-sm font-semibold text-plum-900"
             >
               Shop sign-up is by invitation during our beta. Use your personal invitation link, or
-              ask AFIT Market for one.
+              ask Creed for one.
             </p>
           )}
         </fieldset>
 
         {intent === 'customer' && (
           <fieldset className="rounded-[var(--radius-control)] border border-line p-3">
-            <legend className="px-1 text-sm font-bold text-navy-900">I am a</legend>
+            <legend className="px-1 text-sm font-bold text-plum-900">I am a</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(Object.keys(TYPE_LABEL) as PersonType[]).map((t) => (
                 <label
                   key={t}
-                  className="touch-target relative flex cursor-pointer flex-col items-center gap-1 rounded-[var(--radius-control)] border-2 border-line bg-white px-2 py-3 text-center transition hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-gold-400/60"
+                  className="touch-target relative flex cursor-pointer flex-col items-center gap-1 rounded-[var(--radius-control)] border-2 border-line bg-white px-2 py-3 text-center transition hover:border-brand-600 has-[:checked]:border-brand-700 has-[:checked]:bg-brand-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-cuke-400/60"
                 >
                   <input
                     type="radio"
@@ -615,7 +615,7 @@ export function SignUpForm({
         )}
         {needsFullId && (
           <div className="space-y-3 rounded-[var(--radius-control)] border border-line p-3">
-            <p className="font-semibold text-navy-900">
+            <p className="font-semibold text-plum-900">
               {isCofounder
                 ? 'Your details'
                 : isRider
@@ -765,13 +765,13 @@ export function SignUpForm({
             id="commission-terms"
             className="rounded-[var(--radius-control)] bg-brand-50 px-3 py-2 text-sm"
           >
-            <strong>Commission:</strong> AFIT Market keeps 5% of the total of each completed order
+            <strong>Commission:</strong> Creed keeps 5% of the total of each completed order
             (items after any product discount, plus the delivery fee when delivery is chosen). You
             can see every order&apos;s commission on your Earnings page. Add your bank account
             there: Paystack splits your share of every sale to it.
           </p>
           <Checkbox
-            label="I agree to follow AFIT Market vendor rules, to keep my menu and prices accurate, and to the 5% commission described above."
+            label="I agree to follow Creed vendor rules, to keep my menu and prices accurate, and to the 5% commission described above."
             name="accept"
             aria-describedby="commission-terms"
             checked={shopAgree}
@@ -852,7 +852,7 @@ export function SignUpForm({
         />
         {intent === 'rider' && (
           <div
-            className="space-y-2 rounded-[var(--radius-control)] border-2 border-gold-400 p-3"
+            className="space-y-2 rounded-[var(--radius-control)] border-2 border-cuke-400 p-3"
             data-testid="vendor-code"
           >
             <CodeBoxes
@@ -871,7 +871,7 @@ export function SignUpForm({
         )}
         <Checkbox name="adult" label="I confirm that I am 18 years old or older." required />
         <p className="text-sm text-muted">
-          AFIT Market is only for people aged 18 and over. We use the date of birth you gave to
+          Creed is only for people aged 18 and over. We use the date of birth you gave to
           check this, and keep your confirmation. By creating an account you agree to the{' '}
           <Link href="/legal/terms" className="underline">
             terms
@@ -999,7 +999,7 @@ export function MatricForm({ current }: { current: string | null }) {
         name="matric"
         autoComplete="off"
         defaultValue={current ?? ''}
-        hint="Students: your matriculation number. Only you and AFIT Market staff can see it."
+        hint="Students: your matriculation number. Only you and Creed staff can see it."
       />
       <Button type="submit" disabled={pending}>
         {pending ? 'Saving…' : 'Save matric number'}

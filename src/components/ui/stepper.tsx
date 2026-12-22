@@ -15,8 +15,8 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
             <span
               className={cn(
                 'grid size-7 shrink-0 place-items-center rounded-full border-2 text-xs',
-                state === 'done' && 'border-navy-900 bg-navy-900 text-white',
-                state === 'current' && 'border-gold-400 bg-gold-400 text-ink',
+                state === 'done' && 'border-plum-900 bg-plum-900 text-white',
+                state === 'current' && 'border-cuke-400 bg-cuke-400 text-ink',
                 state === 'todo' && 'border-line-strong text-muted',
               )}
             >
@@ -25,7 +25,7 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
             <span
               className={cn(
                 'min-w-0 [overflow-wrap:anywhere]',
-                state === 'todo' ? 'text-muted' : 'text-navy-900',
+                state === 'todo' ? 'text-muted' : 'text-plum-900',
               )}
             >
               {s}

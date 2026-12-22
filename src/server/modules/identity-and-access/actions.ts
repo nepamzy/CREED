@@ -140,7 +140,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
     if (!(await checkInvite(inviteToken)))
       return {
         error:
-          'Shop sign-up is by invitation during our beta, and this invitation link is missing, already used or cancelled. Ask AFIT Market for a new link.',
+          'Shop sign-up is by invitation during our beta, and this invitation link is missing, already used or cancelled. Ask Creed for a new link.',
       }
   }
   // vendors say who they are (a student, a shop AFIT already knows, or other) and what the shop sells (one or more categories)
@@ -331,7 +331,7 @@ export async function signUpAction(_prev: FormState, formData: FormData): Promis
       logger.warn('co-founder link not applied at sign-up')
   }
   // The code links the new rider to the shop (the shop vouches for them). If it was used a moment ago by someone else, the
-  // rider can type another code later under Deliver on AFIT Market.
+  // rider can type another code later under Deliver on Creed.
   if (!error && newUserId && intent === 'rider' && shopCode) {
     const joined = await createSupabaseServiceClient().rpc('rider_join_with_code', {
       p_user: newUserId,
@@ -525,7 +525,7 @@ export async function confirmEmailCodeAction(
   }
   return {
     error:
-      'That code is not right, or it has expired. Check the newest email from AFIT Market, or ask for a new code below.',
+      'That code is not right, or it has expired. Check the newest email from Creed, or ask for a new code below.',
     email,
   }
 }
@@ -709,7 +709,7 @@ export async function startEnrollmentAction(kind: 'primary' | 'backup'): Promise
   const { data, error } = await supabase.auth.mfa.enroll({
     factorType: 'totp',
     friendlyName,
-    issuer: 'AFIT Market',
+    issuer: 'Creed',
   })
   if (error || !data) return { ok: false, error: 'We could not start setup. Please try again.' }
   return { ok: true, factorId: data.id, qr: data.totp.qr_code, secret: data.totp.secret }

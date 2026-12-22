@@ -56,7 +56,7 @@ export default async function MessagesPage({
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className="font-extrabold text-navy-900">{m.subject}</p>
+                  <p className="font-extrabold text-plum-900">{m.subject}</p>
                   <p className="text-sm text-muted">
                     {m.name} ·{' '}
                     <a className="text-brand-700 underline" href={`mailto:${m.email}`}>

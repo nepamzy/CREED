@@ -17,7 +17,7 @@ import {
 import { mailConfig, sendMail } from './mail'
 import { isAllowedPushEndpoint, pushConfig } from './push'
 
-const MAIL = { apiKey: 'k'.repeat(30), from: 'a@b.co', fromName: 'AFIT Market', replyTo: null }
+const MAIL = { apiKey: 'k'.repeat(30), from: 'a@b.co', fromName: 'Creed', replyTo: null }
 const PUSH = { publicKey: 'p'.repeat(87), privateKey: 'q'.repeat(43), subject: 'mailto:a@b.co' }
 const N = (o: Partial<Claimed> = {}): Claimed => ({
   id: 'n1',

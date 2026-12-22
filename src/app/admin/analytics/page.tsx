@@ -103,14 +103,14 @@ export default async function AnalyticsPage({
           </MetricGrid>
           <div className="mb-8 grid gap-4 lg:grid-cols-2">
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">Visits per day</h2>
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">Visits per day</h2>
               <BarChart
                 label={`Visits per day, last ${days} days`}
                 data={a.by_day.map((d) => ({ label: day(d.day), value: d.visits }))}
               />
             </Card>
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">New sign-ups per day</h2>
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">New sign-ups per day</h2>
               <BarChart
                 label={`New sign-ups per day, last ${days} days`}
                 data={a.by_day.map((d) => ({ label: day(d.day), value: d.signups }))}
@@ -171,10 +171,10 @@ export default async function AnalyticsPage({
               />
             </Section>
             <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-navy-900">More detail</h2>
+              <h2 className="mb-2 text-lg font-extrabold text-plum-900">More detail</h2>
               <p className="text-sm text-muted">
                 Pages, countries and referring sites are in Vercel Web Analytics (Vercel dashboard,
-                project afit-market, Analytics). If a Google tag id is set, Google Analytics has its
+                project creed-market, Analytics). If a Google tag id is set, Google Analytics has its
                 own reports as well.
               </p>
             </Card>

@@ -13,10 +13,10 @@ const MESSAGES: Record<string, string> = {
   'invalid option group limits':
     'Check the option group: “At least” cannot be more than “At most”, and “At most” cannot be more than the number of choices.',
   invite_required:
-    'Shop sign-up is by invitation during our beta. Ask AFIT Market for your personal invitation link.',
+    'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
   one_business_role:
     'This account already runs a shop, so it cannot also be a rider. A rider needs a separate account.',
-  'vendor is not active': 'This vendor account is not active.',
+  'vendor is not active': 'This shop is not active.',
   invalid_quantity: 'Choose a quantity between 1 and the allowed maximum.',
   product_unavailable: 'That item is not available right now.',
   invalid_option: 'One of the choices is not valid for this item.',
@@ -35,8 +35,8 @@ const MESSAGES: Record<string, string> = {
   order_not_cancellable: 'This order can no longer be cancelled.',
   mock_payments_disabled: 'Test payments are switched off.',
   application_pending: 'You already have an application waiting for review.',
-  already_a_vendor: 'This account already belongs to a vendor.',
-  terms_not_accepted: 'Please accept the vendor terms to continue.',
+  already_a_vendor: 'This account already has a shop.',
+  terms_not_accepted: 'Tick the box to agree to the terms.',
   unknown_category: 'Choose a category.',
   'a reason is required': 'Please give a short reason (at least 5 characters).',
   'overlapping intervals': 'Opening times overlap. Check each day.',
@@ -51,11 +51,11 @@ const MESSAGES: Record<string, string> = {
     'The rider terms are still awaiting approval, so deliveries cannot start yet. Please check back later.',
   terms_version_mismatch: 'The rider terms changed. Reload the page and read the latest version.',
   not_active: 'Go Active first.',
-  capacity_reached: 'You already have five active deliveries. Finish one first.',
+  capacity_reached: 'You are carrying the most deliveries you can. Finish one first.',
   order_unavailable: 'That delivery is no longer available.',
   active_deliveries_in_progress:
     'You are carrying a parcel. Finish the delivery, or ask support for help, before going inactive.',
-  token_not_needed: 'A handover code is only needed before the vendor hands over the parcel.',
+  token_not_needed: 'A handover code is only needed before the shop hands over the parcel.',
   tracking_not_active: 'Location sharing is only on during an active shift with a delivery.',
   invalid_reason: 'Choose one of the listed reasons.',
   invalid_transition:
@@ -66,8 +66,62 @@ const MESSAGES: Record<string, string> = {
   already_linked: 'This account is already linked to a shop.',
   refunds_not_available: 'If something is wrong with your order, report it instead.',
   ordering_closed:
-    'Ordering is not open yet: AFIT Market is waiting for final approval from the AFIT board. You can keep your cart and you will be able to order as soon as it is approved.',
-  clothing_too_long: 'Keep the description of what you are wearing under 120 characters.',
+    'Creed is not taking orders at the moment. Your cart is kept, so you can order as soon as we open again.',
+  note_too_long: 'Keep the note to your rider under 120 characters.',
+  invalid_cart: 'We could not read your cart. Remove an item and try again.',
+  invalid_label: 'Give this address a short name, such as Home (2 to 40 letters).',
+  unknown_area: 'Choose your area.',
+  unknown_spot: 'That pickup spot is not in the area you chose.',
+  invalid_street: 'Write the street or the house, so the rider can find you.',
+  invalid_pin: 'We could not read the pin on the map. Place it again.',
+  pin_outside_area: 'The pin is far from the area you chose. Move the pin or change the area.',
+  too_many_addresses: 'You can save ten addresses. Remove one first.',
+  'unknown address': 'That address is gone. Choose another one.',
+  wishlist_full: 'You have saved 200 items. Remove some first.',
+  too_many_follows: 'You follow the most shops you can. Unfollow one first.',
+  price_raised_recently:
+    'You raised this price in the last few days, so it cannot go on deal yet. A deal must be cheaper than the price people were already seeing.',
+  deal_too_small: 'Take at least 5% off for it to be a deal.',
+  invalid_deal_time: 'A deal must end later than it starts and last at most 31 days.',
+  invalid_bulk:
+    'Check the prices for buying more: each step needs more pieces and a lower price than the one before.',
+  invalid_code: 'A code is 3 to 20 letters and numbers, without spaces.',
+  code_taken: 'That code is already used. Choose another.',
+  invalid_promo: 'Check the offer: the discount, the dates and the limits.',
+  balance_too_low: 'You have not earned enough on Creed yet to pay with your balance.',
+  boosts_closed: 'Promoting items is not open yet.',
+  invalid_days: 'Choose how many days.',
+  too_many_products: 'Your shop has the most items it can hold. Remove some first.',
+  too_many_categories: 'Choose at most eight categories.',
+  invalid_vehicle: 'Choose how you deliver.',
+  plate_required: 'Enter your plate number.',
+  invalid_plate: 'Check the plate number.',
+  invalid_name: 'Enter a name.',
+  invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
+  invalid_image: 'That picture could not be used. Try another one.',
+  invalid_slot: 'You can add four extra photos.',
+  invalid_delivery_fee: 'Enter a delivery fee you can charge.',
+  invalid_free_delivery: 'Check the amount for free delivery.',
+  invalid_distance: 'Choose how far you deliver, from 1 to 100 km.',
+  invalid_delivery: 'Choose who delivers your orders.',
+  invalid_coordinates: 'We could not read the place on the map. Place the pin again.',
+  invalid_address: 'Write the address of your shop.',
+  creed_delivers: 'A Creed rider delivers this order, so you do not need to choose one.',
+  invalid_commission: 'The commission must be between 0% and 30%.',
+  invalid_amount: 'Enter an amount.',
+  amount_over_balance: 'That is more than what is owed.',
+  'cannot credit yourself': 'You cannot give credit to your own account.',
+  'cannot pay yourself': 'You cannot record a payment to yourself.',
+  area_exists: 'An area with that name is already there.',
+  invalid_zone: 'Choose a zone.',
+  invalid_radius: 'The size of the area is not valid.',
+  invalid_list: 'We could not read that list. Check each line.',
+  signature_required: 'Please sign first.',
+  recipient_required: 'Enter the name of the person who received it.',
+  adult_declaration_required: 'Confirm that you are 18 or older.',
+  invalid_email: 'Enter a valid email address.',
+  too_many_riders: 'Your shop has the most riders it can have.',
+  unknown_reference: 'That payment was not found.',
   assignment_not_releasable: 'That delivery can no longer be released.',
   note_required: 'Please add a short note.',
   reason_required: 'Please give a short reason.',
@@ -116,19 +170,33 @@ const MESSAGES: Record<string, string> = {
   'cannot execute your own request': 'You cannot execute a refund you requested yourself.',
 }
 
-const CHECKOUT_PROBLEMS: Record<string, string> = {
-  vendor_unavailable: 'This vendor is not taking orders.',
-  vendor_closed: 'This vendor is closed right now.',
-  unavailable: 'An item in your cart is no longer available.',
-  out_of_stock: 'An item in your cart has run out of stock.',
-  invalid_quantity: 'A quantity in your cart is not allowed.',
-  invalid_option: 'A choice in your cart is no longer valid.',
-  option_unavailable: 'A choice in your cart is sold out.',
-  option_selection_invalid: 'An item in your cart needs its required options.',
-  delivery_point_invalid: 'Choose a delivery point.',
-  vendor_mismatch: 'Your cart mixes vendors. Remove items from one of them.',
-  no_rider: 'A shop in your cart has no delivery rider yet. Choose pickup for that shop.',
+const CHECKOUT_PROBLEMS: Record<string, string | ((p: CheckoutProblem) => string)> = {
+  vendor_unavailable: 'This shop is not taking orders.',
+  vendor_closed: 'This shop is closed right now. Remove its items, or come back when it opens.',
+  unavailable: (p) => `${named(p)} is no longer available. Remove it to continue.`,
+  out_of_stock: (p) =>
+    p.left ? `Only ${p.left} left of ${named(p)}.` : `${named(p)} is sold out. Remove it to continue.`,
+  invalid_quantity: (p) => `Change how many you want of ${named(p)}.`,
+  invalid_option: (p) => `A choice for ${named(p)} has changed. Remove it and add it again.`,
+  option_unavailable: (p) => `A choice for ${named(p)} is sold out. Remove it and choose again.`,
+  option_selection_invalid: (p) =>
+    `${named(p)} needs a choice, such as a size. Remove it and add it again.`,
+  address_missing: 'Add the address where this should be delivered.',
+  area_not_served: 'We do not deliver to this area yet. Choose another address or collect it.',
+  too_far: 'This address is too far for the shop. Choose another address or collect it.',
+  no_rider: 'This shop has no rider yet. Choose to collect it at the shop.',
+  below_minimum: 'The smallest order we can take is ₦150. Add something more.',
+  promo_unknown: 'That code does not exist. Check the spelling.',
+  promo_not_started: 'That code has not started yet.',
+  promo_expired: 'That code has ended.',
+  promo_used_up: 'That code has been used up.',
+  promo_already_used: 'You have already used that code.',
+  promo_first_order: 'That code is only for a first order.',
+  promo_wrong_shop: 'That code is for another shop.',
+  promo_min_spend: 'Your order is too small for that code.',
+  promo_needs_delivery: 'That code takes money off delivery, so choose delivery to use it.',
 }
+const named = (p: CheckoutProblem) => (p.name ? `“${p.name}”` : 'Something in your cart')
 
 export function friendlyDbError(
   error: DbError,
@@ -144,7 +212,20 @@ export function friendlyDbError(
   return fallback
 }
 
-export type CheckoutProblem = { code: string; item_id?: string; product_id?: string }
+export type CheckoutProblem = {
+  code: string
+  item_id?: string | null
+  product_id?: string
+  name?: string
+  left?: number
+  vendor_id?: string
+  area?: string
+}
+/** One problem in plain words: what is wrong and what to do about it. */
+export function describeProblem(p: CheckoutProblem): string {
+  const t = CHECKOUT_PROBLEMS[p.code]
+  return typeof t === 'function' ? t(p) : (t ?? 'Something in your order needs attention.')
+}
 export function parseProblems(details: string | null | undefined): CheckoutProblem[] {
   if (!details) return []
   try {
@@ -156,10 +237,6 @@ export function parseProblems(details: string | null | undefined): CheckoutProbl
     return []
   }
 }
-export function describeProblems(problems: CheckoutProblem[]): string[] {
-  return [
-    ...new Set(
-      problems.map((p) => CHECKOUT_PROBLEMS[p.code] ?? 'Something in your order needs attention.'),
-    ),
-  ]
-}
+export const describeProblems = (problems: CheckoutProblem[]): string[] => [
+  ...new Set(problems.map(describeProblem)),
+]

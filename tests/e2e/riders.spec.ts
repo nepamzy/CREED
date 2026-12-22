@@ -165,12 +165,12 @@ test('rider journey: apply -> approve -> terms -> Go Active -> accept -> handove
     timeout: 60000,
   })
   // the pins themselves must be drawn, not just the map box
-  await expect(c.locator('.afit-pin-rider')).toBeVisible({ timeout: 60000 })
-  await expect(c.locator('.afit-pin-destination')).toBeVisible()
+  await expect(c.locator('.creed-pin-rider')).toBeVisible({ timeout: 60000 })
+  await expect(c.locator('.creed-pin-destination')).toBeVisible()
   // the rider pin MOVES when the rider moves: its position relative to the (fixed) delivery flag changes
   const offset = async () => {
-    const rb = await c.locator('.afit-pin-rider').boundingBox()
-    const fb = await c.locator('.afit-pin-destination').boundingBox()
+    const rb = await c.locator('.creed-pin-rider').boundingBox()
+    const fb = await c.locator('.creed-pin-destination').boundingBox()
     return { dx: rb!.x - fb!.x, dy: rb!.y - fb!.y }
   }
   const before = await offset()
@@ -203,7 +203,7 @@ test('rider journey: apply -> approve -> terms -> Go Active -> accept -> handove
   expect(await status()).toBe('RIDER_ASSIGNED')
   await a11yClean(r, '/rider/jobs (scan)')
   // the rider scans it (the camera is replaced by a picture of that QR)
-  const qr = await QRCode.toDataURL(`afit-pickup:${code}`, { margin: 4, width: 400 })
+  const qr = await QRCode.toDataURL(`creed-pickup:${code}`, { margin: 4, width: 400 })
   await r.evaluate(async (url) => {
     const img = new Image()
     img.src = url
@@ -261,9 +261,9 @@ test('rider journey: apply -> approve -> terms -> Go Active -> accept -> handove
   await expect(r.getByText(/The customer is sharing where they are/)).toBeVisible({
     timeout: 30000,
   })
-  await expect(r.locator('.afit-pin-customer')).toBeVisible()
-  await expect(r.locator('.afit-pin-rider')).toBeVisible()
-  await expect(r.locator('.afit-pin-destination')).toBeVisible()
+  await expect(r.locator('.creed-pin-customer')).toBeVisible()
+  await expect(r.locator('.creed-pin-rider')).toBeVisible()
+  await expect(r.locator('.creed-pin-destination')).toBeVisible()
   await c.getByRole('button', { name: 'Stop sharing my location' }).click()
   await expect(c.getByText('Sharing stopped.')).toBeVisible()
   await r.reload()
@@ -274,7 +274,7 @@ test('rider journey: apply -> approve -> terms -> Go Active -> accept -> handove
   await c.reload()
   await expect(c.getByRole('button', { name: 'Share my location with my rider' })).toBeVisible()
   // ...but a customer who has allowed location and has not switched it off is shared automatically
-  await c.evaluate(() => localStorage.removeItem('afit-share-location'))
+  await c.evaluate(() => localStorage.removeItem('creed-share-location'))
   await c.reload()
   await expect(c.getByText('Your rider can see where you are.', { exact: true })).toBeVisible({
     timeout: 30000,

@@ -19,7 +19,7 @@ export function CustomerDeliveryQr({ orderId }: { orderId: string }) {
       <CustomerScanButton label="Scan the rider’s QR code" />
       <Button
         type="button"
-        variant="gold"
+        variant="fresh"
         disabled={pending}
         onClick={() => start(async () => setQr(await customerOpenDeliveryQrAction(orderId)))}
       >

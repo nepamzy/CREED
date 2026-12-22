@@ -91,7 +91,7 @@ export default async function VendorHome() {
                   ? 'Waiting for approval'
                   : 'Suspended'}
             </Badge>
-            <ButtonLink href="/vendor/catalogue/new" variant="gold">
+            <ButtonLink href="/vendor/catalogue/new" variant="fresh">
               Add an item
             </ButtonLink>
           </>
@@ -131,11 +131,11 @@ export default async function VendorHome() {
 
       <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Card>
-          <h2 className="mb-2 text-lg font-extrabold text-navy-900">Orders, last 14 days</h2>
+          <h2 className="mb-2 text-lg font-extrabold text-plum-900">Orders, last 14 days</h2>
           <BarChart data={chart} label="Paid orders per day, last 14 days" />
         </Card>
         <Card className="space-y-3">
-          <h2 className="text-lg font-extrabold text-navy-900">Shop status</h2>
+          <h2 className="text-lg font-extrabold text-plum-900">Shop status</h2>
           <p>
             {vendor.status === 'pending'
               ? 'Your shop is waiting for final approval. Customers cannot see it or order yet.'
@@ -189,7 +189,7 @@ export default async function VendorHome() {
               >
                 <span className="text-sm font-semibold text-muted">{label}</span>
                 <span
-                  className={`text-2xl font-extrabold ${n > 0 ? 'text-navy-900' : 'text-muted'}`}
+                  className={`text-2xl font-extrabold ${n > 0 ? 'text-plum-900' : 'text-muted'}`}
                 >
                   {n}
                 </span>

@@ -11,7 +11,6 @@ export type AppRole =
   | 'support_agent'
   | 'finance_admin'
   | 'platform_admin'
-  | 'cofounder'
 
 export const ALL_ROLES: AppRole[] = [
   'customer',
@@ -21,16 +20,12 @@ export const ALL_ROLES: AppRole[] = [
   'support_agent',
   'finance_admin',
   'platform_admin',
-  'cofounder',
 ]
 /**
  * Staff roles must use the second sign-in step (mirrors the DB). Everyone else may switch it on from their
  * account page; once they have, it is enforced for them too.
  */
 export const isPrivilegedRole = (r: AppRole) =>
-  r === 'platform_admin' || r === 'finance_admin' || r === 'support_agent' || r === 'cofounder'
-
-const isAdminRole = (r: AppRole) =>
   r === 'platform_admin' || r === 'finance_admin' || r === 'support_agent'
 
 /** Roles that belong to a shop or a rider. An account holding one of these lives in that area, not in the customer area. */
@@ -38,11 +33,10 @@ export const isBusinessRole = (r: AppRole) =>
   r === 'vendor_owner' || r === 'vendor_staff' || r === 'rider'
 
 /** Which interface a person works in. Exactly one, so a shop or a rider never lands on the customer screens. */
-export type Experience = 'admin' | 'cofounder' | 'vendor' | 'rider' | 'customer'
+export type Experience = 'admin' | 'vendor' | 'rider' | 'customer'
 
 export const experienceOf = (who: Pick<Principal, 'roles'>): Experience => {
-  if (who.roles.some(isAdminRole)) return 'admin'
-  if (who.roles.includes('cofounder')) return 'cofounder'
+  if (who.roles.some(isPrivilegedRole)) return 'admin'
   if (who.roles.some((r) => r === 'vendor_owner' || r === 'vendor_staff')) return 'vendor'
   if (who.roles.includes('rider')) return 'rider'
   return 'customer'
@@ -52,10 +46,9 @@ export const experienceOf = (who: Pick<Principal, 'roles'>): Experience => {
 export const homeFor = (e: Experience): string =>
   ({
     admin: '/admin',
-    cofounder: '/cofounder',
     vendor: '/vendor',
     rider: '/rider',
-    customer: '/products',
+    customer: '/',
   })[e]
 
 export type Principal = {
@@ -136,8 +129,6 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
     requirement: { roles: ['platform_admin', 'support_agent'], aal: 'aal2' },
   },
   { prefix: '/admin/roles', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
-  { prefix: '/admin/cofounder', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
-  { prefix: '/cofounder', requirement: { roles: ['cofounder'], aal: 'aal2' } },
   { prefix: '/admin/applications', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/vendors', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/delivery-points', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
@@ -175,15 +166,20 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
     requirement: { roles: ['platform_admin', 'finance_admin'], aal: 'aal2' },
   },
   {
-    prefix: '/admin/payouts',
+    prefix: '/admin/growth',
     requirement: { roles: ['platform_admin', 'finance_admin'], aal: 'aal2' },
   },
   {
-    prefix: '/admin/delivery-fee-payments',
+    prefix: '/admin/rider-pay',
     requirement: { roles: ['platform_admin', 'finance_admin'], aal: 'aal2' },
   },
+  {
+    prefix: '/admin/shop-pay',
+    requirement: { roles: ['platform_admin', 'finance_admin'], aal: 'aal2' },
+  },
+  { prefix: '/admin/offers', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  { prefix: '/admin/areas', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/settings', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
-  { prefix: '/admin/legal-drafts', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/jobs', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   {
     prefix: '/admin/audit',
@@ -196,16 +192,15 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
   { prefix: '/vendor', requirement: { roles: ['vendor_owner', 'vendor_staff'], aal: 'aal2' } },
   { prefix: '/rider', requirement: { roles: ['rider'], aal: 'aal2' } },
   { prefix: '/orders', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
-  // The cart is usable at aal1 by plain customers (privileged accounts are lifted to aal2 by decideAccess);
-  // checkout, vendor applications and everything that creates orders need aal2.
-  { prefix: '/cart', requirement: { roles: ['customer'], aal: 'aal1', customerOnly: true } },
+  // The cart is open to everyone (a visitor's cart lives in a cookie). Checkout, applications and everything that creates
+  // orders need a signed-in customer.
   { prefix: '/confirm', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/checkout', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/apply', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/rider-apply', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/account', requirement: { aal: 'aal2' } },
   // Customer-only parts of the account: a shop or a rider has its own profile and settings instead.
-  ...['wishlist', 'addresses', 'receipts'].map((p) => ({
+  ...['wishlist', 'addresses', 'receipts', 'rewards'].map((p) => ({
     prefix: `/account/${p}`,
     requirement: { aal: 'aal2' as const, customerOnly: true },
   })),

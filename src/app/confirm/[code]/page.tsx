@@ -53,7 +53,7 @@ export default async function ConfirmByQr({ params }: { params: Promise<{ code: 
             action={confirmDeliveryByQrAction}
             submitLabel="Yes, I received my order"
             pendingLabel="Confirming…"
-            variant="gold"
+            variant="fresh"
           >
             <input type="hidden" name="orderId" value={order.id} />
             <input type="hidden" name="token" value={token} />

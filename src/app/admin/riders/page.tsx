@@ -31,7 +31,7 @@ export default async function Riders() {
         subtitle="Approve applications and suspend riders. Every decision is recorded."
       />
       <section aria-labelledby="pending" className="mb-8 space-y-3">
-        <h2 id="pending" className="text-lg font-extrabold text-navy-900">
+        <h2 id="pending" className="text-lg font-extrabold text-plum-900">
           Waiting for review
         </h2>
         {pending.length === 0 ? (
@@ -53,7 +53,7 @@ export default async function Riders() {
         )}
       </section>
       <section aria-labelledby="all" className="space-y-3">
-        <h2 id="all" className="text-lg font-extrabold text-navy-900">
+        <h2 id="all" className="text-lg font-extrabold text-plum-900">
           Riders
         </h2>
         {riders.length === 0 ? (
@@ -67,12 +67,12 @@ export default async function Riders() {
                     {hasCard.has(r.user_id) ? (
                       <IdFrontThumb userId={r.user_id} kind="rider" />
                     ) : (
-                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-navy-900 text-gold-400">
+                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-plum-900 text-cuke-400">
                         <Icon name="bike" size={22} />
                       </span>
                     )}
                     <p className="flex flex-wrap items-center gap-2">
-                      <span className="font-extrabold text-navy-900">{r.full_name}</span>
+                      <span className="font-extrabold text-plum-900">{r.full_name}</span>
                       <StatusBadge
                         status={r.status === 'approved' ? 'active' : 'suspended'}
                         label={r.status === 'approved' ? 'Approved' : 'Suspended'}

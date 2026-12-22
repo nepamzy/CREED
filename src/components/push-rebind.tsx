@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { keyBytes } from '@/lib/use-push'
 import { syncPushSubscriptionAction } from '@/server/modules/engagement/actions'
 
-const KEY = 'afit-push-sync'
+const KEY = 'creed-push-sync'
 const EVERY_MS = 30 * 60_000
 
 /**

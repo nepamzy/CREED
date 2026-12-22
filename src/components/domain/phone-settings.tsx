@@ -96,7 +96,7 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
   return (
     <div className="space-y-5">
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-navy-900">Phone alerts</h2>
+        <h2 className="text-lg font-extrabold text-plum-900">Phone alerts</h2>
         <p className="text-sm text-muted">
           Get a buzz on this phone when an order moves. {pushWords(push.phase)}.
         </p>
@@ -111,7 +111,7 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
         ) : (
           <Button
             type="button"
-            variant="gold"
+            variant="fresh"
             onClick={push.turnOn}
             disabled={push.phase === 'working'}
           >
@@ -125,17 +125,17 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
         )}
       </Card>
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-navy-900">The app</h2>
+        <h2 className="text-lg font-extrabold text-plum-900">The app</h2>
         {installed ? (
           <p className="font-semibold">✓ The app is on this phone.</p>
         ) : (
-          <Button type="button" variant="gold" onClick={install}>
+          <Button type="button" variant="fresh" onClick={install}>
             Download app
           </Button>
         )}
       </Card>
       <Card className="space-y-2">
-        <h2 className="text-lg font-extrabold text-navy-900">Location</h2>
+        <h2 className="text-lg font-extrabold text-plum-900">Location</h2>
         <p className="text-sm text-muted">
           Riders use this to show where they are; shops and customers only need it for delivery
           screens.
@@ -143,7 +143,7 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
         {perm === 'granted' ? (
           <p className="font-semibold">✓ Location is allowed.</p>
         ) : (
-          <Button type="button" variant="gold" onClick={askLocation} disabled={busy}>
+          <Button type="button" variant="fresh" onClick={askLocation} disabled={busy}>
             {busy ? 'Waiting for your phone…' : '📍 Allow location'}
           </Button>
         )}

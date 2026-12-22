@@ -5,7 +5,7 @@ import {
   savePushSubscriptionAction,
 } from '@/server/modules/engagement/actions'
 
-const CHANGE = 'afit-push-change'
+const CHANGE = 'creed-push-change'
 export type PushPhase = 'checking' | 'unsupported' | 'blocked' | 'off' | 'on' | 'working' | 'signin'
 
 export function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
@@ -121,7 +121,7 @@ export function pushWords(phase: PushPhase): string {
     case 'blocked':
       return 'Your phone has blocked alerts for this site. Open phone settings, then Site settings, to allow them.'
     case 'unsupported':
-      return 'This browser cannot show phone alerts. On an iPhone, add AFIT Market to your Home Screen first.'
+      return 'This browser cannot show phone alerts. On an iPhone, add Creed to your Home Screen first.'
     case 'signin':
       return 'Please sign in first, then turn on alerts.'
     case 'working':

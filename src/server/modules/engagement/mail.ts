@@ -24,7 +24,7 @@ export function mailConfig(
   if (apiKey.length < 20 || !EMAIL.test(from)) return null
   const replyTo = (env.MAIL_REPLY_TO ?? '').trim()
   const fromName =
-    (env.MAIL_FROM_NAME ?? '').replace(CONTROL, ' ').trim().slice(0, 40) || 'AFIT Market'
+    (env.MAIL_FROM_NAME ?? '').replace(CONTROL, ' ').trim().slice(0, 40) || 'Creed'
   return { apiKey, from, fromName, replyTo: EMAIL.test(replyTo) ? replyTo : from }
 }
 

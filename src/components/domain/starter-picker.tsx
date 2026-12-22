@@ -22,7 +22,7 @@ export function StarterPicker({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 id="starter-title" className="text-lg font-extrabold text-navy-900">
+          <h2 id="starter-title" className="text-lg font-extrabold text-plum-900">
             Start from a popular item
           </h2>
           <p className="text-sm text-muted">
@@ -75,7 +75,7 @@ export function StarterPicker({
                           }}
                         />
                       )}
-                      <span className="p-2 text-sm font-bold text-navy-900">{item.name}</span>
+                      <span className="p-2 text-sm font-bold text-plum-900">{item.name}</span>
                     </button>
                   </li>
                 ))}

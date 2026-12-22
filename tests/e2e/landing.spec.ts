@@ -13,7 +13,7 @@ test('the landing page: illustrated people, interactive tabs and order walk-thro
   await a11yClean(page, '/ (landing)')
 
   // the three people are in the page
-  const tabs = page.getByRole('tablist', { name: 'Who is AFIT Market for?' })
+  const tabs = page.getByRole('tablist', { name: 'Who is Creed for?' })
   await expect(tabs.getByRole('tab')).toHaveCount(3)
   await expect(tabs.getByRole('tab', { selected: true })).toContainText('I want to order')
   await expect(page.getByRole('tabpanel')).toContainText('Order from campus shops')

@@ -49,7 +49,7 @@ export default async function VendorsAdmin({
         actions={
           <Link
             href="/admin/applications"
-            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-navy-900 hover:bg-brand-50"
+            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-plum-900 hover:bg-brand-50"
           >
             Review applications
           </Link>
@@ -90,14 +90,14 @@ export default async function VendorsAdmin({
               data-testid="vendor-row"
             >
               <div className="flex items-start gap-3">
-                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-navy-900 text-gold-400">
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-plum-900 text-cuke-400">
                   <Icon name="store" size={24} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <Link
                       href={`/vendors/${v.slug}`}
-                      className="text-lg font-extrabold text-navy-900 hover:underline"
+                      className="text-lg font-extrabold text-plum-900 hover:underline"
                     >
                       {v.name}
                     </Link>

@@ -118,7 +118,7 @@ export default async function AdminOrders({
           {
             header: 'Customer',
             cell: (o) => (
-              <span className="font-extrabold text-navy-900">
+              <span className="font-extrabold text-plum-900">
                 {names.get(o.customer_id) ?? 'Customer'}
               </span>
             ),

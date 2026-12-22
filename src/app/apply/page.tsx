@@ -10,7 +10,7 @@ import { redirect } from 'next/navigation'
 import { startShopFromSignup } from '@/server/modules/vendors-and-catalogue/shop-from-signup'
 import { listCategories } from '@/server/modules/vendors-and-catalogue/public'
 
-export const metadata: Metadata = { title: 'Sell on AFIT Market' }
+export const metadata: Metadata = { title: 'Sell on Creed' }
 
 export default async function ApplyPage() {
   const sb = await createSupabaseServerClient()
@@ -60,9 +60,9 @@ export default async function ApplyPage() {
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Sell on AFIT Market' }]}
-        title="Sell on AFIT Market"
-        subtitle="Apply to sell on AFIT Market"
+        breadcrumbs={[{ label: 'Account', href: '/account' }, { label: 'Sell on Creed' }]}
+        title="Sell on Creed"
+        subtitle="Apply to sell on Creed"
       />
       {mine ? (
         <Card>

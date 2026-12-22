@@ -51,7 +51,7 @@ export default async function RiderPayments() {
         />
       </MetricGrid>
       <div className="mb-5 max-w-3xl">
-        <RiderFreeNotice extra="When a delivery fee is not collected with the online payment, the customer pays you directly and you confirm when it arrives. Your confirmation is manual: AFIT Market does not verify bank transfers." />
+        <RiderFreeNotice extra="When a delivery fee is not collected with the online payment, the customer pays you directly and you confirm when it arrives. Your confirmation is manual: Creed does not verify bank transfers." />
       </div>
       <section aria-labelledby="bank" className="mb-6 max-w-3xl space-y-3">
         <h2 id="bank" className="text-lg font-bold">

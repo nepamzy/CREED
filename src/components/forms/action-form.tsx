@@ -13,6 +13,7 @@ export function ActionForm({
   className,
   hideSubmit,
   variant,
+  size,
 }: {
   action: (prev: ActionState, fd: FormData) => Promise<ActionState>
   children: ReactNode
@@ -20,8 +21,9 @@ export function ActionForm({
   pendingLabel?: string
   className?: string
   hideSubmit?: boolean
-  /** The main action of a screen may use the gold button. */
-  variant?: 'primary' | 'gold'
+  /** `fresh` is the green button for saying yes to money or goods. */
+  variant?: 'primary' | 'secondary' | 'fresh' | 'danger'
+  size?: 'sm' | 'md' | 'lg'
 }) {
   const [state, formAction, pending] = useActionState(action, {} as ActionState)
   return (
@@ -29,7 +31,7 @@ export function ActionForm({
       {state.error && (
         <p
           role="alert"
-          className="rounded-[var(--radius-control)] bg-danger-50 px-3 py-2 font-medium text-danger-700"
+          className="rounded-2xl bg-danger-50 px-4 py-3 font-semibold text-danger-700"
         >
           {state.error}
         </p>
@@ -37,14 +39,20 @@ export function ActionForm({
       {state.message && (
         <p
           role="status"
-          className="rounded-[var(--radius-control)] bg-success-50 px-3 py-2 font-medium text-success-700"
+          className="rounded-2xl bg-success-50 px-4 py-3 font-semibold text-success-700"
         >
           {state.message}
         </p>
       )}
       {children}
       {!hideSubmit && (
-        <Button type="submit" variant={variant} disabled={pending}>
+        <Button
+          type="submit"
+          variant={variant}
+          size={size}
+          disabled={pending}
+          className={size === 'lg' ? 'w-full' : undefined}
+        >
           {pending ? pendingLabel : submitLabel}
         </Button>
       )}
