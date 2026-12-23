@@ -2,20 +2,15 @@ import 'server-only'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { serverEnv } from '@/lib/env'
-
-/** Cookie options: the browser never talks to Supabase directly, so session cookies are HttpOnly. */
-export const SESSION_COOKIE_OPTIONS = {
-  httpOnly: true,
-  sameSite: 'lax' as const,
-  secure: process.env.NODE_ENV === 'production',
-  path: '/',
-}
+import { doorHeaders, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from './shared'
 
 /** Supabase client acting AS THE SIGNED-IN USER (RLS applies). */
 export async function createSupabaseServerClient() {
   const store = await cookies()
   const env = serverEnv()
   return createServerClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, {
+    cookieOptions: { name: SESSION_COOKIE },
+    global: { headers: doorHeaders() },
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {

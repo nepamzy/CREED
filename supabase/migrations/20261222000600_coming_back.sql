@@ -68,18 +68,12 @@ begin
   return jsonb_build_object('following', v_on, 'followers', (select count(*) from public.shop_follows where vendor_id = p_vendor));
 end $$;
 
-create function public.shop_follow_state(p_vendor uuid) returns jsonb
-language sql stable security definer set search_path to '' as $$
-  select jsonb_build_object('following', exists (select 1 from public.shop_follows f where f.vendor_id = p_vendor and f.user_id = (select auth.uid())),
-                            'followers', (select count(*) from public.shop_follows f where f.vendor_id = p_vendor))
-$$;
-
 create function public.my_followed_shops(p_area uuid default null) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
-declare v_actor uuid := app_private.require_customer(); v_pt record;
+declare v_actor uuid := app_private.require_customer(); v_ids uuid[];
 begin
-  select * into v_pt from app_private.area_point(p_area);
-  return coalesce((select jsonb_agg(app_private.shop_card(v.id, v_pt.lat, v_pt.lng) order by f.created_at desc) from public.shop_follows f join public.vendors v on v.id = f.vendor_id and v.status = 'approved' where f.user_id = v_actor), '[]'::jsonb);
+  v_ids := array(select f.vendor_id from public.shop_follows f where f.user_id = v_actor order by f.created_at desc limit 500);
+  return app_private.shop_cards(v_ids, app_private.shops_here(p_area, v_ids));
 end $$;
 
 -- ---------------------------------------------------------------- news about products
@@ -284,7 +278,6 @@ language sql immutable set search_path to '' as $$
   select * from (values ('expire-orders', 1560), ('process-notifications', 1560), ('purge-location', 1560), ('settle-refunds', 1560), ('cart-reminders', 1560)) as v(job, max_age_minutes)
 $$;
 
-grant execute on function public.shop_follow_state(uuid) to anon, authenticated;
 grant execute on function public.set_offers_preference(boolean), public.shop_follow_toggle(uuid), public.my_followed_shops(uuid), public.boost_list(uuid), public.boost_prepare(uuid, integer),
   public.boost_from_balance(uuid, integer), public.boost_stop(uuid) to authenticated;
 grant execute on function public.cart_reminders_run(), public.birthdays_run(), public.boost_tap(uuid), public.payment_apply_event(text, text, text, bigint, text, jsonb) to service_role;

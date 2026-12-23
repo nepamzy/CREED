@@ -2,8 +2,7 @@ import type { ReactNode } from 'react'
 import { AppShell } from '@/components/shells/app-shell'
 import { VENDOR_NAV } from '@/components/shells/nav-config'
 import { Alert } from '@/components/ui/alert'
-import { enforceRoutePolicy } from '@/server/modules/identity-and-access/guard'
-import { signedInEmail } from '@/server/modules/identity-and-access/session'
+import { enforceRoutePolicy, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export default async function Layout({ children }: { children: ReactNode }) {

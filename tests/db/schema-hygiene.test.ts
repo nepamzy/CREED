@@ -36,7 +36,6 @@ describe('schema hygiene (asserted from the catalog)', () => {
     'product_cards',
     'referral_check',
     'search_suggest',
-    'shop_follow_state',
     'sitemap_entries',
   ].map((name) => `public.${name}`)
   it('no function in public/app_private is executable by PUBLIC or anon, except the public read allowlist', async () => {

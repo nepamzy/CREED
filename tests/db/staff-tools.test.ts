@@ -237,8 +237,8 @@ describe('saved items and the address book', () => {
       const shop = await mkVendor(c)
       const p1 = await mkProduct(c, shop.id)
       expect(await json(c, AAL2(u), `select public.wishlist_toggle($1) r`, [p1])).toBe(true)
-      expect(await json(c, AAL2(u), `select public.wishlist_ids() r`)).toEqual([p1])
-      expect(await json(c, AAL2(other), `select public.wishlist_ids() r`)).toEqual([])
+      expect((await json(c, AAL2(u), `select public.who_am_i() r`)).saved).toEqual([p1])
+      expect((await json(c, AAL2(other), `select public.who_am_i() r`)).saved).toEqual([])
       expect(
         (await json(c, AAL2(u), `select public.wishlist_list() r`)).map(
           (x: { id: string }) => x.id,

@@ -1,6 +1,7 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
 import { serverEnv, serviceEnv } from '@/lib/env'
+import { doorHeaders } from './shared'
 
 /**
  * Service-role client (bypasses RLS). SERVER ONLY, used for audited security helpers
@@ -9,5 +10,6 @@ import { serverEnv, serviceEnv } from '@/lib/env'
 export function createSupabaseServiceClient() {
   return createClient(serverEnv().SUPABASE_URL, serviceEnv().SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: doorHeaders() },
   })
 }

@@ -1,8 +1,9 @@
 import 'server-only'
-import { refresh, updateTag } from 'next/cache'
+import { refresh } from 'next/cache'
+import { forget, forgetNowAndThen } from '@/server/kept'
 import { failed, gate, type ActionState } from '@/server/modules/shared/action-helpers'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
-import { CATALOGUE_TAG } from '@/server/modules/shop/queries'
+import { CATALOGUE_TAG, itemTag, PAGES_TAG, shopTag } from '@/server/modules/shop/queries'
 import { getMyVendor } from './vendor-queries'
 import type { MyVendor } from './types'
 
@@ -25,9 +26,14 @@ export async function myShop(
   return { shop, userId: g.who.userId! }
 }
 
-/** After a change customers can see: the shop front forgets what it remembered, and this page shows the new state. */
-export function shopChanged() {
-  updateTag(CATALOGUE_TAG)
+/**
+ * After a change customers can see: Creed forgets what it kept about it, and this page shows the new state. Name the items when only items
+ * changed; without them it was the shop itself, which every one of its items shows.
+ */
+export function shopChanged(shop?: { slug: string }, ...items: string[]) {
+  if (shop && items.length) forget(shopTag(shop.slug), ...items.map(itemTag))
+  else forget(PAGES_TAG)
+  forgetNowAndThen(CATALOGUE_TAG)
   refresh()
 }
 

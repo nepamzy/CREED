@@ -18,11 +18,6 @@ export type OrderReviewState = {
   reason?: 'already_reviewed' | 'own_shop' | 'not_finished'
   review?: { rating: number; comment: string | null; status: string }
 }
-export type PublicReviews = {
-  count: number
-  average_tenths: number | null
-  reviews: { id: string; rating: number; comment: string | null; created_at: string }[]
-}
 export type ReviewReportRow = {
   id: string
   review_id: string
@@ -67,9 +62,6 @@ export const listNotifications = (page = 1, unreadOnly = false) =>
     p_offset: (page - 1) * PAGE_SIZE,
     p_unread_only: unreadOnly,
   })
-export const unreadCount = async () =>
-  (await orElse(rpc<NotificationPage>('list_my_notifications', { p_limit: 1, p_offset: 0 }), null))
-    ?.unread ?? 0
 export const getNotificationPreferences = async () =>
   (await rpc<{ email_enabled: boolean; offers_enabled: boolean }>(
     'get_notification_preferences',
@@ -79,12 +71,10 @@ export const myOrderReview = (order: string) =>
   uuid.safeParse(order).success
     ? rpc<OrderReviewState>('my_order_review', { p_order: order })
     : null
-export const vendorReviews = (slug: string, page = 1) =>
-  rpc<PublicReviews>('get_vendor_reviews', {
-    p_slug: slug,
-    p_limit: 10,
-    p_offset: (page - 1) * 10,
-  })
+/** What an open page is compared with: see `page_stamp` in the database. */
+export const pageStamp = async (page: 'order' | 'shop' | 'rider', id?: string) =>
+  (await orElse(rpc<{ page: string | null }>('pulse', { p_page: page, p_id: id ?? null }), null))
+    ?.page ?? null
 
 export const listReviewReports = async (status: string | null, page = 1) =>
   (await rpc<{ total: number; rows: ReviewReportRow[] }>('staff_list_review_reports', {

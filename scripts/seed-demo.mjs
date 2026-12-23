@@ -16,6 +16,7 @@ if (!local.test(url) || !local.test(dbUrl)) {
   process.exit(1)
 }
 const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  global: { headers: { 'x-creed-door': process.env.SUPABASE_DOOR_KEY ?? '' } },
   auth: { persistSession: false, autoRefreshToken: false },
 })
 const db = new pg.Client({ connectionString: dbUrl })

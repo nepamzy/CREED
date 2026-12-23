@@ -12,6 +12,8 @@ import { OrderingNotice } from '@/components/domain/ordering-notice'
 import { PushRebind } from '@/components/push-rebind'
 import { NotificationSound } from '@/components/notification-sound'
 import { pushConfig } from '@/server/modules/engagement/push'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
+import { experienceOf } from '@/server/modules/identity-and-access/policy'
 import { ToastProvider } from '@/components/ui/toast'
 import { siteUrl } from '@/lib/site'
 import './globals.css'
@@ -46,6 +48,7 @@ export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width'
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection() // CSP nonces require per-request (dynamic) rendering
+  const me = await loadMe()
   // every page is set in these two; named only in the stylesheet they would start one trip later
   for (const letters of ['archivo-latin', 'unbounded-latin'])
     preload(`/fonts/${letters}.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
@@ -64,8 +67,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
         <OrderingNotice />
         <OfflineBanner />
-        <NotificationSound />
-        <PushRebind publicKey={pushConfig()?.publicKey ?? null} />
+        <NotificationSound
+          signedIn={me.who.authenticated}
+          newest={me.bell}
+          // a new order or a new job is worth asking for more often than a message to a customer
+          everySeconds={experienceOf(me.who) === 'customer' ? 60 : 30}
+        />
+        <PushRebind publicKey={pushConfig()?.publicKey ?? null} viewer={me.viewer} />
         <RegisterServiceWorker />
         <ToastProvider>{children}</ToastProvider>
         <Analytics />

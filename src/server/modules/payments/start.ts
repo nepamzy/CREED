@@ -7,6 +7,7 @@ import { siteUrl } from '@/lib/site'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
+import { signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { initializeTransaction } from './paystack'
 import { buildSplit, describeSplit } from './split'
@@ -63,10 +64,10 @@ async function startPayment(prep: Prep, email: string): Promise<string> {
 
 async function open(prep: Prep): Promise<PayStart> {
   if (belowMinimum(Number(prep.amount_kobo))) return { error: MIN_ORDER_MESSAGE }
-  const { data } = await (await createSupabaseServerClient()).auth.getUser()
-  if (!data.user?.email) return { error: 'Please sign in again.' }
+  const email = await signedInEmail()
+  if (!email) return { error: 'Please sign in again.' }
   try {
-    return { url: await startPayment(prep, data.user.email) }
+    return { url: await startPayment(prep, email) }
   } catch (e) {
     logger.error('paystack initialize failed', { err: String(e) })
     return { error: UNREACHABLE }

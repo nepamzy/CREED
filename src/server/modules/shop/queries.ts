@@ -1,5 +1,4 @@
 import 'server-only'
-import { unstable_cache } from 'next/cache'
 import { after } from 'next/server'
 import { cache } from 'react'
 import { z } from 'zod'
@@ -7,9 +6,10 @@ import { logger } from '@/lib/logger'
 import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { kept } from '@/server/kept'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { crowdLimit } from '@/server/modules/identity-and-access/security'
-import type { Filters } from './filters'
+import { type Filters, parseFilters } from './filters'
 import type {
   Area,
   Category,
@@ -17,17 +17,21 @@ import type {
   HomeFeed,
   ProductCard,
   ProductPage,
+  PublicReviews,
   ShopCard,
   ShopPage,
   Suggestions,
 } from './types'
 
 export const PAGE_SIZE = 24
-/** Everything cached here carries this tag. Shop actions clear it, so a shop sees its own change at once. */
+/** The lists of the whole town: front page, all items, all shops, categories, suggestions. */
 export const CATALOGUE_TAG = 'catalogue'
+/** Every page of one shop or one item. A shop's own pages also carry its name, so a change empties only what it touches. */
+export const PAGES_TAG = 'pages'
+export const shopTag = (slug: string) => `shop:${slug}`
+export const itemTag = (id: string) => `item:${id}`
 /** Settings the owner can change; the settings page clears it. */
 export const FACTS_TAG = 'facts'
-const seconds = (n: number) => (process.env.APP_ENV === 'local' ? 1 : n)
 
 async function publicRpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await createSupabasePublicClient().rpc(fn, args)
@@ -44,34 +48,59 @@ async function safe<T>(run: () => Promise<T>): Promise<T | null> {
   }
 }
 
-const cachedAreas = unstable_cache(() => publicRpc<Area[]>('list_areas', {}), ['areas'], {
-  tags: ['areas'],
-  revalidate: seconds(300),
-})
-const cachedCategories = unstable_cache(
-  () => publicRpc<Category[]>('list_categories', {}),
-  ['categories'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(120) },
+const cachedAreas = kept('areas', { fresh: 300, longest: 3600, tags: () => ['areas'] }, () =>
+  publicRpc<Area[]>('list_areas', {}),
 )
-const cachedFacts = unstable_cache(() => publicRpc<Facts>('creed_facts', {}), ['facts'], {
-  tags: [FACTS_TAG],
-  revalidate: seconds(60),
-})
-const cachedHome = unstable_cache(
+const cachedCategories = kept(
+  'categories',
+  { fresh: 300, longest: 3600, tags: () => [CATALOGUE_TAG] },
+  () => publicRpc<Category[]>('list_categories', {}),
+)
+const cachedFacts = kept('facts', { fresh: 60, longest: 600, tags: () => [FACTS_TAG] }, () =>
+  publicRpc<Facts>('creed_facts', {}),
+)
+const cachedHome = kept(
+  'home',
+  { fresh: 60, longest: 300, tags: () => [CATALOGUE_TAG] },
   (area: string | null) => publicRpc<HomeFeed>('home_feed', { p_area: area }),
-  ['home'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(60) },
 )
 type Page<T> = { items: T[]; more: boolean; close?: boolean }
-const cachedBrowse = unstable_cache(
+const cachedBrowse = kept(
+  'browse',
+  {
+    fresh: 60,
+    longest: 300,
+    tags: ([args]) => (args.p_shop ? [PAGES_TAG, shopTag(String(args.p_shop))] : [CATALOGUE_TAG]),
+  },
   (args: Record<string, unknown>) => publicRpc<Page<ProductCard>>('browse_products', args),
-  ['browse'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(30) },
 )
-const cachedShops = unstable_cache(
+const cachedShops = kept(
+  'shops',
+  { fresh: 60, longest: 300, tags: () => [CATALOGUE_TAG] },
   (args: Record<string, unknown>) => publicRpc<Page<ShopCard>>('browse_vendors', args),
-  ['shops'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(30) },
+)
+const cachedProduct = kept(
+  'product',
+  { fresh: 60, longest: 120, tags: ([id]) => [PAGES_TAG, itemTag(id)] },
+  (id: string, area: string | null) =>
+    publicRpc<Omit<ProductPage, 'similar'> | null>('get_product', { p_product: id, p_area: area }),
+)
+const cachedShop = kept(
+  'shop',
+  { fresh: 60, longest: 120, tags: ([slug]) => [PAGES_TAG, shopTag(slug)] },
+  (slug: string, area: string | null) =>
+    publicRpc<ShopPage | null>('get_shop', { p_slug: slug, p_area: area }),
+)
+const REVIEWS = 10
+const cachedReviews = kept(
+  'reviews',
+  { fresh: 60, longest: 300, tags: ([slug]) => [PAGES_TAG, shopTag(slug)] },
+  (slug: string, page: number) =>
+    publicRpc<PublicReviews | null>('get_vendor_reviews', {
+      p_slug: slug,
+      p_limit: REVIEWS,
+      p_offset: (page - 1) * REVIEWS,
+    }),
 )
 
 type SitemapPart = {
@@ -79,10 +108,10 @@ type SitemapPart = {
   shops: { slug: string; at: string }[]
   products: { id: string; at: string }[]
 }
-const cachedSitemap = unstable_cache(
+const cachedSitemap = kept(
+  'sitemap',
+  { fresh: 3600, longest: 86400, tags: () => ['sitemap'] },
   (part: number) => publicRpc<Partial<SitemapPart>>('sitemap_entries', { p_part: part }),
-  ['sitemap'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(3600) },
 )
 /** For search engines. Part 0 has the shops and says how many parts of items there are; part 1 and up have the items. */
 export const sitemapPart = async (part: number): Promise<SitemapPart> => ({
@@ -143,35 +172,41 @@ export const browseShops = (f: Filters, area: string | null, size = PAGE_SIZE) =
   )
 
 /** One item with everything its page shows. Read once per request, also for the page's title and preview picture. */
-export const getProduct = cache(async (id: string, area: string | null) =>
-  z.uuid().safeParse(id).success
-    ? safe(() => publicRpc<ProductPage | null>('get_product', { p_product: id, p_area: area }))
-    : null,
+export const getProduct = cache(
+  async (id: string, area: string | null): Promise<ProductPage | null> => {
+    if (!z.uuid().safeParse(id).success) return null
+    const page = await safe(() => cachedProduct(id, area))
+    if (!page) return null
+    // what is similar: the first of its category, a list that everybody who looks around in that category shares
+    const like = await browse(parseFilters({ category: page.product.category ?? undefined }), area)
+    return {
+      ...page,
+      similar: (like?.items ?? []).filter((x) => x.shop_slug !== page.shop.slug).slice(0, 8),
+    }
+  },
 )
 export const getShop = cache(async (slug: string, area: string | null) =>
-  /^[a-z0-9-]{2,80}$/.test(slug)
-    ? safe(() => publicRpc<ShopPage | null>('get_shop', { p_slug: slug, p_area: area }))
-    : null,
+  /^[a-z0-9-]{2,80}$/.test(slug) ? safe(() => cachedShop(slug, area)) : null,
 )
+export const shopReviews = (slug: string, page = 1) => safe(() => cachedReviews(slug, page))
 export const productCards = (ids: string[], area: string | null) =>
   safe(() => publicRpc<ProductCard[]>('product_cards', { p_ids: ids.slice(0, 24), p_area: area }))
 
-export const suggest = unstable_cache(
+export const suggest = kept(
+  'suggest',
+  { fresh: 120, longest: 600, tags: () => [CATALOGUE_TAG] },
   (q: string) => publicRpc<Suggestions>('search_suggest', { p_q: q }),
-  ['suggest'],
-  { tags: [CATALOGUE_TAG], revalidate: seconds(120) },
 )
 
 /** Stops a machine that searches without end. Returns false when the limit is reached. */
 export const allowSearch = async () => crowdLimit('search', 60, 1500)
 
 /** Remembers what was searched and how much was found, so the owner can see what people want and cannot buy yet. */
-export function noteSearch(q: string, found: number, area: string | null) {
+export function noteSearch(q: string, found: number) {
   after(async () => {
     await createSupabaseServiceClient().rpc('search_note', {
       p_q: q,
       p_found: found,
-      p_area: area,
     })
   })
 }
@@ -184,15 +219,13 @@ export function noteBoostTap(boost: string) {
 }
 
 async function mine<T>(fn: string, args?: Record<string, unknown>): Promise<T | null> {
-  const who = await loadPrincipal()
+  const { who } = await loadMe()
   if (!who.authenticated || !who.roles.includes('customer')) return null
   const { data, error } = await (await createSupabaseServerClient()).rpc(fn, args)
   return error ? null : (data as T)
 }
 /** The items this person saved, so their hearts show filled. Empty for visitors. */
-export const savedIds = cache(
-  async () => new Set((await mine<string[] | null>('wishlist_ids')) ?? []),
-)
+export const savedIds = async () => new Set((await loadMe()).saved)
 export const buyAgain = async (area: string | null, limit = 8) =>
   (await mine<ProductCard[]>('buy_again', { p_area: area, p_limit: limit })) ?? []
 export const savedItems = async (area: string | null) =>
@@ -201,9 +234,4 @@ export const savedItems = async (area: string | null) =>
   })) ?? []
 export const followedShops = async (area: string | null) =>
   (await mine<ShopCard[]>('my_followed_shops', { p_area: area })) ?? []
-export async function followState(vendor: string) {
-  const { data } = await (
-    await createSupabaseServerClient()
-  ).rpc('shop_follow_state', { p_vendor: vendor })
-  return (data as { following: boolean; followers: number } | null) ?? null
-}
+export const follows = async (shop: string) => (await loadMe()).follows.includes(shop)

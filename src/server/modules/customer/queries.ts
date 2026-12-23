@@ -1,5 +1,6 @@
 import 'server-only'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { profileDetails } from '@/server/modules/identity-and-access/identity'
 
 export type Profile = {
@@ -11,20 +12,20 @@ export type Profile = {
 }
 /** What the signed-in person told us about themselves. */
 export async function myProfile(): Promise<Profile> {
+  const { who, email } = await loadMe()
+  if (!who.userId)
+    return { email: null, displayName: null, phone: null, birthday: null, createdAt: null }
   const sb = await createSupabaseServerClient()
-  const { data } = await sb.auth.getUser()
-  const u = data.user
-  if (!u) return { email: null, displayName: null, phone: null, birthday: null, createdAt: null }
   const [{ data: p }, own] = await Promise.all([
-    sb.from('profiles').select('display_name').eq('id', u.id).maybeSingle(),
-    profileDetails(u.id),
+    sb.from('profiles').select('display_name, created_at').eq('id', who.userId).maybeSingle(),
+    profileDetails(who.userId),
   ])
   return {
-    email: u.email ?? null,
+    email,
     displayName: (p?.display_name as string | null | undefined) ?? own?.fullName ?? null,
     phone: own?.phone ?? null,
     birthday: own?.birthday ?? null,
-    createdAt: u.created_at ?? null,
+    createdAt: (p?.created_at as string | undefined) ?? null,
   }
 }
 

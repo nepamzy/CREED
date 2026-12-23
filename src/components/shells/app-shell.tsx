@@ -2,7 +2,7 @@ import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
 import { pushConfig } from '@/server/modules/engagement/push'
-import { unreadCount } from '@/server/modules/engagement/queries'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { Icon } from '@/components/ui/icons'
 import { Logo } from '@/components/ui/logo'
 import { AppOffer } from './app-offer'
@@ -36,7 +36,7 @@ export async function AppShell({
   signedInAs?: string
   theme: ShellTheme
 }) {
-  const unread = await unreadCount()
+  const { unread } = await loadMe()
   const t = SHELL_THEMES[theme]
   return (
     <div className="on-petal min-h-dvh md:grid md:grid-cols-[16rem_1fr]">

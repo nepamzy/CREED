@@ -1793,9 +1793,9 @@ begin
   v_since := now() - make_interval(days => v_days);
   return jsonb_build_object(
     'days', v_days,
-    'visits', (select count(*) from public.analytics_events where kind = 'visit' and created_at >= v_since),
-    'app_installs', (select count(*) from public.analytics_events where kind = 'app_installed' and created_at >= v_since),
-    'app_opens', (select count(*) from public.analytics_events where kind = 'app_opened' and created_at >= v_since),
+    'visits', (select coalesce(sum(n), 0) from app_private.visit_counts where kind = 'visit' and day >= v_since::date),
+    'app_installs', (select coalesce(sum(n), 0) from app_private.visit_counts where kind = 'app_installed' and day >= v_since::date),
+    'app_opens', (select coalesce(sum(n), 0) from app_private.visit_counts where kind = 'app_opened' and day >= v_since::date),
     'new_users', (select count(*) from auth.users where created_at >= v_since),
     'users_total', (select count(*) from auth.users),
     'users_with_alerts', (select count(distinct user_id) from public.push_subscriptions),
@@ -1803,21 +1803,19 @@ begin
     'buyers', (select count(distinct customer_id) from public.orders where created_at >= v_since),
     'sales_kobo', (select coalesce(sum(amount_kobo), 0) from public.ledger_entries where entry_type = 'payment_received' and created_at >= v_since),
     'visits_by_source', coalesce((select jsonb_agg(to_jsonb(t)) from (
-        select source, count(*) as n from public.analytics_events
-        where kind = 'visit' and created_at >= v_since group by source order by count(*) desc limit 10) t), '[]'::jsonb),
+        select source, sum(n) as n from app_private.visit_counts
+        where kind = 'visit' and day >= v_since::date group by source order by sum(n) desc limit 10) t), '[]'::jsonb),
     'visits_by_device', coalesce((select jsonb_agg(to_jsonb(t)) from (
-        select device, count(*) as n from public.analytics_events
-        where kind = 'visit' and created_at >= v_since group by device order by count(*) desc limit 4) t), '[]'::jsonb),
+        select device, sum(n) as n from app_private.visit_counts
+        where kind = 'visit' and day >= v_since::date group by device order by sum(n) desc limit 4) t), '[]'::jsonb),
     'installs_by_device', coalesce((select jsonb_agg(to_jsonb(t)) from (
-        select device, count(*) as n from public.analytics_events
-        where kind = 'app_installed' and created_at >= v_since group by device order by count(*) desc limit 4) t), '[]'::jsonb),
+        select device, sum(n) as n from app_private.visit_counts
+        where kind = 'app_installed' and day >= v_since::date group by device order by sum(n) desc limit 4) t), '[]'::jsonb),
     'by_day', coalesce((select jsonb_agg(jsonb_build_object('day', d::date, 'visits', coalesce(ev.visits, 0),
           'installs', coalesce(ev.installs, 0), 'signups', coalesce(us.n, 0)) order by d)
         from generate_series(v_since::date, now()::date, interval '1 day') d
-        left join (select e.created_at::date as day,
-                          count(*) filter (where e.kind = 'visit') as visits,
-                          count(*) filter (where e.kind = 'app_installed') as installs
-                   from public.analytics_events e where e.created_at >= v_since group by 1) ev on ev.day = d::date
+        left join (select e.day, sum(e.n) filter (where e.kind = 'visit') as visits, sum(e.n) filter (where e.kind = 'app_installed') as installs
+                   from app_private.visit_counts e where e.day >= v_since::date group by 1) ev on ev.day = d::date
         left join (select u.created_at::date as day, count(*) as n from auth.users u
                    where u.created_at >= v_since group by 1) us on us.day = d::date), '[]'::jsonb),
     'top_vendors', coalesce((select jsonb_agg(to_jsonb(t)) from (
@@ -3962,16 +3960,6 @@ begin
   return (select jsonb_build_object('vendor_id', v.id, 'vendor_name', v.name) from public.vendor_riders r join public.vendors v on v.id = r.vendor_id
            where r.rider_user_id = v_actor and r.claimed_at is not null and r.revoked_at is null);
 end $$;
-
--- function: my_roles()
-CREATE FUNCTION public.my_roles() RETURNS public.app_role[]
-    LANGUAGE sql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  select coalesce(array_agg(ra.role order by ra.role), '{}'::public.app_role[])
-  from public.role_assignments ra
-  where ra.user_id = (select auth.uid()) and ra.status = 'active'
-$$;
 
 -- function: my_vendor()
 CREATE FUNCTION public.my_vendor() RETURNS jsonb
@@ -6712,18 +6700,6 @@ CREATE TABLE public.account_erasures (
     CONSTRAINT account_erasures_reason_check CHECK (((char_length(reason) >= 10) AND (char_length(reason) <= 500)))
 );
 
--- table: analytics_events
-CREATE TABLE public.analytics_events (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    kind text NOT NULL,
-    source text DEFAULT 'direct'::text NOT NULL,
-    device text DEFAULT 'other'::text NOT NULL,
-    CONSTRAINT analytics_events_device_check CHECK ((device = ANY (ARRAY['android'::text, 'ios'::text, 'desktop'::text, 'other'::text]))),
-    CONSTRAINT analytics_events_kind_check CHECK ((kind = ANY (ARRAY['visit'::text, 'app_installed'::text, 'app_opened'::text]))),
-    CONSTRAINT analytics_events_source_check CHECK ((source ~ '^[a-z0-9_-]{1,40}$'::text))
-);
-
 -- table: approved_delivery_points
 CREATE TABLE public.approved_delivery_points (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -8065,9 +8041,6 @@ ALTER TABLE ONLY app_private.rate_limit_events
 ALTER TABLE ONLY public.account_erasures
     ADD CONSTRAINT account_erasures_pkey PRIMARY KEY (user_id);
 
-ALTER TABLE ONLY public.analytics_events
-    ADD CONSTRAINT analytics_events_pkey PRIMARY KEY (id);
-
 ALTER TABLE ONLY public.approved_delivery_points
     ADD CONSTRAINT approved_delivery_points_pkey PRIMARY KEY (id);
 
@@ -8381,8 +8354,6 @@ ALTER TABLE ONLY public.wishlist_items
     ADD CONSTRAINT wishlist_items_pkey PRIMARY KEY (user_id, product_id);
 
 CREATE INDEX rate_limit_events_key_idx ON app_private.rate_limit_events USING btree (key, occurred_at DESC);
-
-CREATE INDEX analytics_events_kind_time_idx ON public.analytics_events USING btree (kind, created_at DESC);
 
 CREATE UNIQUE INDEX assignment_tokens_one_live ON public.assignment_tokens USING btree (assignment_id) WHERE ((used_at IS NULL) AND (invalidated_at IS NULL));
 
@@ -9112,8 +9083,6 @@ ALTER TABLE app_private.rate_limit_events ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.account_erasures ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY account_erasures_aal2 ON public.account_erasures AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
-
-ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.approved_delivery_points ENABLE ROW LEVEL SECURITY;
 
@@ -10054,10 +10023,6 @@ REVOKE ALL ON FUNCTION public.my_rider_link() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_rider_link() TO service_role;
 GRANT ALL ON FUNCTION public.my_rider_link() TO authenticated;
 
-REVOKE ALL ON FUNCTION public.my_roles() FROM PUBLIC;
-GRANT ALL ON FUNCTION public.my_roles() TO authenticated;
-GRANT ALL ON FUNCTION public.my_roles() TO service_role;
-
 REVOKE ALL ON FUNCTION public.my_vendor() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.my_vendor() TO authenticated;
 GRANT ALL ON FUNCTION public.my_vendor() TO service_role;
@@ -10525,8 +10490,6 @@ GRANT ALL ON FUNCTION public.wishlist_toggle(p_product uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.wishlist_toggle(p_product uuid) TO service_role;
 
 GRANT ALL ON TABLE public.account_erasures TO service_role;
-
-GRANT ALL ON TABLE public.analytics_events TO service_role;
 
 GRANT ALL ON TABLE public.approved_delivery_points TO service_role;
 GRANT SELECT ON TABLE public.approved_delivery_points TO authenticated;

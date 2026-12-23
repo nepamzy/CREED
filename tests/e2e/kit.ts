@@ -58,6 +58,7 @@ export async function asPerson(id: string, sql: string, args: unknown[] = []) {
 
 const api = (key: string) =>
   createClient(process.env.SUPABASE_URL!, key, {
+    global: { headers: { 'x-creed-door': process.env.SUPABASE_DOOR_KEY ?? '' } },
     auth: { persistSession: false, autoRefreshToken: false },
   })
 

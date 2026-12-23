@@ -13,7 +13,14 @@ import { Icon } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { siteUrl } from '@/lib/site'
 import { currentArea } from '@/server/modules/location/areas'
-import { buyAgain, facts, homeFeed, listAreas, savedIds } from '@/server/modules/shop/queries'
+import {
+  buyAgain,
+  facts,
+  homeFeed,
+  listAreas,
+  listCategories,
+  savedIds,
+} from '@/server/modules/shop/queries'
 import type { Category } from '@/server/modules/shop/types'
 
 export const metadata: Metadata = {
@@ -29,8 +36,9 @@ const firstCategories = (all: Category[], n: number) =>
 
 export default async function HomePage() {
   const area = await currentArea()
-  const [feed, saved, again, areas, f] = await Promise.all([
+  const [feed, categories, saved, again, areas, f] = await Promise.all([
     homeFeed(area?.id ?? null),
+    listCategories(),
     savedIds(),
     buyAgain(area?.id ?? null),
     listAreas(),
@@ -80,7 +88,7 @@ export default async function HomePage() {
               Shop by category
             </h2>
             <ul className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-6 lg:grid-cols-9">
-              {firstCategories(feed.categories, 17).map((c, i) => (
+              {firstCategories(categories, 17).map((c, i) => (
                 <li
                   key={c.slug}
                   className={i < 7 ? '' : i < 11 ? 'hidden sm:block' : 'hidden lg:block'}

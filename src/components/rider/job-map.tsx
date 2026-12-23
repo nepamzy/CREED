@@ -1,8 +1,9 @@
 'use client'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LiveMap, type MapPin } from '@/components/domain/live-map'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
+import { usePoll } from '@/lib/pulse'
 
 type Point = { lat: number; lng: number; approximate?: boolean }
 type Map =
@@ -39,24 +40,15 @@ export function JobMap({
 }) {
   const [shown, show] = useState(open)
   const [m, setM] = useState<Map | null>(null)
-  useEffect(() => {
-    if (!shown) return
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/rider/jobs/${assignmentId}/map`, { cache: 'no-store' })
-        if (r.ok && !stop) setM((await r.json()) as Map)
-      } catch {
-        /* the next round tries again */
-      }
-    }
-    void load()
-    const id = setInterval(load, 8_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [assignmentId, shown])
+  usePoll(
+    async () => {
+      const r = await fetch(`/api/rider/jobs/${assignmentId}/map`, { cache: 'no-store' })
+      if (!r.ok) throw new Error(String(r.status))
+      setM((await r.json()) as Map)
+    },
+    8,
+    shown,
+  )
 
   return (
     <div className="space-y-4">

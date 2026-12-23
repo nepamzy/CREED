@@ -28,8 +28,14 @@ describe('every API route checks who is calling', () => {
     'src/app/api/track/route.ts', // counts a visit: a kind, a short source and a device type
     'src/app/api/search/route.ts', // suggestions while typing, the same for everybody
   ]
+  // compares the owner of the payment itself, and only lets in what Paystack says
+  const LANDING = 'src/app/api/payments/return/route.ts'
   const jobs = read('src/server/jobs/auth.ts')
   const jobsChecked = /JOBS_SECRET/.test(jobs) && /timingSafeEqual/.test(jobs)
+  // the signature of the session is checked in the app, whether it is still open in the database with every question
+  const sessionChecked = /auth\.getClaims\(\)/.test(
+    read('src/server/modules/identity-and-access/session.ts'),
+  )
   const searchLimited = /allowSearch = async \(\) => crowdLimit\(/.test(
     read('src/server/modules/shop/queries.ts'),
   )
@@ -46,9 +52,12 @@ describe('every API route checks who is calling', () => {
         (/jobAuthorized\(/.test(src) && jobsChecked) || // timers: a secret, compared in constant time
           /verifySignature\(/.test(src) || // Paystack: signed over the whole message
           /checkAccess\(/.test(src) || // people: the one place that decides who may do what
-          /auth\.getUser\(\)/.test(src),
+          (/await loadSession\(\)/.test(src) && sessionChecked),
         `${file} does not check who is calling`,
       ).toBe(true)
+      // who only shows a session asks the database as that person, never with the master key
+      if (/loadSession\(\)/.test(src) && file !== LANDING)
+        expect(src).not.toMatch(/createSupabaseServiceClient/)
     })
 })
 

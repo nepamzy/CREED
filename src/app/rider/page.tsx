@@ -15,6 +15,7 @@ import { Section } from '@/components/ui/section'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { lagosTime } from '@/lib/time'
+import { pageStamp } from '@/server/modules/engagement/queries'
 import {
   getAssignments,
   getMyRider,
@@ -95,15 +96,21 @@ export default async function RiderHome() {
         Reload the page. If it stays like this, contact us.
       </ErrorState>
     )
-  const [jobs, offers, s] = me.active
-    ? await Promise.all([getAssignments(), getOffers(), locationSettings()])
-    : [[], [], null]
+  const [stamp, jobs, offers, s] = me.active
+    ? await Promise.all([pageStamp('rider'), getAssignments(), getOffers(), locationSettings()])
+    : [null, [], [], null]
   const nobody = !me.in_pool && !me.shop
   const carrying = me.terms_acknowledged && jobs.length > 0
   return (
     <>
       <h1 className="sr-only">Deliveries</h1>
-      {me.active && <AutoRefresh everySeconds={jobs.some((a) => a.arrival_detected_at) ? 4 : 15} />}
+      {me.active && (
+        <AutoRefresh
+          page="rider"
+          stamp={stamp}
+          everySeconds={jobs.some((a) => a.arrival_detected_at) ? 5 : 15}
+        />
+      )}
       {!carrying && <DayPanel me={me} />}
 
       {nobody && (

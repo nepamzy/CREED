@@ -4,9 +4,8 @@ import { CartLink } from '@/components/shop/cart-link'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icons'
 import { cartCount } from '@/server/modules/cart-and-checkout/queries'
-import { unreadCount } from '@/server/modules/engagement/queries'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
 import { currentArea } from '@/server/modules/location/areas'
 import { listAreas, listCategories } from '@/server/modules/shop/queries'
@@ -33,12 +32,11 @@ const WORK: Record<'vendor' | 'rider' | 'admin', Row> = {
  * on a computer everything is on one line, with the categories below it.
  */
 export async function StoreHeader() {
-  const who = await loadPrincipal()
-  const [areas, area, count, unread, categories] = await Promise.all([
+  const { who, unread } = await loadMe()
+  const [areas, area, count, categories] = await Promise.all([
     listAreas(),
     currentArea(),
     cartCount(),
-    who.authenticated ? unreadCount() : 0,
     listCategories(),
   ])
   const experience = experienceOf(who)

@@ -2,8 +2,7 @@ import type { ReactNode } from 'react'
 import { AppShell } from '@/components/shells/app-shell'
 import { ADMIN_NAV } from '@/components/shells/nav-config'
 import { navFor } from '@/components/shells/nav-for'
-import { enforceRoutePolicy } from '@/server/modules/identity-and-access/guard'
-import { signedInEmail } from '@/server/modules/identity-and-access/session'
+import { enforceRoutePolicy, signedInEmail } from '@/server/modules/identity-and-access/guard'
 
 export default async function Layout({ children }: { children: ReactNode }) {
   const me = await enforceRoutePolicy('/admin')

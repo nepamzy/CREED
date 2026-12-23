@@ -61,8 +61,7 @@ export default async function ProductsPage({ searchParams }: Props) {
           : null,
       ])
     : [null, null]
-  if (searching && page && f.page === 1)
-    noteSearch(f.q, page.close ? 0 : page.items.length, area?.id ?? null)
+  if (searching && page && f.page === 1) noteSearch(f.q, page.close ? 0 : page.items.length)
 
   const chips = categories
     .filter((c) => c.products > 0 || c.slug === f.category)

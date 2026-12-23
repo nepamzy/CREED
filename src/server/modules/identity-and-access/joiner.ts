@@ -1,6 +1,6 @@
 import 'server-only'
 import { cookies } from 'next/headers'
-import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/server'
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/shared'
 import { safeNextPath } from './policy'
 import { sha256Hex } from './security'
 

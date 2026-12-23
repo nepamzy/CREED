@@ -33,7 +33,7 @@ import {
   mockPayAction,
   orderAgainAction,
 } from '@/server/modules/cart-and-checkout/actions'
-import { myOrderReview } from '@/server/modules/engagement/queries'
+import { myOrderReview, pageStamp } from '@/server/modules/engagement/queries'
 import {
   getDestination,
   getOrder,
@@ -139,7 +139,8 @@ const Code = ({ code }: { code: string }) => (
 
 export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const id = (await params).id
-  const found = await getOrder(id)
+  // asked first, so that a change while the page is being drawn is not missed
+  const [stamp, found] = await Promise.all([pageStamp('order', id), getOrder(id)])
   if (!found) notFound()
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
@@ -187,7 +188,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div>
-      {!ended && <AutoRefresh everySeconds={arrived || collecting ? 5 : 15} />}
+      {!ended && (
+        <AutoRefresh
+          page="order"
+          id={order.id}
+          stamp={stamp}
+          everySeconds={arrived || collecting ? 5 : 15}
+        />
+      )}
       <Link
         href="/orders"
         className="touch-target -ml-2 inline-flex items-center gap-1 rounded-xl px-2 font-bold text-brand-700 hover:bg-brand-50"

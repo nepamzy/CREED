@@ -23,7 +23,7 @@ import { CONDITIONS, distance, endsIn, opensAt, percentOff, stars } from '@/lib/
 import { siteUrl } from '@/lib/site'
 import { currentArea } from '@/server/modules/location/areas'
 import {
-  followState,
+  follows,
   getProduct,
   listAreas,
   noteBoostTap,
@@ -101,7 +101,7 @@ export default async function ProductPageView({ params, searchParams }: Props) {
   const { product: p, shop } = page
   const boost = typeof b === 'string' ? b : null
   if (boost) noteBoostTap(boost)
-  const [saved, follow] = await Promise.all([savedIds(), followState(shop.id)])
+  const [saved, follow] = await Promise.all([savedIds(), follows(shop.id)])
   const url = `${siteUrl()}/products/${p.id}`
   const off = percentOff(p.regular_kobo, p.price_kobo)
   const left = endsIn(p.deal_ends_at)
@@ -310,11 +310,7 @@ export default async function ProductPageView({ params, searchParams }: Props) {
                   <OpenState s={shop} />
                 </p>
               </div>
-              <FollowButton
-                vendor={shop.id}
-                shop={shop.name}
-                following={follow?.following ?? false}
-              />
+              <FollowButton vendor={shop.id} shop={shop.name} following={follow} />
             </div>
 
             {p.description && (

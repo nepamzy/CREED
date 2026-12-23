@@ -456,13 +456,14 @@ insert into public.platform_settings (key, value, note) values
   ('delivery_max_km', '35', 'The longest delivery we take, in kilometres.'),
   ('rider_share_bps', '8000', 'The part of the delivery price that goes to the Creed rider. 8000 means 80%.');
 
-create function app_private.delivery_price(p_metres double precision) returns bigint language plpgsql stable security definer set search_path to '' as $$
-declare v_base bigint := app_private.setting_int('delivery_base_kobo', 70000); v_incl double precision := app_private.setting_int('delivery_base_km', 2);
-        v_km_price bigint := app_private.setting_int('delivery_per_km_kobo', 13000); v_km double precision := coalesce(p_metres, 0) / 1000.0;
-begin
-  -- rounded up to the next 50 naira, so nobody pays 1,387
-  return (ceil((v_base + greatest(v_km - v_incl, 0) * v_km_price) / 5000.0) * 5000)::bigint;
-end $$;
+-- The price of a trip. Rounded up to the next 50 naira, so nobody pays 1,387. Only arithmetic, so a list can ask it for every shop at once.
+create function app_private.trip_price(p_metres double precision, p_base bigint, p_base_km bigint, p_per_km bigint) returns bigint
+language sql immutable parallel safe as $$
+  select (ceil((p_base + greatest(coalesce(p_metres, 0) / 1000.0 - p_base_km, 0) * p_per_km) / 5000.0) * 5000)::bigint
+$$;
+create function app_private.delivery_price(p_metres double precision) returns bigint language sql stable security definer set search_path to '' as $$
+  select app_private.trip_price(p_metres, app_private.setting_int('delivery_base_kobo', 70000), app_private.setting_int('delivery_base_km', 2), app_private.setting_int('delivery_per_km_kobo', 13000))
+$$;
 
 -- By road a trip in Kaduna is about 1.3 times the straight line.
 create function app_private.road_metres(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)

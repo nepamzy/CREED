@@ -6,3 +6,4 @@ export SUPABASE_INTERNAL_IMAGE_REGISTRY="${SUPABASE_INTERNAL_IMAGE_REGISTRY:-doc
 ./node_modules/.bin/supabase db reset
 sleep 5
 bash scripts/mail-forwarder.sh
+[ -e .env.local ] && node scripts/store-door-key.mjs

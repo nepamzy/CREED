@@ -12,6 +12,7 @@ import { EmptyState, ErrorState } from '@/components/ui/states'
 import { OrderCard } from '@/components/vendor/order-card'
 import { NewOrderChime } from '@/components/vendor/order-steps'
 import { SHOP_GROUPS, shopStage } from '@/lib/shop-order'
+import { pageStamp } from '@/server/modules/engagement/queries'
 import { getDestination, type Destination } from '@/server/modules/orders-and-state-machine/queries'
 import { shopOrders, type ShopOrder } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { getMyVendor, listRiderTeam } from '@/server/modules/vendors-and-catalogue/vendor-queries'
@@ -33,7 +34,8 @@ export default async function ShopOrders({
   const n = Number(p.page)
   const page = Number.isInteger(n) && n >= 1 ? n : 1
   const vendor = await getMyVendor()
-  const [found, riders] = await Promise.all([
+  const [stamp, found, riders] = await Promise.all([
+    vendor && view === 'open' ? pageStamp('shop', vendor.id) : null,
     vendor ? shopOrders(vendor.id, view, page, q) : null,
     vendor ? listRiderTeam(vendor.id) : [],
   ])
@@ -52,7 +54,7 @@ export default async function ShopOrders({
   })).filter((g) => g.rows.length > 0)
   return (
     <>
-      {view === 'open' && <AutoRefresh everySeconds={15} />}
+      {vendor && view === 'open' && <AutoRefresh page="shop" id={vendor.id} stamp={stamp} />}
       {view === 'open' && !q && <NewOrderChime ids={found?.new_ids ?? []} />}
       <PageHeader title="Orders" />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">

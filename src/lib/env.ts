@@ -4,6 +4,8 @@ const publicish = z.object({
   SITE_URL: z.url(),
   SUPABASE_URL: z.url(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(10),
+  /** Creed's own key to its database, see `doorHeaders`. Empty until its fingerprint is stored there. */
+  SUPABASE_DOOR_KEY: z.string().min(32).optional(),
 })
 const privileged = z.object({ SUPABASE_SERVICE_ROLE_KEY: z.string().min(10) })
 /** Unset or unrecognised means `production`: features that must never run in production fail closed. */

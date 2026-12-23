@@ -3,7 +3,8 @@ import { ReviewList, ReviewSummary } from '@/components/shop/reviews'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState, ErrorState } from '@/components/ui/states'
-import { pageParam, vendorReviews } from '@/server/modules/engagement/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
+import { shopReviews } from '@/server/modules/shop/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Reviews' }
@@ -16,7 +17,7 @@ export default async function ShopReviews({
 }) {
   const page = pageParam((await searchParams).page)
   const vendor = await getMyVendor()
-  const r = vendor ? await vendorReviews(vendor.slug, page) : null
+  const r = vendor ? await shopReviews(vendor.slug, page) : null
   return (
     <>
       <PageHeader title="Reviews" subtitle="From people who bought from you." />

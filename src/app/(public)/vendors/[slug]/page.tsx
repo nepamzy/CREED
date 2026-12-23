@@ -18,10 +18,10 @@ import { EmptyState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { distance, opensAt, stars } from '@/lib/shop-text'
 import { siteUrl } from '@/lib/site'
-import { pageParam, vendorReviews } from '@/server/modules/engagement/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { currentArea } from '@/server/modules/location/areas'
-import { followState, getShop, listAreas, savedIds } from '@/server/modules/shop/queries'
+import { follows, getShop, listAreas, savedIds, shopReviews } from '@/server/modules/shop/queries'
 import type { ProductCard, ShopPage } from '@/server/modules/shop/types'
 import { hoursByDay, WEEKDAYS } from '@/server/modules/vendors-and-catalogue/hours'
 
@@ -110,8 +110,8 @@ export default async function ShopPageView({ params, searchParams }: Props) {
   const { shop, products, hours } = page
   const [saved, follow, reviews, who] = await Promise.all([
     savedIds(),
-    followState(shop.id),
-    vendorReviews(slug, rpage),
+    follows(shop.id),
+    shopReviews(slug, rpage),
     loadPrincipal(),
   ])
   const parts = sections(products)
@@ -162,11 +162,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             )}
           </div>
           <div className="flex gap-2">
-            <FollowButton
-              vendor={shop.id}
-              shop={shop.name}
-              following={follow?.following ?? false}
-            />
+            <FollowButton vendor={shop.id} shop={shop.name} following={follow} />
             <ShareButton url={url} title={shop.name} text={`${shop.name} on Creed`} look="plain" />
           </div>
         </div>

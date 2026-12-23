@@ -13,19 +13,17 @@ const body = z.object({
 
 /**
  * Counts a visit, an app install or an installed-app open. No cookies, no sign-in needed, and nothing personal is saved:
- * only the kind, a short source tag and the device type. Rate limited per address; a failure is silent for the visitor.
+ * one number for each day, short source tag and device type. Rate limited per address; a failure is silent for the visitor.
  */
 export async function POST(req: NextRequest) {
   const parsed = body.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ ok: false }, { status: 400 })
   if (!(await crowdLimit('track', 60, 1500)))
     return NextResponse.json({ ok: false }, { status: 429 })
-  const { error } = await createSupabaseServiceClient()
-    .from('analytics_events')
-    .insert({
-      kind: parsed.data.kind,
-      source: cleanSource(parsed.data.source),
-      device: deviceOf(req.headers.get('user-agent') ?? ''),
-    })
+  const { error } = await createSupabaseServiceClient().rpc('count_visit', {
+    p_kind: parsed.data.kind,
+    p_source: cleanSource(parsed.data.source),
+    p_device: deviceOf(req.headers.get('user-agent') ?? ''),
+  })
   return NextResponse.json({ ok: !error }, { status: error ? 500 : 200 })
 }

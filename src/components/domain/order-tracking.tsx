@@ -1,8 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { formWaits } from '@/components/forms/use-form'
 import { Icon } from '@/components/ui/icons'
+import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
 
 type Tracking =
@@ -55,28 +56,19 @@ export function OrderTracking({
   const router = useRouter()
   const [t, setT] = useState<Tracking | null>(null)
   const [err, setErr] = useState(false)
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/orders/${orderId}/tracking`, { cache: 'no-store' })
-        if (!r.ok) throw new Error(String(r.status))
-        const next = (await r.json()) as Tracking
-        if (stop) return
-        setT(next)
-        setErr(false)
-        if (next.tracking && next.arrival_detected && !arrived && !formWaits()) router.refresh()
-      } catch {
-        if (!stop) setErr(true)
-      }
+  usePoll(async () => {
+    try {
+      const r = await fetch(`/api/orders/${orderId}/tracking`, { cache: 'no-store' })
+      if (!r.ok) throw new Error(String(r.status))
+      const next = (await r.json()) as Tracking
+      setT(next)
+      setErr(false)
+      if (next.tracking && next.arrival_detected && !arrived && !formWaits()) router.refresh()
+    } catch (e) {
+      setErr(true)
+      throw e
     }
-    void load()
-    const id = setInterval(load, 10_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [orderId, arrived, router])
+  }, 10)
 
   const pins: MapPin[] = []
   if (t?.tracking)

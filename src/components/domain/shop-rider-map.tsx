@@ -1,5 +1,6 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
 
 export type RiderMap =
@@ -25,29 +26,16 @@ export function ShopRiderMap({
   mapKey?: string | null
 }) {
   const [m, setM] = useState<RiderMap | null>(first)
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/vendor/orders/${orderId}/rider-map`, { cache: 'no-store' })
-        if (!r.ok || stop) return
-        const now = (await r.json()) as RiderMap
-        setM((last) =>
-          now.active && !now.rider && last?.active && last.rider
-            ? { ...last, rider: { ...last.rider, stale: true } }
-            : now,
-        )
-      } catch {
-        /* the next poll tries again */
-      }
-    }
-    void load()
-    const id = setInterval(load, 8_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [orderId])
+  usePoll(async () => {
+    const r = await fetch(`/api/vendor/orders/${orderId}/rider-map`, { cache: 'no-store' })
+    if (!r.ok) throw new Error(String(r.status))
+    const now = (await r.json()) as RiderMap
+    setM((last) =>
+      now.active && !now.rider && last?.active && last.rider
+        ? { ...last, rider: { ...last.rider, stale: true } }
+        : now,
+    )
+  }, 8)
 
   if (!m || !m.active || !m.rider) return null
   const who = m.rider_name ?? 'The rider'

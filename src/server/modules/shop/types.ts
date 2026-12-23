@@ -96,7 +96,6 @@ export type HomeFeed = {
   popular: ProductCard[]
   fresh: ProductCard[]
   shops: ShopCard[]
-  categories: Category[]
 }
 export type ProductOption = {
   id: string
@@ -149,4 +148,9 @@ export type Suggestions = {
   products: { id: string; name: string; price_kobo: number; shop: string; photo: number | null }[]
   shops: { slug: string; name: string }[]
   categories: { slug: string; name: string }[]
+}
+export type PublicReviews = {
+  count: number
+  average_tenths: number | null
+  reviews: { id: string; rating: number; comment: string | null; created_at: string }[]
 }

@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { serverEnv } from '@/lib/env'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { logger } from '@/lib/logger'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { loadSession } from '@/server/modules/identity-and-access/session'
 import { applyPaymentEvent } from '@/server/modules/payments/apply'
 import { verifyToCall } from '@/server/modules/payments/events'
 import { verifyTransaction } from '@/server/modules/payments/paystack'
@@ -20,9 +20,8 @@ export async function GET(req: NextRequest) {
   const reference = url.searchParams.get('reference') ?? url.searchParams.get('trxref') ?? ''
   const back = (path: string) => NextResponse.redirect(new URL(path, serverEnv().SITE_URL), 303)
   if (!/^[A-Za-z0-9._=-]{8,100}$/.test(reference)) return back('/orders')
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb.auth.getUser()
-  if (!data.user) return back(`/login?next=${encodeURIComponent('/orders')}`)
+  const me = await loadSession()
+  if (!me) return back(`/login?next=${encodeURIComponent('/orders')}`)
   const svc = createSupabaseServiceClient()
   // A shop paid for a place at the top of the lists: that payment has its own table and its own page.
   if (reference.startsWith('CRB-')) {
@@ -34,8 +33,8 @@ export async function GET(req: NextRequest) {
           .eq('reference', reference)
           .maybeSingle()
       ).data as { created_by: string | null; status: string } | null
-    if ((await boost())?.created_by !== data.user.id) return back('/vendor/promote')
-    if (await rateLimit(`payverify:${data.user.id}`, 300, 20)) {
+    if ((await boost())?.created_by !== me.userId) return back('/vendor/promote')
+    if (await rateLimit(`payverify:${me.userId}`, 300, 20)) {
       try {
         const call = verifyToCall(reference, await verifyTransaction(reference))
         if (call) await applyPaymentEvent(call)
@@ -59,7 +58,7 @@ export async function GET(req: NextRequest) {
   const g = grp as Grp | null
   let landing = '/orders'
   if (g) {
-    if (g.customer_id !== data.user.id) return back('/orders')
+    if (g.customer_id !== me.userId) return back('/orders')
     const ids = g.payment_group_orders.map((x) => x.order_id)
     const checkout = g.payment_group_orders[0]?.orders?.checkout_id ?? null
     landing =
@@ -71,10 +70,10 @@ export async function GET(req: NextRequest) {
       .eq('reference', reference)
       .maybeSingle()
     const owner = (txn as { orders?: { customer_id?: string } } | null)?.orders?.customer_id
-    if (!txn || owner !== data.user.id) return back('/orders')
+    if (!txn || owner !== me.userId) return back('/orders')
     landing = `/orders/${txn.order_id as string}`
   }
-  if (await rateLimit(`payverify:${data.user.id}`, 300, 20)) {
+  if (await rateLimit(`payverify:${me.userId}`, 300, 20)) {
     try {
       const v = await verifyTransaction(reference)
       const call = verifyToCall(reference, v)

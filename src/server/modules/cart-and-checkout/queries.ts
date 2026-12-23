@@ -3,14 +3,14 @@ import { cache } from 'react'
 import { bagCount } from '@/lib/bag'
 import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
 import { readBag } from './bag-cookie'
 import type { Cart, Checkout, CheckoutChoices } from './types'
 
 /** Visitors and customers have a cart. Shops, riders and staff do not. */
 export const cartOwner = cache(async (): Promise<'visitor' | 'customer' | null> => {
-  const who = await loadPrincipal()
+  const { who } = await loadMe()
   if (!who.authenticated) return 'visitor'
   return who.roles.includes('customer') && ['customer', 'admin'].includes(experienceOf(who))
     ? 'customer'
@@ -57,6 +57,5 @@ export const cartCount = cache(async (): Promise<number> => {
   const owner = await cartOwner()
   if (!owner) return 0
   if (owner === 'visitor') return bagCount(await readBag())
-  const { data } = await (await createSupabaseServerClient()).from('cart_items').select('quantity')
-  return (data ?? []).reduce((n, r) => n + Number(r.quantity), 0)
+  return (await loadMe()).cart
 })

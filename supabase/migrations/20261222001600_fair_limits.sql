@@ -55,4 +55,6 @@ begin
   delete from public.job_runs where finished_at < now() - interval '30 days';
   delete from cron.job_run_details where end_time < now() - interval '3 days';
   delete from app_private.rate_limits where over_at < now();
+  delete from app_private.visit_counts where day < current_date - 400;
+  delete from app_private.search_counts where day < current_date - 400;
 end $$;

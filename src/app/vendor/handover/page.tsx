@@ -10,6 +10,7 @@ import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
+import { pageStamp } from '@/server/modules/engagement/queries'
 import { getOrder, listOrders } from '@/server/modules/orders-and-state-machine/queries'
 import { listPendingRiderPickups, riderOnTheWay } from '@/server/modules/riders/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
@@ -26,8 +27,9 @@ export default async function ShopHandover({
   searchParams: Promise<{ done?: string; order?: string }>
 }) {
   const [{ done, order }, vendor] = await Promise.all([searchParams, getMyVendor()])
-  const [listed, riders] = vendor
+  const [stamp, listed, riders] = vendor
     ? await Promise.all([
+        pageStamp('shop', vendor.id),
         listOrders({
           vendorId: vendor.id,
           statuses: [WAITING],
@@ -36,7 +38,7 @@ export default async function ShopHandover({
         }),
         listPendingRiderPickups(),
       ])
-    : [[], []]
+    : [null, [], []]
   const customers = listed.slice(0, CARDS)
   if (order && vendor && !customers.some((o) => o.id === order)) {
     const asked = (await getOrder(order))?.order
@@ -46,7 +48,7 @@ export default async function ShopHandover({
   const places = await Promise.all(riders.slice(0, 12).map((r) => riderOnTheWay(r.order_id)))
   return (
     <>
-      <AutoRefresh everySeconds={5} />
+      {vendor && <AutoRefresh page="shop" id={vendor.id} stamp={stamp} everySeconds={5} />}
       <PageHeader
         title="Handover"
         subtitle="Nothing leaves your shop without a signature or a code."

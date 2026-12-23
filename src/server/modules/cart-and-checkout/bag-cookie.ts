@@ -1,7 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { BAG_COOKIE, decodeBag, encodeBag, type BagLine } from '@/lib/bag'
-import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/server'
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/shared'
 
 export const readBag = async () => decodeBag((await cookies()).get(BAG_COOKIE)?.value)
 

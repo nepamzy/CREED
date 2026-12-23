@@ -1,21 +1,22 @@
 'use server'
 
-import { refresh, revalidatePath, updateTag } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { drainNotifications } from './dispatch'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { forget } from '@/server/kept'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
-import { CATALOGUE_TAG, FACTS_TAG } from '@/server/modules/shop/queries'
+import { CATALOGUE_TAG, FACTS_TAG, PAGES_TAG } from '@/server/modules/shop/queries'
 import { SETTING_INFO, readSetting, showValue } from './settings-catalog'
 import { isAllowedPushEndpoint } from './push'
 import { notifyAdmin } from './admin-alerts'
 import { renderEmail } from './email-templates'
 import { mailConfig, sendMailDetailed } from './mail'
 import { crowdLimit, sha256Hex } from '@/server/modules/identity-and-access/security'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { loadPrincipal, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import {
   dbFailed,
   done,
@@ -171,8 +172,7 @@ export async function setSettingAction(_p: ActionState, fd: FormData): Promise<A
     return dbFailed(error, 'That is outside what is possible for this setting.')
   }
   // the shop front reads these from its memory: let it look again at once
-  updateTag(FACTS_TAG)
-  updateTag(CATALOGUE_TAG)
+  forget(FACTS_TAG, CATALOGUE_TAG, PAGES_TAG)
   refresh()
   return done(`${info.title}: ${showValue(info.kind, read.value)}`)
 }
@@ -398,9 +398,7 @@ export async function sendTestEmailAction(): Promise<ActionState> {
     return failed(
       'Email is not set up yet: BREVO_API_KEY or MAIL_FROM is missing in the hosting settings.',
     )
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb.auth.getUser()
-  const to = data.user?.email
+  const to = await signedInEmail()
   if (!to) return failed('Your account has no email address.')
   const site = process.env.SITE_URL ?? 'http://localhost:3000'
   const out = await sendMailDetailed(

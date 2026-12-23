@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { googleTagId } from '@/lib/google-tag'
+import { doorHeaders, SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from '@/lib/supabase/shared'
 
 /**
  * The proxy does two things only:
@@ -45,25 +46,21 @@ export async function proxy(request: NextRequest) {
   const key = process.env.SUPABASE_PUBLISHABLE_KEY
   if (url && key) {
     const supabase = createServerClient(url, key, {
+      cookieOptions: { name: SESSION_COOKIE },
+      global: { headers: doorHeaders() },
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll: (list) => {
           for (const { name, value } of list) request.cookies.set(name, value)
           response = NextResponse.next({ request: { headers: requestHeaders } })
           for (const { name, value, options } of list) {
-            response.cookies.set(name, value, {
-              ...options,
-              httpOnly: true,
-              sameSite: 'lax',
-              secure: process.env.NODE_ENV === 'production',
-              path: '/',
-            })
+            response.cookies.set(name, value, { ...options, ...SESSION_COOKIE_OPTIONS })
           }
         },
       },
     })
-    // Validates the JWT with Supabase Auth and refreshes the session if needed.
-    await supabase.auth.getUser()
+    // Checks the signature of the session here, without a question to anybody, and renews the session when its hour is over.
+    await supabase.auth.getClaims()
   }
 
   response.headers.set('Content-Security-Policy', csp)
