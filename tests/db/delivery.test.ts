@@ -65,7 +65,7 @@ async function awaitingProof(c: PoolClient) {
   return { ...x, token }
 }
 
-describe('Phase 9: delivery completion is server-authoritative', () => {
+describe('delivery completion is server-authoritative', () => {
   it('arrival alone never completes: it waits for the recipient, who starts, signs and completes in one transaction', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
@@ -201,7 +201,7 @@ describe('Phase 9: delivery completion is server-authoritative', () => {
   })
 })
 
-describe('Phase 9: what is refused (and the order stays put)', () => {
+describe('what is refused (and the order stays put)', () => {
   const expectUnchanged = async (c: PoolClient, order: string) => {
     expect(await orderStatus(c, order)).toBe('AWAITING_RECIPIENT_PROOF')
     expect(await evidenceCount(c, order)).toBe(0)
@@ -458,7 +458,7 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
   })
 })
 
-describe('Phase 9: who may and may not complete a delivery', () => {
+describe('who may and may not complete a delivery', () => {
   it('the rider, the shop, another customer, support, admin, aal1 and anonymous callers cannot start or complete it', async () => {
     await isoTx(async (c) => {
       const x = await awaitingProof(c)
@@ -630,7 +630,7 @@ describe('Phase 9: who may and may not complete a delivery', () => {
   })
 })
 
-describe('Phase 9: vendor counter handover by code', () => {
+describe('vendor counter handover by code', () => {
   it('a shop member resolves exactly one pending pickup from its code; strangers, customers and other shops cannot; nothing is completed', async () => {
     await isoTx(async (c) => {
       const o = await pickupAtHandover(c)

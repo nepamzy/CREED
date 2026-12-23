@@ -8,7 +8,7 @@ import { accept, deliveryOrder, mkRider, mkShop } from './rider-helpers'
  *   (I1) a rider never has more than FIVE active deliveries;
  *   (I2) an order never has more than ONE active assignment.
  *
- * Layers (see docs/database.md):
+ * Layers:
  *   I1: rider-row lock (app_private.lock_rider)  +  unique (rider_id, slot) index  [slots 1..5]
  *   I2: order-row lock (app_private.lock_order_row) + unique active-per-order index + conditional update in step_order
  * Control-removal tests REMOVE layers and use a barrier (app_private.test_seam) so every racing session has passed its

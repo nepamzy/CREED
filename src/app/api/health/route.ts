@@ -9,7 +9,7 @@ const noStore = { 'Cache-Control': 'no-store' }
 /**
  * Liveness + database reachability for a load balancer or uptime monitor. Public by design and deliberately dull:
  * it returns only ok/not-ok (no version, no configuration, no counts) and is rate limited per client address.
- * Nothing calls it yet: monitoring is an unscheduled deployment step (docs/operations/jobs.md).
+ * Nothing calls it by itself: give this address to an uptime monitor once the app is online.
  */
 export async function GET() {
   if (!(await rateLimit(`health:ip:${await clientIp()}`, 60, 60)))

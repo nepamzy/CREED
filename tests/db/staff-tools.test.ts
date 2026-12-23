@@ -362,7 +362,11 @@ describe('saved items and the address book', () => {
 
       for (let i = 3; i <= 10; i++) await ok(save(null, `Place ${i}`))
       expect(await no(save(null, 'Eleventh'))).toMatch(/too_many_addresses/)
-      // removing the usual one makes another one the usual one
+      // removing the usual one makes the oldest one the usual one (here all of them were written in the same moment)
+      await c.query(
+        `update public.customer_addresses set created_at = now() - interval '1 day' where id = $1`,
+        [home],
+      )
       await as(c, AAL2(u), () => c.query(`select public.address_delete($1)`, [work]))
       expect(await usual()).toEqual(['Home'])
     })

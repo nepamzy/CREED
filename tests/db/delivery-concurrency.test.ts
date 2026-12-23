@@ -5,10 +5,10 @@ import { AAL2, PNG, pool, purge } from './helpers'
 import { completeDelivery, journeyToArrival, mkShop, proofBegin } from './rider-helpers'
 
 /**
- * Concurrency proofs for delivery completion (Phase 9): however many times and however simultaneously the recipient's
+ * Concurrency proofs for delivery completion: however many times and however simultaneously the recipient's
  * request is replayed, exactly ONE completion is written.
  *
- * Layers (see docs/database.md):
+ * Layers:
  *   L1 order-row lock (app_private.lock_order_row)           - serialises the requests; later ones see COMPLETED
  *   L2 assignment-row lock + status re-check                  - the assignment is no longer active after the first commit
  *   L3 proof-session row lock + `used_at is null` re-check    - the one-time token is consumed once

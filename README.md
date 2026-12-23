@@ -35,6 +35,10 @@ Emails are not sent from your computer. They are kept at `http://127.0.0.1:54326
 
 ## Put it online
 
+The plans that fit, as of December 2026: Vercel's free plan is for personal, non-commercial use only, so a shop that sells needs Pro.
+Supabase's free plan allows two running projects for each person, pauses a project after a quiet week and makes no daily backups. It is
+fine for trying things out; for real orders use Pro.
+
 1. **Supabase.** Make a project (Postgres 17) and load the database: `pnpm exec supabase link`, then `pnpm exec supabase db push`.
    Then, in the dashboard under Authentication:
    - URL Configuration: the address of the app as Site URL.

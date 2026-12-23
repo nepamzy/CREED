@@ -230,23 +230,23 @@ test('places are pasted as a list, and a customer can choose them', async ({ ope
   await spots
     .getByLabel('One spot on each line')
     .fill(
-      `Main gate, 10.4512, 7.4212\nHostel (a), (10.4513, 7.4213), ask the porter\nMain gate, 10.4600, 7.4300\nToo far, 10.9000, 7.4000`,
+      `Main gate, 10.4512, 7.4212\nHostel ${n} (a), (10.4513, 7.4213), ask the porter\nMain gate, 10.4600, 7.4300\nToo far, 10.9000, 7.4000`,
     )
   await spots.getByRole('button', { name: 'Add these spots' }).click()
   await expect(said(p)).toContainText(
     '2 new spots. Line 3 has a name that is on the list twice. Line 4 is more than 8 km',
   )
-  await expect(p.getByText('Hostel (a)')).toBeVisible()
+  await expect(p.getByText(`Hostel ${n} (a)`)).toBeVisible()
 
   const c = await open(await person('Aisha Bello'), { start: '/account/addresses' })
   await c.getByRole('button', { name: /add/i }).first().click()
   const form = c.locator('dialog[open]')
   await form.getByLabel('Area').selectOption({ label: `Ungwan ${n}` })
-  await form.getByLabel('Is it one of these places?').selectOption({ label: 'Hostel (a)' })
+  await form.getByLabel('Is it one of these places?').selectOption({ label: `Hostel ${n} (a)` })
   await expect(form.getByText('ask the porter')).toBeVisible()
   await expect(form.getByText('Pin on the map')).toHaveCount(0) // the riders know this place already
   await form.getByRole('button', { name: /save/i }).click()
-  await expect(c.getByText(`Hostel (a), Ungwan ${n}`)).toBeVisible()
+  await expect(c.getByText(`Hostel ${n} (a), Ungwan ${n}`)).toBeVisible()
 })
 
 test('no to a shop and no to a rider: each is told why, and may ask again', async ({ open }) => {

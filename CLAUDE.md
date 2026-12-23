@@ -76,6 +76,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
   signature are Creed's marks. Use them where a thing is paid or signed, not as decoration.
 - Classes only. The page's security rules block inline styles.
 - Phones first (390 px wide). A list in a `grid` starts with `grid-cols-1`, or long names push the page wider than the phone.
+- No `<Suspense>` around a part of a page. It wakes up after the rest, and a tap in between makes React redraw it with an error. Every
+  page is made for each request, so nothing needs one.
 - Forms use `useForm` or `ActionForm`. They keep what was typed, move to the first wrong box and say aloud what happened.
 - Words: short, plain, active, sentence case. A button says what it does and the message after it uses the same word. No labels in
   capitals, no arrows on links, no emoji. "Shop", not "vendor".

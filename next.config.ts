@@ -21,8 +21,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   devIndicators: false,
   reactStrictMode: true,
-  // `forbidden()` (HTTP 403 pages) is still experimental in Next 16; tracked in docs/known-issues.md.
-  // an item is saved with up to five photos in one form, which is more than the 1 MB default
+  // `authInterrupts` is for `forbidden()`, the page for "you may not see this"; Next 16 still calls it experimental.
+  // An item is saved with up to five photos in one form, which is more than the 1 MB default
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: '4mb' } },
   async redirects() {
     return [

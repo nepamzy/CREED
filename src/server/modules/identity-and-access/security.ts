@@ -7,10 +7,8 @@ import { logger } from '@/lib/logger'
 export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /**
- * Client IP for rate-limit keys. Behind a trusted proxy this is the first X-Forwarded-For hop.
- * Limitation (documented in docs/security-privacy.md): without a trusted proxy this header is
- * client-controlled, so IP keys are combined with account-scoped keys and never used alone for
- * account protection.
+ * Client IP for rate-limit keys. Behind a trusted proxy this is the first X-Forwarded-For hop. Without one the client writes this
+ * header itself, so IP keys are combined with account-scoped keys and never used alone for account protection.
  */
 export async function clientIp(): Promise<string> {
   const h = await headers()

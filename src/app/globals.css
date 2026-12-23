@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /* Creed's look. Zobo (hibiscus drink) for the brand, cucumber for what you can save, leaf for "open" and "done", plum for text and dark areas.
-   Contrast is checked by tests/unit/visual-fixes.test.ts. Change colours here only; components use the names. */
+   Contrast is checked by tests/unit/look.test.ts. Change colours here only; components use the names. */
 @font-face {
   font-family: 'Unbounded';
   src: url('/fonts/unbounded-latin.woff2') format('woff2');

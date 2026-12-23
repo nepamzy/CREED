@@ -53,7 +53,7 @@ create or replace function app_private.notify_roles(p_roles public.app_role[], p
 returns void language plpgsql security definer set search_path to '' as $$
 declare r record;
 begin
-  for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 50 loop
+  for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 500 loop
     perform app_private.notify(r.user_id, 'admin', p_title, p_body, p_link, p_key, p_key like 'refund:%');
   end loop;
 exception when others then

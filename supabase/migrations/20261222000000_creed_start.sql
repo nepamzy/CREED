@@ -629,7 +629,7 @@ CREATE FUNCTION app_private.notify_roles(p_roles public.app_role[], p_title text
     AS $$
 declare r record;
 begin
-  for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 50 loop
+  for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 500 loop
     perform app_private.notify(r.user_id, 'admin', p_title, p_body, p_link, p_key);
   end loop;
 exception when others then
@@ -1967,8 +1967,7 @@ begin
         'suppressed', (select count(*) from public.notification_outbox where status = 'suppressed'),
         'oldest_pending_seconds', (select extract(epoch from now() - min(created_at))::int from public.notification_outbox where status = 'pending'),
         'write_errors_24h', (select count(*) from public.notification_errors where created_at > now() - interval '24 hours')),
-    'problems', app_private.job_problems(),
-    'note', 'The application does not schedule these jobs. See docs/operations/jobs.md for what runs them.');
+    'problems', app_private.job_problems());
 end $$;
 
 -- function: admin_list_categories()

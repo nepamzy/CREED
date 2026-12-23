@@ -1,5 +1,4 @@
 import Link from 'next/link'
-import { Suspense } from 'react'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { CartLink } from '@/components/shop/cart-link'
 import { ButtonLink } from '@/components/ui/button'
@@ -61,9 +60,7 @@ export async function StoreHeader() {
             current={here ?? null}
             className="ml-auto max-w-[9.5rem] lg:ml-0 lg:max-w-[12rem]"
           />
-          <Suspense fallback={<div className="hidden flex-1 lg:block" />}>
-            <HeaderSearch className="hidden flex-1 lg:block" />
-          </Suspense>
+          <HeaderSearch className="hidden flex-1 lg:block" />
           <nav aria-label="Your account" className="flex items-center gap-0.5 lg:gap-1.5">
             {work && (
               <Link
@@ -162,9 +159,7 @@ export async function StoreHeader() {
         </nav>
       </header>
       <div className="store-search mx-auto w-full max-w-6xl px-4 pb-3 lg:hidden">
-        <Suspense fallback={<div className="h-13" />}>
-          <HeaderSearch />
-        </Suspense>
+        <HeaderSearch />
       </div>
     </>
   )

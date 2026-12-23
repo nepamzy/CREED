@@ -107,6 +107,12 @@ it('a long name cannot make a phone page wider: a grid says how wide its first c
   expect(open).toEqual([])
 })
 
+it('a page wakes up in one piece', () => {
+  // a part inside a Suspense wakes up after the rest; whoever taps a link in between gets React's "text does not match" error
+  const files = execSync('git ls-files "src/**/*.tsx"', { encoding: 'utf8' }).trim().split('\n')
+  expect(files.filter((f) => read(f).includes('<Suspense'))).toEqual([])
+})
+
 describe('every page can be reached from a phone', () => {
   const pages = (href: string) =>
     ['src/app', 'src/app/(public)', 'src/app/(auth)'].some((d) =>

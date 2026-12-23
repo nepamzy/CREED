@@ -489,7 +489,7 @@ describe('18+ declaration (self-declaration recorded at sign-up)', () => {
 
 describe('sign-up age gate (database level)', () => {
   // The Auth service role cannot be assumed from the test connection, so the rule is tested as a function over inserted rows;
-  // the trigger wiring and the Auth API paths are exercised end to end by tests/e2e/age-gate-api.spec.ts.
+  // the trigger wiring and the Auth API paths are exercised in the browser by tests/e2e/doors.spec.ts.
   const mk = async (c: import('pg').PoolClient, meta: string, cols = '', vals = '') =>
     (
       await c.query(

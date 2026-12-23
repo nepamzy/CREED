@@ -143,6 +143,22 @@ describe('notifications are written with the event, once, and say very little', 
 })
 
 describe('refund, return and report notices', () => {
+  it('in a big team everybody hears, not only the first fifty', async () => {
+    await withTx(async (c) => {
+      const team: string[] = []
+      for (let i = 0; i < 55; i++) team.push(await staff(c, 'finance_admin'))
+      await c.query(
+        `select app_private.notify_roles(array['finance_admin']::public.app_role[], 'Big team', 'For everybody.', '/admin', $1)`,
+        [`team:${team[0]}`],
+      )
+      const { rows } = await c.query(
+        `select count(distinct user_id)::int n from public.notifications where title = 'Big team' and user_id = any ($1)`,
+        [team],
+      )
+      expect(rows[0].n).toBe(55)
+    })
+  })
+
   it('the customer hears about their money when it left, with the amount; the team hears when Paystack is unsure', async () => {
     await withTx(async (c) => {
       const o = await paidOrder(c)
