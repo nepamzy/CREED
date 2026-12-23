@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { inOneLine } from '@/lib/place-words'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
@@ -79,7 +80,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   const stopped = history.findLast((h) => h.to_status === 'CANCELLED')
   const openCase = more.cases.find((c) => c.status !== 'closed')
   const where = to
-    ? [to.street, to.spot, to.landmark, to.area].filter(Boolean).join(', ')
+    ? inOneLine(to.street, to.spot, to.landmark, to.area)
     : order.fulfilment === 'delivery'
       ? 'Only support and administrators see where a customer lives.'
       : (more.shop.place ?? 'At the shop')

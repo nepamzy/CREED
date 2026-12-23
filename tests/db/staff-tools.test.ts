@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
 import {
@@ -12,6 +13,7 @@ import {
   AAL1,
   AAL2,
   PRIV_DENIED,
+  addToCart,
   areaId,
   as,
   createUser,
@@ -20,6 +22,7 @@ import {
   mkProduct,
   mkVendor,
   pool,
+  setSetting,
   svc,
   withTx,
   type Principal,
@@ -252,6 +255,59 @@ describe('saved items and the address book', () => {
       expect((await as(c, null, () => failure(c, `select public.wishlist_list()`))).code).toBe(
         PRIV_DENIED,
       )
+    })
+  })
+
+  it('a place the riders know needs no street: its name is kept, and the order goes to its spot on the map', async () => {
+    await withTx(async (c) => {
+      const buyer = await createUser(c)
+      const area = await areaId(c)
+      const at = (await c.query(`select lat, lng from public.areas where id=$1`, [area])).rows[0]
+      const spot = (
+        await c.query(
+          `insert into public.approved_delivery_points (label, instructions, area_id, lat, lng, geofence_radius_m, is_synthetic)
+           values ('Hostel (a)', 'Ask the porter', $1, $2, $3, 60, false) returning id`,
+          [area, at.lat + 0.01, at.lng],
+        )
+      ).rows[0].id as string
+      const SAVE = `select public.address_save(null,$1,$2,$3,$4,null,null,null,null,null,$5) r`
+      for (const street of [null, '', '  ', 'ab'])
+        expect(
+          (await callFails(c, AAL2(buyer), SAVE, ['Home', area, null, street, false])).message,
+        ).toMatch(/invalid_street/)
+      const save = (label: string, street: string | null, first: boolean) =>
+        callJson(c, AAL2(buyer), SAVE, [label, area, spot, street, first])
+      const id = await save('School', null, true)
+      await save('Room', '12', false)
+      const list = await callJson(c, AAL2(buyer), `select public.address_list() r`, [])
+      expect(list.map((a: { street: string; spot: string }) => [a.street, a.spot])).toEqual([
+        ['Hostel (a)', 'Hostel (a)'],
+        ['12', 'Hostel (a)'],
+      ])
+      await mkRider(c)
+      const v = await mkVendor(c)
+      await addToCart(c, AAL2(buyer), await mkProduct(c, v.id, { price: 200000 }))
+      await setSetting(c, 'ordering_open', true)
+      const placed = await callJson(
+        c,
+        AAL2(buyer),
+        `select public.create_orders($1::jsonb, $2, $3) r`,
+        [JSON.stringify({ [v.id]: 'delivery' }), id, `key-${randomUUID()}`],
+      )
+      const to = await c.query(
+        `select street, spot, instructions, kind, lat, lng from public.order_destinations where order_id = $1`,
+        [placed.orders[0].id],
+      )
+      expect(to.rows).toEqual([
+        {
+          street: 'Hostel (a)',
+          spot: 'Hostel (a)',
+          instructions: 'Ask the porter',
+          kind: 'spot',
+          lat: at.lat + 0.01,
+          lng: at.lng,
+        },
+      ])
     })
   })
 

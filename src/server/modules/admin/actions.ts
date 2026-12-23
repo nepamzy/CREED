@@ -19,7 +19,7 @@ import {
   type ActionState,
 } from '@/server/modules/shared/action-helpers'
 import { CATALOGUE_TAG, FACTS_TAG } from '@/server/modules/shop/queries'
-import { MOST_AREAS, readAreaList } from './area-list'
+import { MOST_LINES, readAreaList, readSpotList } from './area-list'
 
 const uuid = z.uuid()
 const isId = (v: string) => uuid.safeParse(v).success
@@ -272,6 +272,13 @@ export async function saveAreaAction(_p: ActionState, fd: FormData): Promise<Act
   return done(isId(id) ? `${name} is saved.` : `${name} is on the list now.`)
 }
 
+/** Which lines of a pasted list these are, for the person who pasted it. */
+const linesOf = (rows: { line: number }[], left: number[], bad: { line: number }[] = []) =>
+  [...bad.map((b) => b.line), ...left.map((n) => rows[n - 1]?.line ?? n)]
+    .sort((x, y) => x - y)
+    .join(', ')
+const howMany = (n: number, what: string) => `${n} new ${what}${n === 1 ? '' : 's'}`
+
 export async function importAreasAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
@@ -283,25 +290,58 @@ export async function importAreasAction(_p: ActionState, fd: FormData): Promise<
         : 'Paste your list first.',
       'list',
     )
-  if (list.rows.length > MOST_AREAS) return failed(`At most ${MOST_AREAS} areas at a time.`, 'list')
+  if (list.rows.length > MOST_LINES) return failed(`At most ${MOST_LINES} areas at a time.`, 'list')
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('areas_import', {
     p_rows: list.rows.map(({ name, zone, lat, lng }) => ({ name, zone, lat, lng })),
   })
   if (error) return dbFailed(error, 'The list could not be saved.')
   const r = data as { added: number; moved: number; skipped: number[] }
-  const left = [
-    ...list.bad.map((b) => b.line),
-    ...r.skipped.map((n) => list.rows[n - 1]?.line ?? n),
-  ].sort((a, b) => a - b)
+  const left = linesOf(list.rows, r.skipped, list.bad)
   shown()
   const said = [
-    r.added > 0 && `${r.added} new ${r.added === 1 ? 'area' : 'areas'}`,
+    r.added > 0 && howMany(r.added, 'area'),
     r.moved > 0 && `${r.moved} moved to the new place`,
   ].filter(Boolean)
   return done(
-    `${said.join(', ') || 'Nothing changed'}.${left.length ? ` We could not read line ${left.join(', ')}.` : ''}`,
+    `${said.join(', ') || 'Nothing changed'}.${left ? ` We could not read line ${left}.` : ''}`,
   )
+}
+
+/** Many pickup spots of one area at once. */
+export async function importSpotsAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(ADMIN)
+  if ('state' in g) return g.state
+  const area = text(fd, 'area', 40)
+  if (!isId(area)) return failed('Choose the area these places are in.', 'area')
+  const list = readSpotList(text(fd, 'list', 60_000))
+  if (list.rows.length === 0)
+    return failed(
+      list.bad.length
+        ? `We could not read ${list.bad.length === 1 ? 'that line' : 'those lines'}. Write a name and the two numbers from the map on each line.`
+        : 'Paste your list first.',
+      'list',
+    )
+  if (list.rows.length > MOST_LINES) return failed(`At most ${MOST_LINES} spots at a time.`, 'list')
+  const sb = await createSupabaseServerClient()
+  const { data, error } = await sb.rpc('spots_import', {
+    p_area: area,
+    p_rows: list.rows.map(({ name, how, lat, lng }) => ({ name, how, lat, lng })),
+  })
+  if (error) return dbFailed(error, 'The list could not be saved.')
+  type Told = { added: number; moved: number; skipped: number[]; twice: number[]; far: number[] }
+  const r = data as Told
+  const unread = linesOf(list.rows, r.skipped, list.bad)
+  const said = [
+    `${[r.added > 0 && howMany(r.added, 'spot'), r.moved > 0 && `${r.moved} moved to the new place`].filter(Boolean).join(', ') || 'Nothing changed'}.`,
+    unread && `We could not read line ${unread}.`,
+    r.twice.length > 0 &&
+      `Line ${linesOf(list.rows, r.twice)} has a name that is on the list twice.`,
+    r.far.length > 0 && `Line ${linesOf(list.rows, r.far)} is more than 8 km away from this area.`,
+  ].filter(Boolean)
+  if (r.added + r.moved === 0) return failed(said.join(' '), 'list')
+  shown()
+  return done(said.join(' '))
 }
 
 /** A place where riders and customers meet, with its pin. */

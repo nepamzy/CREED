@@ -207,7 +207,7 @@ create table public.customer_addresses (
   label text not null check (char_length(label) between 2 and 40),
   area_id uuid not null references public.areas(id),
   spot_id uuid references public.approved_delivery_points(id) on delete set null,
-  street text not null check (char_length(street) between 3 and 160),
+  street text not null check (char_length(street) between 1 and 160),
   landmark text check (landmark is null or char_length(landmark) <= 120),
   receiver_name text check (receiver_name is null or char_length(receiver_name) between 2 and 80),
   receiver_phone_cipher text check (receiver_phone_cipher is null or char_length(receiver_phone_cipher) between 20 and 400),
@@ -237,7 +237,7 @@ grant execute on function public.address_list() to authenticated;
 create function public.address_save(p_id uuid, p_label text, p_area uuid, p_spot uuid, p_street text, p_landmark text, p_receiver_name text,
   p_receiver_phone_cipher text, p_lat double precision, p_lng double precision, p_default boolean)
 returns uuid language plpgsql security definer set search_path to '' as $$
-declare v_actor uuid := app_private.require_customer(); v_id uuid := p_id; v_area public.areas%rowtype; v_first boolean;
+declare v_actor uuid := app_private.require_customer(); v_id uuid := p_id; v_area public.areas%rowtype; v_first boolean; v_street text := btrim(coalesce(p_street, ''));
 begin
   if p_label is null or char_length(btrim(p_label)) not between 2 and 40 then raise exception 'invalid_label' using errcode = '22023'; end if;
   select * into v_area from public.areas where id = p_area and is_active;
@@ -245,7 +245,9 @@ begin
   if p_spot is not null and not exists (select 1 from public.approved_delivery_points d where d.id = p_spot and d.is_active and d.area_id = p_area) then
     raise exception 'unknown_spot' using errcode = '22023';
   end if;
-  if p_street is null or char_length(btrim(p_street)) not between 3 and 160 then raise exception 'invalid_street' using errcode = '22023'; end if;
+  -- a known place needs no street. Its name is written down here too, so the address still says where it is if Creed takes the place off the list
+  if p_spot is not null and v_street = '' then select d.label into v_street from public.approved_delivery_points d where d.id = p_spot; end if;
+  if char_length(v_street) not between (case when p_spot is null then 3 else 1 end) and 160 then raise exception 'invalid_street' using errcode = '22023'; end if;
   if (p_lat is null) <> (p_lng is null) then raise exception 'invalid_pin' using errcode = '22023'; end if;
   -- the pin must be in the area that was chosen, or the delivery price would be wrong
   if p_lat is not null and app_private.haversine_m(p_lat, p_lng, v_area.lat, v_area.lng) > 8000 then raise exception 'pin_outside_area' using errcode = '22023'; end if;
@@ -258,10 +260,10 @@ begin
   if coalesce(p_default, false) or v_first then update public.customer_addresses set is_default = false where user_id = v_actor and is_default; end if;
   if p_id is null then
     insert into public.customer_addresses (user_id, label, area_id, spot_id, street, landmark, receiver_name, receiver_phone_cipher, lat, lng, is_default)
-      values (v_actor, btrim(p_label), p_area, p_spot, btrim(p_street), nullif(btrim(coalesce(p_landmark, '')), ''), nullif(btrim(coalesce(p_receiver_name, '')), ''),
+      values (v_actor, btrim(p_label), p_area, p_spot, v_street, nullif(btrim(coalesce(p_landmark, '')), ''), nullif(btrim(coalesce(p_receiver_name, '')), ''),
               nullif(p_receiver_phone_cipher, ''), p_lat, p_lng, coalesce(p_default, false) or v_first) returning id into v_id;
   else
-    update public.customer_addresses set label = btrim(p_label), area_id = p_area, spot_id = p_spot, street = btrim(p_street),
+    update public.customer_addresses set label = btrim(p_label), area_id = p_area, spot_id = p_spot, street = v_street,
            landmark = nullif(btrim(coalesce(p_landmark, '')), ''), receiver_name = nullif(btrim(coalesce(p_receiver_name, '')), ''),
            receiver_phone_cipher = nullif(p_receiver_phone_cipher, ''), lat = p_lat, lng = p_lng, is_default = coalesce(p_default, false) or v_first
      where id = p_id and user_id = v_actor;

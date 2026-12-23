@@ -124,7 +124,7 @@ create table public.order_destinations (
   order_id uuid primary key references public.orders(id) on delete restrict,
   area text not null check (char_length(area) between 2 and 60),
   zone text not null check (char_length(zone) between 2 and 40),
-  street text not null check (char_length(street) between 3 and 160),
+  street text not null check (char_length(street) between 1 and 160),
   landmark text check (landmark is null or char_length(landmark) <= 120),
   spot text check (spot is null or char_length(spot) <= 80),
   instructions text check (instructions is null or char_length(instructions) <= 200),

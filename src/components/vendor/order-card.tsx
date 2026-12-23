@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { inOneLine } from '@/lib/place-words'
 import { ProductImage } from '@/components/shop/photo'
 import { Badge } from '@/components/ui/badge'
 import { ButtonLink } from '@/components/ui/button'
@@ -120,7 +121,7 @@ export function OrderCard({
               <li className="flex gap-2.5">
                 <Icon name="pin" size={20} className="mt-0.5 shrink-0 text-muted" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {[to.street, to.landmark, to.spot].filter(Boolean).join(', ')}
+                  {inOneLine(to.street, to.landmark, to.spot)}
                   {to.receiver_phone && (
                     <a
                       href={`tel:${to.receiver_phone}`}

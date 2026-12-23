@@ -1,4 +1,5 @@
 'use client'
+import { inOneLine } from '@/lib/place-words'
 import Link from 'next/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
 import { SignaturePad } from '@/components/domain/signature-pad'
@@ -85,12 +86,8 @@ function AddressText({ a }: { a: Address }) {
   return (
     <>
       <b>{a.label}</b>
-      <span className="block">
-        {a.street}, {a.area}
-      </span>
-      {(a.landmark || a.spot) && (
-        <span className="block text-sm text-muted">{a.spot ?? a.landmark}</span>
-      )}
+      <span className="block">{inOneLine(a.street, a.spot, a.area)}</span>
+      {a.landmark && <span className="block text-sm text-muted">{a.landmark}</span>}
       {a.receiver_name && <span className="block text-sm text-muted">For {a.receiver_name}</span>}
       {!a.area_active && (
         <span className="block text-sm font-semibold text-danger-700">

@@ -7,7 +7,12 @@ import { Badge } from '@/components/ui/badge'
 import { Input, Select, Textarea } from '@/components/ui/fields'
 import { Icon } from '@/components/ui/icons'
 import { Switch } from '@/components/ui/switch'
-import { importAreasAction, saveAreaAction, saveSpotAction } from '@/server/modules/admin/actions'
+import {
+  importAreasAction,
+  importSpotsAction,
+  saveAreaAction,
+  saveSpotAction,
+} from '@/server/modules/admin/actions'
 import type { AdminArea, AdminSpot } from '@/server/modules/admin/queries'
 import type { Area } from '@/server/modules/shop/types'
 
@@ -184,6 +189,31 @@ export function AreaImport({ zones }: { zones: string[] }) {
       </Select>
       <p className="text-sm text-muted">
         An area that is on the list already is not added twice; it moves to the new place.
+      </p>
+    </ActionForm>
+  )
+}
+
+export function SpotImport({ areas }: { areas: Area[] }) {
+  return (
+    <ActionForm
+      action={importSpotsAction}
+      submitLabel="Add these spots"
+      pendingLabel="Adding…"
+      announce
+    >
+      <AreaSelect areas={areas} name="area" label="Area they are in" required />
+      <Textarea
+        label="One spot on each line"
+        hint="Its name and the two numbers of the place. In Google Maps, press and hold on the place and the two numbers show at the top. After them you can write how to find it."
+        name="list"
+        required
+        rows={7}
+        placeholder={'Main gate, 10.5202, 7.4312\nWomen’s hostel, 10.5211, 7.4330, ask the porter'}
+        className="nums"
+      />
+      <p className="text-sm text-muted">
+        A spot whose name is in this area already is not added twice; it moves to the new place.
       </p>
     </ActionForm>
   )

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { inOneLine } from '@/lib/place-words'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
@@ -468,13 +469,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                 <dt className="text-sm text-muted">Goes to</dt>
                 <dd>
                   <b className="block">
-                    {to?.street
-                      ? `${to.street}, ${to.area}`
-                      : (to?.area ?? order.delivery_point_label)}
+                    {to ? inOneLine(to.street, to.spot, to.area) : order.delivery_point_label}
                   </b>
-                  {(to?.spot ?? to?.landmark) && (
-                    <span className="block text-muted">{to?.spot ?? to?.landmark}</span>
-                  )}
+                  {to?.landmark && <span className="block text-muted">{to.landmark}</span>}
                   {to?.receiver_name && (
                     <span className="block text-muted">For {to.receiver_name}</span>
                   )}

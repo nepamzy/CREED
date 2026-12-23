@@ -37,6 +37,7 @@ export function AddressForm({
   const { state, pending, form } = useForm<AddressState>(saveAddressAction, {})
   const [area, setArea] = useState(address?.area_id ?? areaId ?? '')
   const [spots, setSpots] = useState<{ area: string; list: Spot[] }>({ area: '', list: [] })
+  const [spot, setSpot] = useState(address?.spot_id ?? '')
   const [other, setOther] = useState(Boolean(address?.receiver_name || address?.receiver_phone))
   const here = areas.find((a) => a.id === area)
 
@@ -58,6 +59,9 @@ export function AddressForm({
       gone = true
     }
   }, [area, known, spots.area])
+  const choices = known && spots.area === area ? spots.list : []
+  /** With a place that is known, the rider needs no street, no landmark and no pin. */
+  const place = choices.find((s) => s.id === spot)
 
   return (
     <form {...form} className="space-y-5">
@@ -67,16 +71,21 @@ export function AddressForm({
         name="area"
         required
         value={area}
-        onChange={(e) => setArea(e.target.value)}
+        onChange={(e) => {
+          setArea(e.target.value)
+          setSpot('')
+        }}
       />
-      {known && spots.area === area && spots.list.length > 0 && (
+      {choices.length > 0 && (
         <Select
           label="Is it one of these places?"
+          hint={place?.instructions ?? undefined}
           name="spot"
-          defaultValue={address?.area_id === area ? (address.spot_id ?? '') : ''}
+          value={place ? spot : ''}
+          onChange={(e) => setSpot(e.target.value)}
         >
           <option value="">No, I will describe it</option>
-          {spots.list.map((s) => (
+          {choices.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>
@@ -84,35 +93,39 @@ export function AddressForm({
         </Select>
       )}
       <Input
-        label="Street, house number or building"
+        label={place ? 'Room, floor or block (optional)' : 'Street, house number or building'}
         name="street"
-        required
-        minLength={3}
+        required={!place}
+        minLength={place ? undefined : 3}
         maxLength={160}
-        autoComplete="street-address"
-        defaultValue={address?.street ?? ''}
-        placeholder="14 Sardauna Crescent, blue gate"
+        autoComplete={place ? 'off' : 'street-address'}
+        defaultValue={address && address.street !== address.spot ? address.street : ''}
+        placeholder={place ? 'Room 12, first floor' : '14 Sardauna Crescent, blue gate'}
       />
-      <Input
-        label="Landmark (optional)"
-        name="landmark"
-        maxLength={160}
-        defaultValue={address?.landmark ?? ''}
-        placeholder="Behind the filling station"
-      />
-      <PinPicker
-        key={area}
-        saved={
-          address?.area_id === area && address.lat != null && address.lng != null
-            ? { lat: address.lat, lng: address.lng }
-            : null
-        }
-        around={here ? { lat: here.lat, lng: here.lng } : null}
-        place="your house"
-        title="Pin on the map (optional)"
-        hint="Riders find a pinned house much faster. Only your rider sees it."
-        mapKey={mapKey}
-      />
+      {!place && (
+        <>
+          <Input
+            label="Landmark (optional)"
+            name="landmark"
+            maxLength={160}
+            defaultValue={address?.landmark ?? ''}
+            placeholder="Behind the filling station"
+          />
+          <PinPicker
+            key={area}
+            saved={
+              address?.area_id === area && address.lat != null && address.lng != null
+                ? { lat: address.lat, lng: address.lng }
+                : null
+            }
+            around={here ? { lat: here.lat, lng: here.lng } : null}
+            place="your house"
+            title="Pin on the map (optional)"
+            hint="Riders find a pinned house much faster. Only your rider sees it."
+            mapKey={mapKey}
+          />
+        </>
+      )}
       <div className="space-y-4">
         <Checkbox
           label="Someone else will receive it"

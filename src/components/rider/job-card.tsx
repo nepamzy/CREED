@@ -9,7 +9,7 @@ import { distance } from '@/lib/shop-text'
 import { riderCustomerContact } from '@/server/modules/riders/contact'
 import type { Assignment } from '@/server/modules/riders/queries'
 import { Collect } from './collect'
-import { withArea } from '@/lib/place-words'
+import { inOneLine, withArea } from '@/lib/place-words'
 import { Handoff } from './handoff'
 import { IAmThere, JobTrouble, StartTrip } from './job-actions'
 import { JobMap } from './job-map'
@@ -28,7 +28,7 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
   const c = await riderCustomerContact(a.assignment_id)
   const name = c?.name ?? a.receiver_name ?? 'The customer'
   const firstName = c?.name || a.receiver_name ? name.split(' ')[0] : 'the customer'
-  const address = [a.spot, a.street].filter(Boolean).join(', ')
+  const address = inOneLine(a.spot, a.street)
   const way = collecting
     ? directionsUrl({ lat: a.pickup_lat, lng: a.pickup_lng, words: [a.pickup, a.pickup_area] })
     : directionsUrl({

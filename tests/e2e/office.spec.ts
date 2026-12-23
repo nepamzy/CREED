@@ -9,9 +9,11 @@ import {
   person,
   q,
   rider,
+  said,
   shop,
   staff,
   statusOf,
+  tag,
   test,
 } from './kit'
 
@@ -149,7 +151,7 @@ test('a question about data is answered, and an account is erased for good', asy
   const erase = other.getByRole('button', { name: 'Erase the account' })
   await other.locator('summary').filter({ hasText: 'Erase the account' }).click()
   await other.getByLabel('Why?').fill('They asked for it in the app.')
-  await other.getByLabel('I understand that this cannot be undone').check({ force: true })
+  await other.getByLabel('I understand that this cannot be undone').check()
   await erase.click()
   await expect
     .poll(
@@ -203,4 +205,44 @@ test('an invitation link opens a shop, and a stopped link does not', async ({ op
   await sure(p, 'Stop it', 'Stop it')
   await v.goto(path)
   await expect(v.locator('main')).toContainText(/not|no longer|expired|stopped/i)
+})
+
+test('places are pasted as a list, and a customer can choose them', async ({ open }) => {
+  const admin = await staff('platform_admin')
+  const n = tag()
+  const p = await open(admin, { desk: true, start: '/admin/areas' })
+  await unfold(p, 'Paste a list')
+  const areas = p.locator('#list')
+  await areas
+    .getByLabel('One area on each line')
+    .fill(`Ungwan ${n}, Chikun, 10.4510, 7.4210\nno numbers here\nSabo ${n}, 10.4620, 7.4330`)
+  await areas.getByLabel(/Part of Kaduna for lines/).selectOption('Chikun')
+  await areas.getByRole('button', { name: 'Add these areas' }).click()
+  await expect(said(p)).toContainText('2 new areas. We could not read line 2.')
+  await expect(p.getByText(`Sabo ${n}`)).toBeVisible()
+
+  await p.goto('/admin/delivery-points')
+  await unfold(p, 'Paste a list')
+  const spots = p.locator('#list')
+  await spots.getByLabel('Area they are in').selectOption({ label: `Ungwan ${n}` })
+  await spots
+    .getByLabel('One spot on each line')
+    .fill(
+      `Main gate, 10.4512, 7.4212\nHostel (a), (10.4513, 7.4213), ask the porter\nMain gate, 10.4600, 7.4300\nToo far, 10.9000, 7.4000`,
+    )
+  await spots.getByRole('button', { name: 'Add these spots' }).click()
+  await expect(said(p)).toContainText(
+    '2 new spots. Line 3 has a name that is on the list twice. Line 4 is more than 8 km',
+  )
+  await expect(p.getByText('Hostel (a)')).toBeVisible()
+
+  const c = await open(await person('Aisha Bello'), { start: '/account/addresses' })
+  await c.getByRole('button', { name: /add/i }).first().click()
+  const form = c.locator('dialog[open]')
+  await form.getByLabel('Area').selectOption({ label: `Ungwan ${n}` })
+  await form.getByLabel('Is it one of these places?').selectOption({ label: 'Hostel (a)' })
+  await expect(form.getByText('ask the porter')).toBeVisible()
+  await expect(form.getByText('Pin on the map')).toHaveCount(0) // the riders know this place already
+  await form.getByRole('button', { name: /save/i }).click()
+  await expect(c.getByText(`Hostel (a), Ungwan ${n}`)).toBeVisible()
 })

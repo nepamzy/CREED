@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { SpotForm, SpotRows } from '@/components/admin/area-forms'
+import { SpotForm, SpotImport, SpotRows } from '@/components/admin/area-forms'
 import { PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
@@ -22,6 +22,14 @@ export default async function Spots() {
       <div className="mb-8 overflow-hidden rounded-[1.35rem] border border-line bg-card">
         <SettingRow id="add" icon="plus" title="Add a spot" value="With a pin on the map">
           <SpotForm key={spots.length} areas={areas} mapKey={mapKey} />
+        </SettingRow>
+        <SettingRow
+          id="list"
+          icon="clipboard"
+          title="Paste a list"
+          value="Add up to 300 spots in one go"
+        >
+          <SpotImport areas={areas} />
         </SettingRow>
       </div>
       {spots.length === 0 && (

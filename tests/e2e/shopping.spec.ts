@@ -59,7 +59,7 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   await p.getByRole('button', { name: 'Use this address' }).click()
   await expect(p.getByText('14 Sardauna Crescent').first()).toBeVisible()
   await draw(p)
-  await p.locator('input[name=payment][value=now]').check({ force: true })
+  await p.locator('input[name=payment][value=now]').check()
 
   // the sum on the button is the sum Paystack asks for
   const pay = p.locator('button[form=checkout]')
@@ -147,7 +147,7 @@ test('collecting it yourself: the shop types the code on the customer’s phone 
 
   // now they can say how it was, and everybody can read it
   await p.reload()
-  await p.getByRole('radio', { name: /^5 out of 5/ }).check({ force: true })
+  await p.getByRole('radio', { name: /^5 out of 5/ }).check()
   await p
     .locator('form')
     .filter({ has: p.getByRole('radio', { name: /^5 out of 5/ }) })

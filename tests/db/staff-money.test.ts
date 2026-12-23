@@ -417,4 +417,63 @@ describe('places', () => {
       ).toEqual({ lat: 10.51, lng: 7.42, is_approximate: false })
     })
   })
+
+  it('pickup spots can be pasted for one area: added, moved, and every line that cannot be right is named', async () => {
+    await withTx(async (c) => {
+      const t = await team(c)
+      const area = await areaId(c)
+      const at = (await c.query(`select lat, lng from public.areas where id=$1`, [area])).rows[0]
+      const gate = `Gate ${letters(6)}`
+      const IMPORT = `select public.spots_import($1, $2::jsonb) r`
+      const list = JSON.stringify([
+        { name: gate, lat: at.lat, lng: at.lng },
+        { name: 'Porter’s lodge', how: 'Ask for the porter', lat: at.lat + 0.01, lng: at.lng },
+        { name: gate.toUpperCase(), lat: at.lat, lng: at.lng },
+        { name: 'Another town', lat: at.lat + 0.5, lng: at.lng },
+        { name: 'No place', lat: 'north', lng: at.lng },
+        { name: 'ab', lat: at.lat, lng: at.lng },
+      ])
+      await refused(c, [AAL2(t.support), AAL2(t.stranger), AAL1(t.admin), null], IMPORT, [
+        area,
+        list,
+      ])
+      for (const bad of ['{}', '[]', 'null'])
+        expect((await callFails(c, AAL2(t.admin), IMPORT, [area, bad])).message).toMatch(
+          /invalid_list/,
+        )
+      expect((await callFails(c, AAL2(t.admin), IMPORT, [t.admin, list])).message).toMatch(
+        /unknown area/,
+      )
+      expect(await callJson(c, AAL2(t.admin), IMPORT, [area, list])).toEqual({
+        added: 2,
+        moved: 0,
+        skipped: [5, 6],
+        twice: [3],
+        far: [4],
+      })
+      const again = JSON.stringify([{ name: gate.toLowerCase(), lat: at.lat + 0.002, lng: at.lng }])
+      expect(await callJson(c, AAL2(t.admin), IMPORT, [area, again])).toMatchObject({
+        added: 0,
+        moved: 1,
+      })
+      const rows = (
+        await c.query(
+          `select label, lat, instructions, is_active, is_synthetic, geofence_radius_m from public.approved_delivery_points
+            where area_id = $1 and label in ($2, 'Porter’s lodge') order by sort_order`,
+          [area, gate],
+        )
+      ).rows
+      expect(rows).toEqual([
+        {
+          label: gate,
+          lat: at.lat + 0.002,
+          instructions: null,
+          is_active: true,
+          is_synthetic: false,
+          geofence_radius_m: 60,
+        },
+        expect.objectContaining({ label: 'Porter’s lodge', instructions: 'Ask for the porter' }),
+      ])
+    })
+  })
 })

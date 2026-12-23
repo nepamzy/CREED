@@ -1,4 +1,5 @@
 'use client'
+import { inOneLine } from '@/lib/place-words'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ConfirmAction } from '@/components/ui/confirm-action'
@@ -43,10 +44,8 @@ export function AddressBook({
                   <Icon name="pin" size={24} className="mt-0.5 shrink-0 text-brand-700" />
                   <div className="min-w-0 flex-1">
                     <h2 className="font-sans text-lg font-bold tracking-normal">{a.label}</h2>
-                    <p>
-                      {a.street}, {a.area}
-                    </p>
-                    {(a.spot ?? a.landmark) && <p className="text-muted">{a.spot ?? a.landmark}</p>}
+                    <p>{inOneLine(a.street, a.spot, a.area)}</p>
+                    {a.landmark && <p className="text-muted">{a.landmark}</p>}
                     {a.receiver_name && <p className="text-muted">For {a.receiver_name}</p>}
                     {a.lat !== null && (
                       <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-leaf-600">

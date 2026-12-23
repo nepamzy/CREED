@@ -87,7 +87,8 @@ describe('what a visitor sees', () => {
       const one = await read<{ product: Row }>(c, `public.get_product($1)`, [p])
       for (const part of [shop.shop, shop.products[0]!, one.product]) {
         for (const key of Object.keys(part)) expect(key, key).not.toMatch(PRIVATE)
-        expect(JSON.stringify(part)).not.toMatch(/08012345678|777\b/)
+        // a whole number, not three digits that happen to stand in an id
+        expect(JSON.stringify(part)).not.toMatch(/08012345678|[:[,](777|700)(?!\d)/)
       }
       expect(Object.keys(shop.shop).sort()).toEqual([
         'address',

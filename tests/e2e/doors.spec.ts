@@ -7,13 +7,13 @@ test('a new shop: apply, confirm, fill the shelves, get approved, be found', asy
   await p
     .getByRole('checkbox', { name: /Atamfa/ })
     .first()
-    .check({ force: true })
+    .check()
   await p
     .locator('textarea[name=description]')
     .fill('Ankara, lace and atamfa sold by the yard, for ten years.')
   await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
   await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
-  await p.getByRole('radio', { name: /Creed riders/ }).check({ force: true })
+  await p.getByRole('radio', { name: /Creed riders/ }).check()
   await p.getByRole('button', { name: 'Continue' }).click()
   await signUp(p, 'Zainab Yusuf', 'Open my shop')
   await p.waitForURL(/\/(vendor|shop-applied|signature-setup)/)
@@ -47,7 +47,7 @@ test('a new shop: apply, confirm, fill the shelves, get approved, be found', asy
 
 test('a new rider: apply, wait, get approved, start work', async ({ open }) => {
   const p = await open(null, { start: '/ride', at: { lat: 10.52, lng: 7.44 } })
-  await p.locator('input[name=vehicle][value=motorcycle]').check({ force: true })
+  await p.locator('input[name=vehicle][value=motorcycle]').check()
   await p.locator('input[name=plate]').fill('KAD 123 QX')
   await p.locator('select[name=areaId]').selectOption({ label: 'Kawo' })
   const email = await signUp(p, 'Musa Danjuma', 'Send my application')

@@ -51,9 +51,11 @@ export async function saveAddress(fd: FormData): Promise<{ id: string } | { erro
   const id = text(fd, 'addressId', 40)
   const area = text(fd, 'area', 40)
   const spot = text(fd, 'spot', 40)
+  const known = uuid.safeParse(spot).success
   const street = text(fd, 'street', 160)
   if (!uuid.safeParse(area).success) return { error: 'Choose your area.' }
-  if (street.length < 3)
+  // a place the riders know needs no street
+  if (street.length < 3 && !known)
     return { error: 'Write the street or the house, so the rider can find you.' }
   const rawPhone = text(fd, 'receiverPhone', 30)
   const phone = rawPhone ? normalizePhone(rawPhone) : null
@@ -67,7 +69,7 @@ export async function saveAddress(fd: FormData): Promise<{ id: string } | { erro
     p_id: uuid.safeParse(id).success ? id : null,
     p_label: text(fd, 'label', 40) || 'Home',
     p_area: area,
-    p_spot: uuid.safeParse(spot).success ? spot : null,
+    p_spot: known ? spot : null,
     p_street: street,
     p_landmark: text(fd, 'landmark', 160) || null,
     p_receiver_name: text(fd, 'receiverName', 80) || null,

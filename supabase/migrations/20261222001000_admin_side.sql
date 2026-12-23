@@ -571,6 +571,42 @@ begin
       from public.approved_delivery_points s left join public.areas a on a.id = s.area_id limit 2000) x);
 end $$;
 
+-- A whole list of pickup spots in one area. A place whose name is known there moves, the others are new. Lines that cannot be
+-- right are named by their number: unreadable, a name for the second time, or further from the area than a customer's pin may be.
+create function public.spots_import(p_area uuid, p_rows jsonb) returns jsonb language plpgsql security definer set search_path to '' as $$
+declare v_actor uuid := app_private.require_platform_admin(); v_area public.areas%rowtype; r jsonb; n int := 0; v_added int := 0; v_moved int := 0; v_sort int; v_seen text[] := '{}';
+        v_bad jsonb := '[]'::jsonb; v_twice jsonb := '[]'::jsonb; v_far jsonb := '[]'::jsonb; v_name text; v_how text; v_lat double precision; v_lng double precision;
+begin
+  if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) not between 1 and 300 then raise exception 'invalid_list' using errcode = '22023'; end if;
+  select * into v_area from public.areas where id = p_area;
+  if v_area.id is null then raise exception 'unknown area' using errcode = 'P0002'; end if;
+  select coalesce(max(s.sort_order), 0) into v_sort from public.approved_delivery_points s where s.area_id = p_area;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    n := n + 1;
+    v_name := btrim(coalesce(r ->> 'name', '')); v_how := nullif(btrim(coalesce(r ->> 'how', '')), '');
+    begin
+      v_lat := (r ->> 'lat')::double precision; v_lng := (r ->> 'lng')::double precision;
+    exception when others then v_lat := null; v_lng := null;
+    end;
+    if char_length(v_name) not between 3 and 80 or char_length(coalesce(v_how, '')) > 200 or v_lat is null or v_lng is null
+       or v_lat not between 4 and 14 or v_lng not between 2.5 and 15 then v_bad := v_bad || to_jsonb(n); continue; end if;
+    if lower(v_name) = any (v_seen) then v_twice := v_twice || to_jsonb(n); continue; end if;
+    if app_private.haversine_m(v_lat, v_lng, v_area.lat, v_area.lng) > 8000 then v_far := v_far || to_jsonb(n); continue; end if;
+    v_seen := v_seen || lower(v_name);
+    update public.approved_delivery_points set lat = v_lat, lng = v_lng, instructions = coalesce(v_how, instructions), is_active = true, is_synthetic = false,
+      geofence_radius_m = coalesce(geofence_radius_m, 60) where area_id = p_area and lower(label) = lower(v_name);
+    if found then v_moved := v_moved + 1;
+    else
+      insert into public.approved_delivery_points (label, instructions, is_active, sort_order, area_id, lat, lng, geofence_radius_m, is_synthetic)
+      values (v_name, v_how, true, v_sort + n, p_area, v_lat, v_lng, 60, false);
+      v_added := v_added + 1;
+    end if;
+  end loop;
+  perform app_private.audit_write(v_actor, 'delivery_point.imported', 'area', p_area::text, jsonb_build_object('added', v_added, 'moved', v_moved));
+  return jsonb_build_object('added', v_added, 'moved', v_moved, 'skipped', v_bad, 'twice', v_twice, 'far', v_far);
+end $$;
+grant execute on function public.spots_import(uuid, jsonb) to authenticated;
+
 create or replace function public.admin_list_products(p_q text default null, p_status text default null, p_limit integer default 25, p_offset integer default 0) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
 declare v_pat text;
