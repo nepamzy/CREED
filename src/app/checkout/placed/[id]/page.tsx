@@ -58,7 +58,9 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
   const online = Boolean(paystackConfig())
   const steps = [
     'The shop says yes and packs it.',
-    delivered ? 'A rider brings it. You can follow them on the map.' : 'You go to the shop with your code.',
+    delivered
+      ? 'A rider brings it. You can follow them on the map.'
+      : 'You go to the shop with your code.',
     'You check it, then sign. Nobody else can sign for you.',
   ]
   return (
@@ -86,7 +88,9 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
       {owing && (
         <div className="mb-8">
           <Bill
-            title={s.pay_now_count === 1 ? 'To pay now' : `To pay now, for ${s.pay_now_count} orders`}
+            title={
+              s.pay_now_count === 1 ? 'To pay now' : `To pay now, for ${s.pay_now_count} orders`
+            }
             lines={[
               { label: 'Items and delivery', kobo: s.pay_now_items_kobo },
               ...(s.pay_now_charge_kobo > 0

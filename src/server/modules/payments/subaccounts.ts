@@ -20,8 +20,8 @@ export async function splitEnabled(): Promise<boolean> {
 
 /**
  * Makes sure each of these shops has a Paystack sub-account (from its verified bank account). Does nothing unless the
- * setting is on. A shop that cannot get one is simply left out of the split: its money stays in the main account and is
- * paid out by transfer, as before. Never throws.
+ * setting is on. A shop that cannot get one is simply left out of the split: its money stays in the main account and Creed
+ * pays the shop by hand ("Pay shops"). Never throws.
  */
 export async function ensureSubaccounts(vendorIds: string[]): Promise<void> {
   try {

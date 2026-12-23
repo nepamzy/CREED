@@ -176,12 +176,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                   Nothing matches “{f.q}” exactly. These are close.
                 </p>
               )}
-              <ProductGrid
-                items={page.items}
-                saved={saved}
-                eager={4}
-                className="xl:grid-cols-4"
-              />
+              <ProductGrid items={page.items} saved={saved} eager={4} className="xl:grid-cols-4" />
               <Pager
                 basePath="/products"
                 page={f.page}

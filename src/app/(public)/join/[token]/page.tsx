@@ -23,7 +23,12 @@ export const metadata: Metadata = {
     locale: 'en_NG',
     images: [{ url: '/brand/share.jpg', width: 1200, height: 630, alt: 'Creed' }],
   },
-  twitter: { card: 'summary_large_image', title: TITLE, description: TEXT, images: ['/brand/share.jpg'] },
+  twitter: {
+    card: 'summary_large_image',
+    title: TITLE,
+    description: TEXT,
+    images: ['/brand/share.jpg'],
+  },
 }
 export const dynamic = 'force-dynamic'
 
@@ -70,7 +75,9 @@ export default async function JoinPage({ params }: { params: Promise<{ token: st
             You opened your shop account but have not confirmed your email. Do it now and your
             application goes through.
           </p>
-          <ResumeConfirmEmail hint={`it starts with ${name?.slice(0, 2) ?? ''} and ends with @${domain ?? ''}`} />
+          <ResumeConfirmEmail
+            hint={`it starts with ${name?.slice(0, 2) ?? ''} and ends with @${domain ?? ''}`}
+          />
         </>
       )
     else {

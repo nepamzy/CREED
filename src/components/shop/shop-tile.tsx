@@ -48,7 +48,11 @@ export function OpenState({
 }) {
   return (
     <span
-      className={cn('font-semibold', s.open_now && !s.away ? 'text-leaf-600' : 'text-muted', className)}
+      className={cn(
+        'font-semibold',
+        s.open_now && !s.away ? 'text-leaf-600' : 'text-muted',
+        className,
+      )}
     >
       {s.away ? 'Taking a break' : s.open_now ? 'Open now' : opensAt(s.opens_at)}
     </span>
@@ -118,9 +122,7 @@ export function ShopTile({ s }: { s: ShopCard }) {
           {s.delivery_kobo !== null && !s.too_far && (
             <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-leaf-600">
               <Icon name="bike" size={17} />
-              {s.delivery_kobo === 0
-                ? 'Free delivery'
-                : `${formatNaira(s.delivery_kobo)} delivery`}
+              {s.delivery_kobo === 0 ? 'Free delivery' : `${formatNaira(s.delivery_kobo)} delivery`}
             </p>
           )}
         </div>

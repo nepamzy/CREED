@@ -11,7 +11,10 @@ const form = (all: Record<string, string>) => {
 describe('how a rider rides', () => {
   it('tidies the plate number', () => {
     expect(
-      parseRiderDetails(form({ vehicle: 'motorcycle', plate: ' ktn  123 qa ', areaId: 'a-kawo' }), areas),
+      parseRiderDetails(
+        form({ vehicle: 'motorcycle', plate: ' ktn  123 qa ', areaId: 'a-kawo' }),
+        areas,
+      ),
     ).toEqual({ ok: true, rider: { vehicle: 'motorcycle', plate: 'KTN 123 QA', areaId: 'a-kawo' } })
   })
   it('needs a plate only for something with an engine', () => {

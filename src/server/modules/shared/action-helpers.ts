@@ -43,17 +43,6 @@ export async function gate(
   }
 }
 
-/** For flows where an unauthenticated / not-yet-MFA'd user should be sent to the right page instead. */
-export async function gateOrRedirect(req: AccessRequirement, next: string): Promise<Principal> {
-  const { who, decision } = await checkAccess(req)
-  if (decision.allow) return who
-  const n = encodeURIComponent(safeNextPath(next))
-  if (decision.action === 'login') redirect(`/login?next=${n}`)
-  if (decision.action === 'mfa-enroll') redirect(`/mfa/enroll?next=${n}`)
-  if (decision.action === 'mfa-challenge') redirect(`/mfa/challenge?next=${n}`)
-  forbidden()
-}
-
 export function text(fd: FormData, key: string, max = 500): string {
   const v = fd.get(key)
   return typeof v === 'string' ? v.trim().slice(0, max) : ''

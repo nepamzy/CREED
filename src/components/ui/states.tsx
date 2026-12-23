@@ -8,16 +8,6 @@ import { cn } from './cn'
 export function Skeleton({ className }: { className?: string }) {
   return <div aria-hidden="true" className={cn('creed-skeleton h-4 rounded bg-line', className)} />
 }
-export function LoadingState({ label = 'Loading' }: { label?: string }) {
-  return (
-    <div role="status" aria-live="polite" className="space-y-3">
-      <span className="sr-only">{label}…</span>
-      <Skeleton className="h-6 w-1/3" />
-      <Skeleton className="w-full" />
-      <Skeleton className="w-5/6" />
-    </div>
-  )
-}
 export function EmptyState({
   title,
   children,

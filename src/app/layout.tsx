@@ -17,7 +17,12 @@ import './globals.css'
 const TITLE = 'Creed: everything Kaduna sells, signed for at your door'
 const ABOUT =
   'Shops across Kaduna in one place. See the full price with delivery before you pay, then sign for your order when it arrives.'
-const PICTURE = { url: '/brand/share.jpg', width: 1200, height: 630, alt: 'Creed, shopping in Kaduna' }
+const PICTURE = {
+  url: '/brand/share.jpg',
+  width: 1200,
+  height: 630,
+  alt: 'Creed, shopping in Kaduna',
+}
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),

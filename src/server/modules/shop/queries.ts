@@ -74,6 +74,18 @@ const cachedShops = unstable_cache(
   { tags: [CATALOGUE_TAG], revalidate: seconds(30) },
 )
 
+type SitemapEntries = {
+  shops: { slug: string; at: string }[]
+  products: { id: string; at: string }[]
+}
+const cachedSitemap = unstable_cache(
+  () => publicRpc<SitemapEntries>('sitemap_entries', {}),
+  ['sitemap'],
+  { tags: [CATALOGUE_TAG], revalidate: seconds(3600) },
+)
+/** Every open shop and everything on sale, for search engines. */
+export const sitemapEntries = async () => (await safe(cachedSitemap)) ?? { shops: [], products: [] }
+
 export const listAreas = cache(async () => (await safe(cachedAreas)) ?? [])
 /** Null when it could not be read: a page then leaves the number out instead of guessing. */
 export const facts = cache(async () => safe(cachedFacts))

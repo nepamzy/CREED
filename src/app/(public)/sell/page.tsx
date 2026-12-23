@@ -18,8 +18,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
   const invited = Boolean((await searchParams).invite)
   const description =
     'Open your shop on Creed and sell to all of Kaduna. Opening is free, riders collect from you and your money goes to your bank.'
-  if (!invited)
-    return { title: 'Sell on Creed', description, alternates: { canonical: '/sell' } }
+  if (!invited) return { title: 'Sell on Creed', description, alternates: { canonical: '/sell' } }
   const title = 'You are invited to sell on Creed'
   const images = [{ url: '/brand/share.jpg', width: 1200, height: 630, alt: 'Creed' }]
   return {
@@ -53,10 +52,12 @@ export default async function SellPage({ searchParams }: Props) {
         lead={
           <>
             <p>
-              Put what you sell on Creed. People in every part of town can buy it, and a rider
-              comes to collect it from you.
+              Put what you sell on Creed. People in every part of town can buy it, and a rider comes
+              to collect it from you.
             </p>
-            <p>Opening a shop is free. Creed keeps {cut} when you sell, and nothing when you don’t.</p>
+            <p>
+              Opening a shop is free. Creed keeps {cut} when you sell, and nothing when you don’t.
+            </p>
           </>
         }
         bill={<EarningsBill commissionBps={bps} />}
@@ -109,7 +110,10 @@ export default async function SellPage({ searchParams }: Props) {
               name: 'Set it up',
               text: 'Add your items and prices, your opening hours, a banner and your bank account.',
             },
-            { name: 'We check it', text: 'Creed looks at every new shop before customers can see it.' },
+            {
+              name: 'We check it',
+              text: 'Creed looks at every new shop before customers can see it.',
+            },
             {
               name: 'Orders come in',
               text: 'You get a message, accept the order and prepare it. A rider collects it.',
@@ -150,7 +154,9 @@ export default async function SellPage({ searchParams }: Props) {
               {invite && (
                 <p className="mb-6 flex items-center gap-3 rounded-2xl bg-cuke-100 px-4 py-3 font-semibold">
                   <Icon name="ticket" className="shrink-0" />
-                  {invite.label ? `Your invitation: ${invite.label}` : 'Your invitation is accepted.'}
+                  {invite.label
+                    ? `Your invitation: ${invite.label}`
+                    : 'Your invitation is accepted.'}
                 </p>
               )}
               <ShopSignUpForm

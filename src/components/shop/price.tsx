@@ -21,7 +21,11 @@ export function Price({
       <span
         className={cn(
           'display whitespace-nowrap',
-          big ? 'text-[2rem] font-extrabold leading-tight' : size === 'md' ? 'text-[1.08rem]' : 'text-base',
+          big
+            ? 'text-[2rem] font-extrabold leading-tight'
+            : size === 'md'
+              ? 'text-[1.08rem]'
+              : 'text-base',
         )}
       >
         {formatNaira(kobo)}

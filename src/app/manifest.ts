@@ -5,7 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     id: '/',
     name: 'Creed',
     short_name: 'Creed',
-    description: 'Shops across Kaduna in one place. See the full price first, then sign when it arrives.',
+    description:
+      'Shops across Kaduna in one place. See the full price first, then sign when it arrives.',
     lang: 'en-NG',
     categories: ['shopping'],
     start_url: '/?from=app',

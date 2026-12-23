@@ -118,7 +118,8 @@ export default async function CartPage({
   const troubled = cart.groups.filter((g) => g.problems.length > 0).length
   const stuck = troubled === cart.groups.length
   const off = cart.regular_kobo - cart.goods_kobo
-  const checkout = owner === 'customer' ? '/checkout' : `/signup?next=${encodeURIComponent('/checkout')}`
+  const checkout =
+    owner === 'customer' ? '/checkout' : `/signup?next=${encodeURIComponent('/checkout')}`
   return (
     <>
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>

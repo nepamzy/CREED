@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icons'
+import { Switch } from '@/components/ui/switch'
+import { readMuted, subscribeMuted, writeMuted } from '@/lib/sound-pref'
 import { pushWords, usePush } from '@/lib/use-push'
 
 type InstallEvent = Event & {
@@ -23,6 +25,7 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
     () => standalone(),
     () => false,
   )
+  const muted = useSyncExternalStore(subscribeMuted, readMuted, () => false)
   const [justInstalled, setInstalled] = useState(false)
   const installed = wasInstalled || justInstalled
   const [prompt, setPrompt] = useState<InstallEvent | null>(null)
@@ -117,6 +120,13 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
             {push.error}
           </p>
         )}
+        <Switch
+          label="Sound while Creed is open"
+          hint="A short sound when a new message comes in."
+          checked={!muted}
+          onChange={(e) => writeMuted(!e.target.checked)}
+          className="border-t border-line pt-3"
+        />
       </Card>
       <Card className="space-y-2">
         <h2 className="text-lg font-bold">Creed on your home screen</h2>

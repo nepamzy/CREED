@@ -1,59 +1,104 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { ContactForm } from '@/components/domain/contact-form'
-import { InfoPage } from '@/components/shells/info-page'
+import { WhatsAppLink } from '@/components/domain/whatsapp'
+import { HelpBody, HelpHero } from '@/components/shells/help-page'
+import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
-import { WhatsAppLink } from '@/components/landing/whatsapp'
 import { supportEmail } from '@/lib/contact'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { signedInEmail } from '@/server/modules/identity-and-access/session'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
 
-export const metadata: Metadata = { title: 'Contact us' }
+export const metadata: Metadata = {
+  title: 'Contact Creed',
+  description: 'Write to Creed. A person reads every message and answers by email.',
+  alternates: { canonical: '/contact' },
+}
 
-export default function Contact() {
+/** Somebody who is signed in does not have to type who they are. */
+async function whoIsAsking() {
+  const who = await loadPrincipal()
+  if (!who.authenticated) return {}
+  const [email, { data }] = await Promise.all([
+    signedInEmail(),
+    (await createSupabaseServerClient())
+      .from('profiles')
+      .select('display_name')
+      .eq('id', who.userId!)
+      .maybeSingle(),
+  ])
+  return { email, name: data?.display_name ?? undefined }
+}
+
+export default async function Contact({
+  searchParams,
+}: {
+  searchParams: Promise<{ about?: string }>
+}) {
+  const [me, about] = [await whoIsAsking(), String((await searchParams).about ?? '').slice(0, 100)]
+  const email = supportEmail()
   return (
-    <InfoPage
-      title="Contact us"
-      intro="Send us a message and we will reply by email. For a problem with an order, open the order and choose Report a problem."
-    >
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-        <aside className="space-y-3 rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)]">
-          <WhatsAppLink className="w-full" />
-          {supportEmail() && (
-            <p className="flex items-start gap-3">
-              <Icon name="mail" className="mt-0.5 text-brand-700" />
-              <span>
-                <span className="block font-bold text-plum-900">Email</span>
-                <a className="text-brand-700 underline" href={`mailto:${supportEmail()}`}>
-                  {supportEmail()}
+    <>
+      <HelpHero
+        here="/contact"
+        title="Talk to us."
+        lead={<p>A person at Creed reads every message and answers by email.</p>}
+      />
+      <HelpBody>
+        <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[1.35fr_1fr]">
+          <section aria-labelledby="write-h" className="min-w-0">
+            <h2 id="write-h" className="mb-5 text-xl font-bold leading-tight sm:text-[1.65rem]">
+              Write a message
+            </h2>
+            <ContactForm name={me.name} email={me.email} subject={about || undefined} />
+          </section>
+          <aside className="space-y-8 lg:sticky lg:top-28">
+            <div className="rounded-[1.35rem] bg-surface p-6">
+              <h2 className="flex items-center gap-2.5 text-lg font-bold">
+                <Icon name="package" className="text-brand-700" /> Is it about an order?
+              </h2>
+              <p className="mt-2">
+                Open the order and choose “Report a problem”. Then we see everything at once: what
+                you bought, who brought it and what you paid.
+              </p>
+              <ButtonLink href="/orders" variant="secondary" className="mt-4">
+                Open my orders
+              </ButtonLink>
+            </div>
+            <WhatsAppLink className="w-full" />
+            {email && (
+              <p>
+                <span className="block font-bold">Email</span>
+                <a className="text-brand-700 underline" href={`mailto:${email}`}>
+                  {email}
                 </a>
-              </span>
-            </p>
-          )}
-          <p className="flex items-start gap-3">
-            <Icon name="mail" className="mt-0.5 text-brand-700" />
-            <span>
-              <span className="block font-bold text-plum-900">By message</span>
-              <span className="text-sm text-muted">
-                Use the form. We reply to the email address you give.
-              </span>
-            </span>
-          </p>
-          <p className="flex items-start gap-3">
-            <Icon name="help" className="mt-0.5 text-brand-700" />
-            <span>
-              <span className="block font-bold text-plum-900">Order problems</span>
-              <span className="text-sm text-muted">
-                Open the order in your account and use Report a problem so staff can see it.
-              </span>
-            </span>
-          </p>
-          <p className="text-sm text-muted">
-            WhatsApp messages are answered during the day. We do not publish a street address until
-            one exists.
-          </p>
-        </aside>
-        <div className="rounded-[var(--radius-card)] border border-line bg-card p-5 shadow-[var(--shadow-card)]">
-          <ContactForm />
+              </p>
+            )}
+            <div>
+              <h2 className="text-lg font-bold">Quick answers</h2>
+              <ul className="mt-1 divide-y divide-line">
+                {[
+                  ['Where is my order?', '/faq#delivery'],
+                  ['When do I get my money back?', '/faq#problems'],
+                  ['I forgot my password', '/forgot-password'],
+                  ['Open a shop', '/sell'],
+                ].map(([label, href]) => (
+                  <li key={href}>
+                    <Link
+                      href={href!}
+                      className="touch-target flex items-center justify-between gap-3 font-semibold hover:text-brand-700"
+                    >
+                      {label}
+                      <Icon name="chevron-right" size={18} className="shrink-0 text-muted" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </aside>
         </div>
-      </div>
-    </InfoPage>
+      </HelpBody>
+    </>
   )
 }

@@ -114,7 +114,6 @@ export type Report = {
   by_day: { day: string; orders: number; received_kobo: number }[]
   top_vendors: { vendor_name: string; orders: number; completed_items_kobo: number }[]
 }
-export const adminReport = (days: number) => rpc<Report>('admin_report', { p_days: days })
 
 export type Analytics = {
   days: number

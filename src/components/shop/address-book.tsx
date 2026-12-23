@@ -46,9 +46,7 @@ export function AddressBook({
                     <p>
                       {a.street}, {a.area}
                     </p>
-                    {(a.spot ?? a.landmark) && (
-                      <p className="text-muted">{a.spot ?? a.landmark}</p>
-                    )}
+                    {(a.spot ?? a.landmark) && <p className="text-muted">{a.spot ?? a.landmark}</p>}
                     {a.receiver_name && <p className="text-muted">For {a.receiver_name}</p>}
                     {a.lat !== null && (
                       <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-leaf-600">

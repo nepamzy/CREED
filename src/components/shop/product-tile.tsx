@@ -89,7 +89,9 @@ export function ProductTile({
       {!hideShop && (
         <p className="mt-0.5 truncate text-sm text-muted">
           {p.shop}
-          {p.sponsored && <span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-xs">Sponsored</span>}
+          {p.sponsored && (
+            <span className="ml-1.5 rounded bg-neutral-100 px-1.5 py-0.5 text-xs">Sponsored</span>
+          )}
         </p>
       )}
       <Delivery p={p} />

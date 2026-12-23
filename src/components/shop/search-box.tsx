@@ -8,7 +8,14 @@ import { formatNaira } from '@/lib/money'
 import type { Suggestions } from '@/server/modules/shop/types'
 import { ProductImage } from './photo'
 
-type Row = { key: string; href: string; label: string; note?: string; photo?: number | null; id?: string }
+type Row = {
+  key: string
+  href: string
+  label: string
+  note?: string
+  photo?: number | null
+  id?: string
+}
 const rows = (s: Suggestions): Row[] => [
   ...s.categories.map((c) => ({
     key: `c${c.slug}`,

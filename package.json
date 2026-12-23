@@ -32,7 +32,6 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.117.3",
     "@vercel/analytics": "^2.0.1",
-    "jpeg-js": "0.4.4",
     "jsqr": "1.4.0",
     "leaflet": "1.9.4",
     "next": "16.4.6",

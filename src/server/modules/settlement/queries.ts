@@ -64,14 +64,6 @@ export type AdminSettlement = {
   }[]
 }
 
-/** The database decides who may read this (a member of that shop at aal2); a stranger gets nothing. */
-export async function vendorSettlement(vendorId: string): Promise<VendorSettlement | null> {
-  if (!z.uuid().safeParse(vendorId).success) return null
-  const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('vendor_settlement_summary', { p_vendor: vendorId })
-  return error ? null : (data as VendorSettlement)
-}
-
 export async function adminSettlement(): Promise<AdminSettlement | null> {
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('admin_settlement_overview')

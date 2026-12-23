@@ -144,27 +144,6 @@ export async function locationSettings() {
     sendIntervalSeconds: m.get('location_send_interval_seconds') ?? 30,
   }
 }
-
-export async function listRiderApplications() {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('rider_applications')
-    .select(
-      'id, applicant_id, full_name, contact_phone, vehicle_note, status, decision_reason, created_at',
-    )
-    .order('created_at', { ascending: false })
-    .limit(50)
-  return data ?? []
-}
-export async function listRiderProfiles() {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('rider_profiles')
-    .select('user_id, full_name, contact_phone, status, created_at')
-    .order('created_at', { ascending: false })
-    .limit(100)
-  return data ?? []
-}
 export async function listOpenRiderIssues(): Promise<RiderIssue[]> {
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('list_rider_issues')

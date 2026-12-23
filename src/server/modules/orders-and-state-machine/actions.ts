@@ -74,7 +74,7 @@ export async function vendorOrderAction(_p: ActionState, fd: FormData): Promise<
   )
 }
 
-export async function typedSignatureEnabled(): Promise<boolean> {
+async function typedSignatureEnabled(): Promise<boolean> {
   const { data } = await createSupabaseServiceClient()
     .from('platform_settings')
     .select('value')

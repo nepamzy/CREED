@@ -234,7 +234,7 @@ export async function getPickupCode(orderId: string) {
 }
 
 /** Stores the hash of the derived code (only if none is stored yet). Service role; the code itself is never stored. */
-export async function registerPickupCode(orderId: string, code: string) {
+async function registerPickupCode(orderId: string, code: string) {
   await createSupabaseServiceClient().rpc('pickup_code_register', {
     p_order: orderId,
     p_hash: hashPickupCode(code),
@@ -309,16 +309,6 @@ export async function staffHandoverEvidence(
   }
 }
 
-export async function listPaymentTransactions(orderId: string) {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('payment_transactions')
-    .select('status, amount_kobo, created_at')
-    .eq('order_id', orderId)
-    .order('created_at')
-  return (data as { status: string; amount_kobo: number; created_at: string }[] | null) ?? []
-}
-
 /** Item lines for several orders at once (vendors need to know what to prepare). RLS applies. */
 export async function listItemsForOrders(orderIds: string[]) {
   const map = new Map<string, OrderItemRow[]>()
@@ -349,25 +339,5 @@ export async function customerNamesFor(customerIds: string[]): Promise<Map<strin
     .in('id', ids)
   for (const p of (data ?? []) as { id: string; display_name: string | null }[])
     if (p.display_name) out.set(p.id, p.display_name)
-  return out
-}
-
-/**
- * Customer names for orders a rider is already carrying (the order ids come from the rider's own assignments). Name only, so a
- * rider with several deliveries can tell them apart.
- */
-export async function customerNamesByOrder(orderIds: string[]): Promise<Map<string, string>> {
-  const ids = [...new Set(orderIds)].filter((id) => z.uuid().safeParse(id).success)
-  const out = new Map<string, string>()
-  if (ids.length === 0) return out
-  const sb = createSupabaseServiceClient()
-  const { data: orders } = await sb.from('orders').select('id, customer_id').in('id', ids)
-  const names = await customerNamesFor(
-    ((orders ?? []) as { id: string; customer_id: string }[]).map((o) => o.customer_id),
-  )
-  for (const o of (orders ?? []) as { id: string; customer_id: string }[]) {
-    const n = names.get(o.customer_id)
-    if (n) out.set(o.id, n)
-  }
   return out
 }

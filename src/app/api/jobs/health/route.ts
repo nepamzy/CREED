@@ -1,7 +1,7 @@
-import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { jobAuthorized } from '@/server/jobs/auth'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,13 +11,7 @@ export const dynamic = 'force-dynamic'
  * It only reads. A monitor that calls it on a schedule is what turns "visible" into "monitored"; nothing calls it yet.
  */
 export async function GET(req: Request) {
-  const secret = process.env.JOBS_SECRET ?? ''
-  const given = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
-  const a = Buffer.from(given)
-  const b = Buffer.from(secret)
-  if (secret.length < 16 || a.length !== b.length || !timingSafeEqual(a, b)) {
-    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
-  }
+  if (!jobAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   const { data, error } = await createSupabaseServiceClient().rpc('job_health_check')
   if (error) {
     logger.error('job_health_check failed', { sqlstate: error.code })

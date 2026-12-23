@@ -25,7 +25,7 @@ const UNREACHABLE = 'We could not reach the payment company. Please try again in
 
 /**
  * Starts the Paystack payment for a prepared payment. If Paystack refuses the shop split, the payment is started again WITHOUT
- * the split (and the shares are cleared in our books, so those orders are paid to the shop by transfer as before). A customer
+ * the split (and the shares are cleared in our books, so Creed pays the shop for those orders by hand). A customer
  * is never stopped from paying because of the split.
  */
 async function startPayment(prep: Prep, email: string): Promise<string> {

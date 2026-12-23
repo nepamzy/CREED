@@ -1,6 +1,6 @@
 'use client'
 const MUTE_KEY = 'creed.sound.muted'
-export const MUTE_EVENT = 'creed-mute-change'
+const CHANGED = 'creed-sound'
 
 export function readMuted(): boolean {
   try {
@@ -9,20 +9,22 @@ export function readMuted(): boolean {
     return false
   }
 }
-export function writeMuted(m: boolean): void {
+
+export function writeMuted(muted: boolean): void {
   try {
-    localStorage.setItem(MUTE_KEY, m ? '1' : '0')
+    if (muted) localStorage.setItem(MUTE_KEY, '1')
+    else localStorage.removeItem(MUTE_KEY)
   } catch {
-    /* private mode: setting lasts until reload */
+    /* a browser without storage: the sound stays on */
   }
-  window.dispatchEvent(new Event(MUTE_EVENT))
+  window.dispatchEvent(new Event(CHANGED))
 }
 
-export function subscribeMuted(cb: () => void): () => void {
-  window.addEventListener(MUTE_EVENT, cb)
-  window.addEventListener('storage', cb)
+export function subscribeMuted(tell: () => void): () => void {
+  window.addEventListener(CHANGED, tell)
+  window.addEventListener('storage', tell)
   return () => {
-    window.removeEventListener(MUTE_EVENT, cb)
-    window.removeEventListener('storage', cb)
+    window.removeEventListener(CHANGED, tell)
+    window.removeEventListener('storage', tell)
   }
 }

@@ -3,10 +3,31 @@ import { ActionForm } from '@/components/forms/action-form'
 import { Input, Textarea } from '@/components/ui/fields'
 import { submitContactAction } from '@/server/modules/engagement/actions'
 
-export function ContactForm() {
+/** What is known about a signed-in person is filled in already. */
+export function ContactForm({
+  name,
+  email,
+  subject,
+}: {
+  name?: string
+  email?: string
+  subject?: string
+}) {
   return (
-    <ActionForm action={submitContactAction} submitLabel="Send message" pendingLabel="Sending…">
-      <Input label="Your name" name="name" autoComplete="name" required maxLength={80} />
+    <ActionForm
+      action={submitContactAction}
+      submitLabel="Send message"
+      pendingLabel="Sending…"
+      size="lg"
+    >
+      <Input
+        label="Your name"
+        name="name"
+        autoComplete="name"
+        required
+        maxLength={80}
+        defaultValue={name}
+      />
       <Input
         label="Email"
         name="email"
@@ -14,10 +35,24 @@ export function ContactForm() {
         autoComplete="email"
         required
         maxLength={254}
-        hint="We reply to this address."
+        hint="We answer to this address."
+        defaultValue={email}
       />
-      <Input label="Subject" name="subject" required maxLength={100} />
-      <Textarea label="Message" name="message" required minLength={10} maxLength={2000} />
+      <Input
+        label="What is it about?"
+        name="subject"
+        required
+        maxLength={100}
+        defaultValue={subject}
+      />
+      <Textarea
+        label="Your message"
+        name="message"
+        required
+        minLength={10}
+        maxLength={2000}
+        rows={6}
+      />
       {/* honeypot: hidden from people and screen readers; bots fill it */}
       <div aria-hidden="true" className="hidden">
         <label>

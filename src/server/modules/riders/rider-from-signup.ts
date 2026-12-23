@@ -45,8 +45,7 @@ export async function startRiderFromSignup(
   const rider = (user.user_metadata ?? {}).rider as RiderDetails | null | undefined
   if (!rider || typeof rider !== 'object') return 'none'
   const svc = createSupabaseServiceClient()
-  const forget = () =>
-    svc.auth.admin.updateUserById(user.id, { user_metadata: { rider: null } })
+  const forget = () => svc.auth.admin.updateUserById(user.id, { user_metadata: { rider: null } })
   const [already, pending] = await Promise.all([
     svc.from('rider_profiles').select('user_id').eq('user_id', user.id).maybeSingle(),
     svc

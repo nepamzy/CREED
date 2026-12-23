@@ -3909,7 +3909,7 @@ begin
   select * into b from public.rider_bank_accounts where rider_id = v_actor;
   if not found then return jsonb_build_object('set', false); end if;
   return jsonb_build_object('set', true, 'bank_name', b.bank_name, 'account_name', b.account_name,
-                            'account_masked', coalesce(app_private.mask_last4(b.account_last4), app_private.mask_account(b.account_number)),
+                            'account_masked', app_private.mask_last4(b.account_last4),
                             'encrypted', b.account_cipher is not null, 'updated_at', b.updated_at);
 end $$;
 
@@ -5325,9 +5325,9 @@ begin
      or p_last4 is null or p_last4 !~ '^[0-9]{4}$' then
     raise exception 'invalid_bank_details' using errcode = '22023';
   end if;
-  insert into public.rider_bank_accounts (rider_id, bank_name, account_number, account_cipher, account_last4, account_name)
+  insert into public.rider_bank_accounts (rider_id, bank_name, account_cipher, account_last4, account_name)
     values (v_actor, v_bank, null, p_cipher, p_last4, v_name)
-    on conflict (rider_id) do update set bank_name = excluded.bank_name, account_number = null, account_cipher = excluded.account_cipher,
+    on conflict (rider_id) do update set bank_name = excluded.bank_name, account_cipher = excluded.account_cipher,
       account_last4 = excluded.account_last4, account_name = excluded.account_name, updated_at = now();
   perform app_private.audit_write(v_actor, 'rider.bank_details_set', 'rider', v_actor::text, jsonb_build_object('bank', v_bank, 'account_ending', p_last4));
   return jsonb_build_object('saved', true, 'bank_name', v_bank, 'account_name', v_name, 'account_masked', app_private.mask_last4(p_last4));
@@ -6366,12 +6366,12 @@ begin
   if found then
     update public.vendor_bank_accounts set bank_code = btrim(p_bank_code), bank_name = btrim(p_bank_name),
       account_name = btrim(p_name), account_cipher = p_cipher, account_last4 = p_last4, verified_by = v_actor,
-      verified_at = now(), paystack_recipient_code = null, paystack_subaccount_code = null
+      verified_at = now(), paystack_subaccount_code = null
       where vendor_id = p_vendor;
     perform app_private.audit_write(v_actor, 'vendor.bank_changed', 'vendor', p_vendor::text,
       jsonb_build_object('from_ending', old.account_last4, 'to_ending', p_last4, 'bank', btrim(p_bank_name)));
     return jsonb_build_object('saved', true, 'replaced', true,
-      'old_subaccount', old.paystack_subaccount_code, 'old_recipient', old.paystack_recipient_code);
+      'old_subaccount', old.paystack_subaccount_code);
   end if;
   insert into public.vendor_bank_accounts (vendor_id, bank_code, bank_name, account_name, account_cipher, account_last4, verified_by)
     values (p_vendor, btrim(p_bank_code), btrim(p_bank_name), btrim(p_name), p_cipher, p_last4, v_actor);
@@ -7648,16 +7648,13 @@ CREATE TABLE public.rider_applications (
 CREATE TABLE public.rider_bank_accounts (
     rider_id uuid NOT NULL,
     bank_name text NOT NULL,
-    account_number text,
     account_name text NOT NULL,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
     account_cipher text,
     account_last4 text,
     CONSTRAINT rba_cipher_format CHECK (((account_cipher IS NULL) OR (account_cipher ~ '^v1\.[A-Za-z0-9_-]{1,32}\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{20,200}$'::text))),
     CONSTRAINT rba_cipher_has_last4 CHECK (((account_cipher IS NULL) = (account_last4 IS NULL))),
-    CONSTRAINT rba_has_number CHECK (((account_number IS NOT NULL) OR (account_cipher IS NOT NULL))),
     CONSTRAINT rba_last4_format CHECK (((account_last4 IS NULL) OR (account_last4 ~ '^[0-9]{4}$'::text))),
-    CONSTRAINT rba_plain_format CHECK (((account_number IS NULL) OR (account_number ~ '^[0-9]{10}$'::text))),
     CONSTRAINT rider_bank_accounts_account_name_check CHECK (((char_length(account_name) >= 2) AND (char_length(account_name) <= 80))),
     CONSTRAINT rider_bank_accounts_bank_name_check CHECK (((char_length(bank_name) >= 2) AND (char_length(bank_name) <= 60)))
 );

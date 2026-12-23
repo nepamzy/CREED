@@ -15,7 +15,13 @@ type Offer = 'alerts' | 'install'
 
 const WEEK = 7 * 24 * 60 * 60 * 1000
 /** Shoppers get to look around first; for a shop or a rider the alert is how they hear about work, so it comes at once. */
-const WAIT: Record<OfferTo, number> = { visitor: 12_000, customer: 6_000, shop: 0, rider: 0, admin: 0 }
+const WAIT: Record<OfferTo, number> = {
+  visitor: 12_000,
+  customer: 6_000,
+  shop: 0,
+  rider: 0,
+  admin: 0,
+}
 const ALERTS: Record<Exclude<OfferTo, 'visitor'>, [title: string, text: string]> = {
   customer: ['Know when your rider is close', 'We send an alert each time your order moves.'],
   shop: ['Hear every new order', 'This phone rings when someone buys from you.'],

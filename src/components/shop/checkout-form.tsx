@@ -91,9 +91,7 @@ function AddressText({ a }: { a: Address }) {
       {(a.landmark || a.spot) && (
         <span className="block text-sm text-muted">{a.spot ?? a.landmark}</span>
       )}
-      {a.receiver_name && (
-        <span className="block text-sm text-muted">For {a.receiver_name}</span>
-      )}
+      {a.receiver_name && <span className="block text-sm text-muted">For {a.receiver_name}</span>}
       {!a.area_active && (
         <span className="block text-sm font-semibold text-danger-700">
           We do not deliver to {a.area} right now.
@@ -278,7 +276,11 @@ export function CheckoutForm({
 
         <form action={action} id="checkout" className="space-y-7">
           <input type="hidden" name="key" value={idempotencyKey} />
-          <input type="hidden" name="address" value={wantsDelivery ? (choices.address ?? '') : ''} />
+          <input
+            type="hidden"
+            name="address"
+            value={wantsDelivery ? (choices.address ?? '') : ''}
+          />
           {bill.promo?.ok && <input type="hidden" name="promo" value={bill.promo.code} />}
 
           {bill.groups.map((g) => {

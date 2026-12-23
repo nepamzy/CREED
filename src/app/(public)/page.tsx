@@ -83,13 +83,7 @@ export default async function HomePage() {
               {firstCategories(feed.categories, 17).map((c, i) => (
                 <li
                   key={c.slug}
-                  className={
-                    i < 7
-                      ? ''
-                      : i < 11
-                        ? 'hidden sm:block'
-                        : 'hidden lg:block'
-                  }
+                  className={i < 7 ? '' : i < 11 ? 'hidden sm:block' : 'hidden lg:block'}
                 >
                   <CategoryTile slug={c.slug} name={c.name} photo={c.photo} eager={i < 8} />
                 </li>
@@ -126,8 +120,8 @@ export default async function HomePage() {
               icon="store"
               action={<ButtonLink href="/sell">Open your shop</ButtonLink>}
             >
-              Nothing is on sale yet. Do you sell in Kaduna? Open your shop now and be the first
-              one people see here.
+              Nothing is on sale yet. Do you sell in Kaduna? Open your shop now and be the first one
+              people see here.
             </EmptyState>
           )}
 

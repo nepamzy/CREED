@@ -40,7 +40,7 @@ async function currentPath(): Promise<string> {
 }
 
 /** For pages/layouts: redirects to login / MFA, or renders the 403 page. */
-export async function requireAuth(req: AccessRequirement): Promise<Principal> {
+async function requireAuth(req: AccessRequirement): Promise<Principal> {
   const who = await loadPrincipal()
   const d = decideAccess(req, who)
   if (d.allow) return who

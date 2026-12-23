@@ -43,8 +43,7 @@ export function billLines(c: Checkout): BillLine[] {
 /** One sum, or two when part is paid now and part at the door. */
 export function billTotals(c: Checkout): { label: string; kobo: number; note?: string }[] {
   const door = c.door_items_kobo + c.groups.reduce((n, g) => n + g.door_charge_kobo, 0)
-  if (deliveryUnknown(c))
-    return [{ label: 'Before delivery', kobo: c.pay_now_total_kobo + door }]
+  if (deliveryUnknown(c)) return [{ label: 'Before delivery', kobo: c.pay_now_total_kobo + door }]
   if (door === 0) return [{ label: 'You pay', kobo: c.pay_now_total_kobo }]
   if (c.pay_now_total_kobo === 0) return [{ label: 'You pay when it arrives', kobo: door }]
   return [

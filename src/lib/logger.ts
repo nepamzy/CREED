@@ -40,7 +40,7 @@ export function formatLine(
   })
 }
 
-export function log(level: Level, msg: string, ctx: Record<string, unknown> = {}) {
+function log(level: Level, msg: string, ctx: Record<string, unknown> = {}) {
   void currentRequestId().then((rid) => {
     const line = formatLine(level, msg, ctx, rid)
     if (level === 'error') console.error(line)

@@ -25,5 +25,9 @@ export async function GET(request: NextRequest) {
     return to('/login?confirmed=1')
   }
   const next = task ?? joiner.next
-  return to(task === '/shop-applied' || task === '/rider' ? `/signature-setup?next=${encodeURIComponent(next)}` : next)
+  return to(
+    task === '/shop-applied' || task === '/rider'
+      ? `/signature-setup?next=${encodeURIComponent(next)}`
+      : next,
+  )
 }

@@ -72,7 +72,11 @@ export default async function ShopsPage({
           </ErrorState>
         ) : page.items.length === 0 ? (
           <EmptyState
-            title={f.q || f.category || f.open ? 'No shop matches this' : 'The first shops are setting up'}
+            title={
+              f.q || f.category || f.open
+                ? 'No shop matches this'
+                : 'The first shops are setting up'
+            }
             icon="store"
             action={
               f.q || f.category || f.open ? (

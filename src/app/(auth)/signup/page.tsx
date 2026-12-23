@@ -43,9 +43,7 @@ export default async function SignUpPage({
         <p className="on-petal mt-5 flex items-start gap-3 rounded-2xl bg-brand-50 px-4 py-3.5">
           <Icon name="gift" className="mt-0.5 shrink-0 text-brand-700" />
           <span>
-            <strong>
-              {friend.from ? `${friend.from} invited you.` : 'A friend invited you.'}
-            </strong>{' '}
+            <strong>{friend.from ? `${friend.from} invited you.` : 'A friend invited you.'}</strong>{' '}
             Get {formatNaira(friend.give_kobo)} off your first order of{' '}
             {formatNaira(friend.min_order_kobo)} or more.
           </span>

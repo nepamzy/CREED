@@ -3,11 +3,7 @@ import { useState } from 'react'
 import { AreaSelect } from '@/components/domain/area-select'
 import { Chip, ChoiceGroup } from '@/components/ui/choice'
 import { Input } from '@/components/ui/fields'
-import {
-  needsPlate,
-  VEHICLES,
-  type RiderDetails,
-} from '@/server/modules/riders/rider-details'
+import { needsPlate, VEHICLES, type RiderDetails } from '@/server/modules/riders/rider-details'
 import type { Area } from '@/server/modules/shop/types'
 
 /** How and where a rider rides. The same boxes stand on the sign-up page and on the application page. */

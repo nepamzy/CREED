@@ -20,7 +20,7 @@ describe('buildSplit', () => {
       ],
     })
   })
-  it('splits nothing when there are no shares, a bad code, or the shares do not leave anything for AFIT', () => {
+  it('splits nothing when there are no shares, a bad code, or the shares do not leave anything for Creed', () => {
     expect(buildSplit([], 100_000)).toBeNull()
     expect(buildSplit(undefined, 100_000)).toBeNull()
     expect(buildSplit([{ subaccount: 'nope', share_kobo: 10 }], 100_000)).toBeNull()

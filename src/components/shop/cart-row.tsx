@@ -58,7 +58,9 @@ export function CartRow({
               {line.name}
             </Link>
           </h3>
-          <p className={`display shrink-0 text-[1.02rem] ${busy || want !== null ? 'opacity-50' : ''}`}>
+          <p
+            className={`display shrink-0 text-[1.02rem] ${busy || want !== null ? 'opacity-50' : ''}`}
+          >
             {formatNaira(line.line_total_kobo)}
           </p>
         </div>

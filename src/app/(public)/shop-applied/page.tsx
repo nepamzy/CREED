@@ -3,14 +3,25 @@ import { Wrap } from '@/components/shells/store-shell'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icons'
 
-export const metadata: Metadata = { title: 'Your shop is ready to set up', robots: { index: false } }
+export const metadata: Metadata = {
+  title: 'Your shop is ready to set up',
+  robots: { index: false },
+}
 export const dynamic = 'force-dynamic'
 
 const TODO: { icon: IconName; name: string; text: string }[] = [
-  { icon: 'bag', name: 'Your items', text: 'Pick common ones from our list with photos, or add your own.' },
+  {
+    icon: 'bag',
+    name: 'Your items',
+    text: 'Pick common ones from our list with photos, or add your own.',
+  },
   { icon: 'clock', name: 'Opening hours', text: 'So customers know when you can take an order.' },
   { icon: 'bank', name: 'Your bank account', text: 'Without it we cannot send you your money.' },
-  { icon: 'camera', name: 'A banner', text: 'The first thing people see when they open your shop.' },
+  {
+    icon: 'camera',
+    name: 'A banner',
+    text: 'The first thing people see when they open your shop.',
+  },
 ]
 
 /** The application is in and the shop is theirs to fill, straight after the email was confirmed. */

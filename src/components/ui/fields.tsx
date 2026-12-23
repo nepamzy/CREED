@@ -136,19 +136,3 @@ export function Checkbox({
     </div>
   )
 }
-export function Radio({
-  label,
-  className,
-  ...props
-}: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <label className="touch-target flex cursor-pointer items-center gap-3 text-base">
-      <input
-        type="radio"
-        className={cn('size-5 accent-[var(--color-brand-700)]', className)}
-        {...props}
-      />
-      <span>{label}</span>
-    </label>
-  )
-}

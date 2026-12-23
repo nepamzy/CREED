@@ -1,6 +1,6 @@
 /**
  * Paystack "dynamic split": each shop's own Paystack sub-account receives that shop's share of the payment, and the main
- * account keeps the rest (AFIT's commission, and the Paystack charge the customer paid on top). Shares come from the
+ * account keeps the rest (Creed's commission, and the Paystack charge the customer paid on top). Shares come from the
  * database (`payment_prepare*` -> `split_shares`), never from the browser.
  */
 export type SplitShare = { subaccount: string; share_kobo: number }

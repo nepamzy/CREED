@@ -59,7 +59,9 @@ export function Gallery({ id, name, shots }: { id: string; name: string; shots: 
               aria-pressed={i === at}
               className={cn(
                 'size-20 overflow-hidden rounded-2xl',
-                i === at ? 'outline outline-3 outline-offset-2 outline-ink' : 'opacity-75 hover:opacity-100',
+                i === at
+                  ? 'outline outline-3 outline-offset-2 outline-ink'
+                  : 'opacity-75 hover:opacity-100',
               )}
             >
               <ProductImage id={id} photo={s.photo} slot={s.slot} sizes="80px" />

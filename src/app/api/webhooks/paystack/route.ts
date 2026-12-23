@@ -31,39 +31,7 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: 'invalid_json' }, { status: 400 })
   }
-  // A shop payout (a transfer) changed state: record it. Transfers carry our own reference, so a stranger's event matches nothing.
-  const ev = body as {
-    event?: unknown
-    data?: { reference?: unknown; transfer_code?: unknown; reason?: unknown }
-  }
-  if (typeof ev.event === 'string' && ev.event.startsWith('transfer.')) {
-    const reference = typeof ev.data?.reference === 'string' ? ev.data.reference : ''
-    const status =
-      ev.event === 'transfer.success'
-        ? 'paid'
-        : ev.event === 'transfer.failed' || ev.event === 'transfer.reversed'
-          ? 'failed'
-          : null
-    if (reference.startsWith('afitpo-') && status) {
-      const code = typeof ev.data?.transfer_code === 'string' ? ev.data.transfer_code : null
-      const { error } = await createSupabaseServiceClient().rpc('payout_mark', {
-        p_reference: reference,
-        p_status: status,
-        p_code: code,
-        p_error:
-          status === 'paid'
-            ? null
-            : ev.event === 'transfer.reversed'
-              ? 'reversed'
-              : 'transfer failed',
-      })
-      if (error) {
-        logger.error('payout webhook failed', { code: error.code })
-        return NextResponse.json({ error: 'processing_failed' }, { status: 500 })
-      }
-    }
-    return NextResponse.json({ ok: true, outcome: 'transfer' })
-  }
+  const ev = body as { event?: unknown }
   if (typeof ev.event === 'string' && ev.event.startsWith('refund.')) {
     const d = (
       ev as { data?: { transaction_reference?: unknown; refund_reference?: unknown; id?: unknown } }

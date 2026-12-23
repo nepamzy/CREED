@@ -51,8 +51,8 @@ export default async function DealsPage({
             icon="ticket"
             action={<ButtonLink href="/products">See all items</ButtonLink>}
           >
-            Shops add new ones all the time. Save the things you like and we tell you when the
-            price drops.
+            Shops add new ones all the time. Save the things you like and we tell you when the price
+            drops.
           </EmptyState>
         ) : (
           <>

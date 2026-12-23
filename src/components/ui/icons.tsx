@@ -90,7 +90,6 @@ const PATHS = {
 } as const
 
 export type IconName = keyof typeof PATHS
-export const ICON_NAMES = Object.keys(PATHS) as IconName[]
 /** The drawing of an icon, for places that need plain markup (a pin on the map). */
 export const iconPath = (name: IconName) => PATHS[name]
 
