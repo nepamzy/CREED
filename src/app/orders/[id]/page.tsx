@@ -42,6 +42,7 @@ import {
 import { confirmPaymentAction, payWithPaystackAction } from '@/server/modules/payments/actions'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 import { productCards } from '@/server/modules/shop/queries'
+import { getMyOrderRefunds } from '@/server/modules/support/queries'
 
 export const metadata: Metadata = { title: 'Your order' }
 
@@ -141,13 +142,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!found) notFound()
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
-  const [view, to, slugs, cards, pickup, review] = await Promise.all([
+  const [view, to, slugs, cards, pickup, review, money] = await Promise.all([
     createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
     delivery ? getDestination(order.id) : null,
     shopSlugs([order.vendor_id]),
     productCards([...new Set(items.flatMap((i) => (i.product_id ? [i.product_id] : [])))], null),
     order.status === 'PICKUP_AWAITING_HANDOVER' ? getPickupCode(order.id) : null,
     ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(order.status) ? myOrderReview(order.id) : null,
+    getMyOrderRefunds(order.id),
   ])
   const pay = view.data as PaymentView
   const charge = pay?.charge_kobo ?? 0
@@ -166,8 +168,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   const declined = [...history]
     .reverse()
-    .find((h) => h.to_status === 'CANCELLED' && h.reason?.startsWith('vendor_rejected'))
-  const declineReason = declined?.reason?.replace(/^vendor_rejected:?\s*/, '') ?? ''
+    .find(
+      (h) =>
+        h.to_status === 'CANCELLED' && /^(vendor_rejected|staff_cancelled)/.test(h.reason ?? ''),
+    )
+  const byCreed = declined?.reason?.startsWith('staff_cancelled') === true
+  const declineReason = declined?.reason?.replace(/^\w+:?\s*/, '') ?? ''
+  // the customer sees only money that is on its way or has arrived; one that failed is Creed's to solve
+  const back = (money?.refunds ?? []).filter((r) => !['failed', 'rejected'].includes(r.status))
   const completedAt = history.find((h) => h.to_status === 'COMPLETED')?.created_at ?? null
   // the time to report a problem ends at midnight, Nigeria time, on the day the order was completed
   const reportUntil = completedAt ? reportWindowEnd(completedAt) : null
@@ -206,10 +214,34 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               data-testid="declined"
               className="rounded-[1.35rem] bg-warning-50 px-5 py-4 text-warning-700"
             >
-              <b>{order.vendor_name} could not take this order.</b>
-              {declineReason && <> They said: “{declineReason}”</>}
+              <b>
+                {byCreed
+                  ? 'We had to stop this order.'
+                  : `${order.vendor_name} could not take this order.`}
+              </b>
+              {declineReason && (
+                <>
+                  {' '}
+                  {byCreed ? 'The reason:' : 'They said:'} “{declineReason}”
+                </>
+              )}
             </p>
           )}
+          {back.map((r) => (
+            <p
+              key={r.id}
+              className="flex items-center gap-4 rounded-[1.35rem] bg-leaf-50 px-5 py-4 text-leaf-700"
+            >
+              <Icon name="refund" size={26} className="shrink-0" />
+              <span>
+                <b>
+                  {formatNaira(r.amount_kobo)}{' '}
+                  {r.status === 'succeeded' ? 'went back to you.' : 'is on its way back to you.'}
+                </b>{' '}
+                Banks can take a few working days to show it on the card or account you paid with.
+              </span>
+            </p>
+          ))}
 
           {payNow && (
             <Panel id="pay" title={unpaid ? 'Pay for your order' : 'Pay, then sign'} loud>

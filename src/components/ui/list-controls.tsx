@@ -1,39 +1,54 @@
+import Form from 'next/form'
 import Link from 'next/link'
 import { Button } from './button'
 import { cn } from './cn'
+import { Icon } from './icons'
 
-/** Tabs that are plain links, so each state is a shareable URL and works without JavaScript. */
+/** Chips that are plain links, so every choice has its own address and the back button works. */
 export function LinkTabs({
   tabs,
   active,
   label,
 }: {
-  tabs: { key: string; label: string; href: string }[]
+  tabs: { key: string; label: string; href: string; count?: number }[]
   active: string
   label: string
 }) {
   return (
-    <nav aria-label={label} className="mb-4 flex flex-wrap gap-2">
-      {tabs.map((t) => (
-        <Link
-          key={t.key}
-          href={t.href}
-          aria-current={active === t.key ? 'true' : undefined}
-          className={cn(
-            'touch-target inline-flex items-center rounded-full border px-4 text-sm font-bold',
-            active === t.key
-              ? 'border-plum-900 bg-plum-900 text-white'
-              : 'border-line-strong bg-card text-plum-900 hover:bg-brand-50',
-          )}
-        >
-          {t.label}
-        </Link>
-      ))}
+    <nav aria-label={label} className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
+        {tabs.map((t) => (
+          <li key={t.key}>
+            <Link
+              href={t.href}
+              aria-current={active === t.key ? 'true' : undefined}
+              className={cn(
+                'touch-target inline-flex items-center gap-2 rounded-full px-4 font-semibold whitespace-nowrap transition-colors',
+                active === t.key
+                  ? 'bg-ink text-white'
+                  : 'bg-card inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface',
+              )}
+            >
+              {t.label}
+              {t.count !== undefined && t.count > 0 && (
+                <span
+                  className={cn(
+                    'nums rounded-full px-2 py-0.5 text-sm',
+                    active === t.key ? 'bg-white/20' : 'bg-surface',
+                  )}
+                >
+                  {t.count}
+                </span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </nav>
   )
 }
 
-/** A search box plus optional hidden fields (such as the current tab), as a plain GET form. */
+/** A search box as a plain form, with the current chip kept in hidden fields. */
 export function SearchBar({
   action,
   q,
@@ -48,28 +63,29 @@ export function SearchBar({
   hidden?: Record<string, string | undefined>
 }) {
   return (
-    <form
-      action={action}
-      method="get"
-      role="search"
-      className="mb-4 flex flex-wrap items-end gap-2"
-    >
-      <label className="min-w-0 flex-1 text-sm font-semibold">
-        {label}
+    <Form action={action} role="search" className="mb-5 flex gap-2">
+      <label className="relative min-w-0 flex-1">
+        <span className="sr-only">{label}</span>
+        <Icon
+          name="search"
+          size={20}
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted"
+        />
         <input
+          type="search"
           name="q"
           defaultValue={q}
           maxLength={80}
           placeholder={placeholder}
-          className="touch-target mt-1 block w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-3 py-2 text-base font-normal"
+          className="h-12 w-full rounded-full border border-line-strong/60 bg-card pl-12 pr-4"
         />
       </label>
       {Object.entries(hidden).map(([k, v]) =>
         v ? <input key={k} type="hidden" name={k} value={v} /> : null,
       )}
-      <Button type="submit" variant="secondary">
+      <Button type="submit" variant="secondary" className="shrink-0">
         Search
       </Button>
-    </form>
+    </Form>
   )
 }

@@ -1,107 +1,141 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
+import { TryAgain } from '@/components/admin/support-forms'
 import { Badge } from '@/components/ui/badge'
-import { Card, PageHeader } from '@/components/ui/card'
-import { EmptyState } from '@/components/ui/states'
-import { RequeueForm } from '@/components/domain/engagement-forms'
+import { PageHeader } from '@/components/ui/card'
+import { Figures } from '@/components/ui/figures'
+import { Icon } from '@/components/ui/icons'
+import { Section } from '@/components/ui/section'
+import { ErrorState } from '@/components/ui/states'
+import { lagosDateTime } from '@/lib/time'
 import { deadNotifications, jobHealth } from '@/server/modules/engagement/queries'
 
-export const metadata: Metadata = { title: 'Background jobs' }
+export const metadata: Metadata = { title: 'Background work' }
 
-const when = (v: string | null) => (v ? lagosDateTime(v) : 'never')
+const JOB: Record<string, { name: string; text: string }> = {
+  'expire-orders': {
+    name: 'Drop orders that nobody paid',
+    text: 'The items go back on the shelf.',
+  },
+  'process-notifications': {
+    name: 'Send messages',
+    text: 'Emails and messages on the phone.',
+  },
+  'purge-location': {
+    name: 'Delete old routes of riders',
+    text: 'Creed keeps them only for a short time.',
+  },
+  'settle-refunds': {
+    name: 'Send money back',
+    text: 'For orders that a shop did not answer or that were stopped.',
+  },
+  'cart-reminders': {
+    name: 'Reminders and birthdays',
+    text: 'Carts that were left, and good wishes.',
+  },
+}
+const TROUBLE: Record<string, string> = {
+  never_run: 'has never run',
+  stale: 'has not run for more than a day',
+  last_run_failed: 'did not work the last time',
+  repeated_failures: 'has failed several times today',
+  notifications_dead: 'has messages that could not be sent',
+  notifications_stuck: 'has messages that hang',
+  notifications_backlog: 'is behind with sending',
+  write_errors: 'could not write some messages',
+}
 
 export default async function Jobs() {
-  const h = await jobHealth()
-  const dead = h ? await deadNotifications() : []
-  if (!h) return <EmptyState title="Unavailable">Job health could not be loaded.</EmptyState>
+  const [h, dead] = await Promise.all([jobHealth(), deadNotifications()])
+  if (!h) return <ErrorState>This could not be read.</ErrorState>
+  const n = h.notifications as Record<string, number | null>
+  const never = h.jobs.every((j) => j.last_run_at === null)
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Background jobs' }]}
-        title="Background jobs"
-        subtitle={h.note}
+        title="Background work"
+        subtitle="What Creed does by itself. You only need this page when something is red."
       />
       {h.problems.length === 0 ? (
-        <p
-          role="status"
-          className="mb-4 rounded-[var(--radius-control)] bg-success-50 px-3 py-2 font-medium text-success-700"
-        >
-          No problems detected: every job has succeeded within its expected window and no
-          notification work is piling up.
+        <p className="mb-6 flex items-center gap-3 rounded-[1.35rem] bg-leaf-50 px-5 py-5 font-semibold text-leaf-700">
+          <Icon name="check-circle" size={26} className="shrink-0" />
+          Everything works.
         </p>
       ) : (
-        <div
-          role="alert"
-          className="mb-4 rounded-[var(--radius-control)] bg-danger-50 px-3 py-2 text-danger-700"
-        >
-          <p className="font-bold">{h.problems.length} problem(s) detected</p>
-          <ul className="list-disc pl-5">
-            {h.problems.map((p, i) => (
-              <li key={i}>
-                {p.job}: {p.kind.replaceAll('_', ' ')}
-              </li>
-            ))}
-          </ul>
+        <div className="mb-6 rounded-[1.35rem] border-2 border-warning-700/40 bg-card p-4 sm:p-5">
+          <h2 className="text-lg font-bold">
+            {never ? 'The daily work has not started yet' : 'Look at this'}
+          </h2>
+          {never ? (
+            <p className="mt-1">
+              It starts once a day on the hosting. If this stays, check that CRON_SECRET is set
+              there.
+            </p>
+          ) : (
+            <ul className="mt-2 list-disc space-y-1 pl-5">
+              {h.problems.map((p, i) => (
+                <li key={i}>
+                  “{JOB[p.job]?.name ?? p.job}” {TROUBLE[p.kind] ?? p.kind.replaceAll('_', ' ')}.
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
-      <div className="space-y-3">
-        {h.jobs.map((j) => (
-          <Card key={j.job} className="space-y-1">
-            <p className="flex flex-wrap items-center gap-2">
-              <span className="font-bold">{j.job}</span>
-              {j.last_run_ok === null ? (
-                <Badge tone="warning">Never run</Badge>
-              ) : j.last_run_ok ? (
-                <Badge tone="success">Last run OK</Badge>
-              ) : (
-                <Badge tone="danger">Last run failed</Badge>
-              )}
-            </p>
-            <p className="text-sm">Last run: {when(j.last_run_at)}</p>
-            <p className="text-sm">Last success: {when(j.last_ok_at)}</p>
-            <p className="text-sm">Failures in the last 24 hours: {j.failures_24h}</p>
-            <p className="text-sm text-muted">
-              Counts as stale after {j.max_age_minutes} minutes without a success.
-            </p>
-          </Card>
-        ))}
-      </div>
-      <h2 className="mt-8 mb-2 text-lg font-bold">Notification queue</h2>
-      <Card>
-        <dl className="grid grid-cols-[1fr_auto] gap-y-1">
-          {Object.entries(h.notifications).map(([k, v]) => (
-            <div key={k} className="contents">
-              <dt>{k.replaceAll('_', ' ')}</dt>
-              <dd className="font-semibold">{v ?? 'none'}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-      <h2 className="mt-8 mb-2 text-lg font-bold">Failed notifications (dead)</h2>
-      {dead.length === 0 ? (
-        <p className="text-sm text-muted">No notification has run out of attempts.</p>
-      ) : (
-        <ul className="space-y-3">
-          {dead.map((d) => (
-            <li key={d.id}>
-              <Card className="space-y-2">
-                <p className="text-sm">
-                  <span className="font-bold">{d.kind}</span> notification, {d.attempts} attempts,
-                  last error: {d.last_error ?? 'none recorded'}. Previously requeued {d.requeues} of
-                  2 times.
-                </p>
-                {d.eligible ? (
-                  <RequeueForm outboxId={d.id} />
-                ) : (
-                  <p className="text-sm text-muted">
-                    Cannot be requeued: {(d.blocked_by ?? '').replaceAll('_', ' ')}.
-                  </p>
-                )}
-              </Card>
+      <Section id="work" title="Every day">
+        <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+          {h.jobs.map((j) => (
+            <li
+              key={j.job}
+              className="flex items-center justify-between gap-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+            >
+              <span className="min-w-0">
+                <span className="block font-bold">{JOB[j.job]?.name ?? j.job}</span>
+                <span className="block text-sm text-muted">
+                  {JOB[j.job]?.text}{' '}
+                  {j.last_ok_at ? `Last done on ${lagosDateTime(j.last_ok_at)}.` : 'Not done yet.'}
+                </span>
+              </span>
+              <Badge
+                tone={j.last_run_ok === null ? 'neutral' : j.last_run_ok ? 'success' : 'danger'}
+              >
+                {j.last_run_ok === null ? 'Not yet' : j.last_run_ok ? 'Works' : 'Failed'}
+              </Badge>
             </li>
           ))}
         </ul>
-      )}
+      </Section>
+      <Section id="messages" title="Messages to people">
+        <Figures
+          items={[
+            { label: 'Sent', value: Number(n.sent ?? 0).toLocaleString('en-NG') },
+            { label: 'Waiting', value: Number(n.pending ?? 0).toLocaleString('en-NG') },
+            { label: 'Could not be sent', value: Number(n.dead ?? 0).toLocaleString('en-NG') },
+            {
+              label: 'Not wanted',
+              value: Number(n.suppressed ?? 0).toLocaleString('en-NG'),
+              note: 'people switched them off',
+            },
+          ]}
+        />
+        {dead.length > 0 && (
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {dead.map((d) => (
+              <li
+                key={d.id}
+                className="flex flex-wrap items-center justify-between gap-3 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold">{lagosDateTime(d.created_at)}</span>
+                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">
+                    Tried {d.attempts} times. {d.last_error ?? ''}
+                  </span>
+                </span>
+                {d.eligible && <TryAgain outboxId={d.id} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
     </>
   )
 }

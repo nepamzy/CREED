@@ -1,12 +1,13 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
-import { ContactStatusButtons } from '@/components/domain/admin-controls'
+import { MessageStatus } from '@/components/admin/support-forms'
 import { PageHeader } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icons'
 import { LinkTabs } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
-import { EmptyState } from '@/components/ui/states'
-import { StatusBadge } from '@/components/ui/status-badge'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { lagosDateTime } from '@/lib/time'
 import { ADMIN_PAGE_SIZE, listContactMessages } from '@/server/modules/admin/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
 
 export const metadata: Metadata = { title: 'Messages' }
 
@@ -17,64 +18,52 @@ const TABS = [
   ['all', 'All'],
 ] as const
 
-export default async function MessagesPage({
+export default async function Messages({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string }>
+  searchParams: Promise<{ show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : 'new'
-  const n = Number(sp.page)
-  const page = Number.isInteger(n) && n >= 1 ? n : 1
-  const data = await listContactMessages(tab === 'all' ? null : tab, page)
+  const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? 'new'
+  const page = pageParam(sp.page)
+  const found = await listContactMessages(tab === 'all' ? null : tab, page)
+  if (!found) return <ErrorState>The messages could not be read.</ErrorState>
+  const { rows, total } = found
   return (
     <>
       <PageHeader
         title="Messages"
-        subtitle="Messages from the public contact form. Reply by email, then close the message."
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Messages' }]}
+        subtitle="From the “Contact us” page. Your answer goes out by email."
       />
       <LinkTabs
-        label="Message status"
+        label="Messages"
         active={tab}
-        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: `/admin/messages?tab=${k}` }))}
+        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: `/admin/messages?show=${k}` }))}
       />
-      {data === null ? (
-        <EmptyState title="We could not load messages" icon="alert">
-          Please try again.
-        </EmptyState>
-      ) : data.rows.length === 0 ? (
-        <EmptyState title="No messages here" icon="mail">
-          New messages from the contact form appear here.
-        </EmptyState>
+      {rows.length === 0 ? (
+        <EmptyState title={tab === 'new' ? 'No new messages' : 'Nothing here'} icon="mail" />
       ) : (
-        <ul className="space-y-3">
-          {data.rows.map((m) => (
+        <ul className="grid grid-cols-1 gap-4">
+          {rows.map((m) => (
             <li
               key={m.id}
-              className="rounded-[var(--radius-card)] border border-line bg-card p-4 shadow-[var(--shadow-card)]"
+              className="space-y-3 rounded-[1.35rem] border border-line bg-card p-4 sm:p-5"
             >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-extrabold text-plum-900">{m.subject}</p>
-                  <p className="text-sm text-muted">
-                    {m.name} ·{' '}
-                    <a className="text-brand-700 underline" href={`mailto:${m.email}`}>
-                      {m.email}
-                    </a>{' '}
-                    · {lagosDateTime(m.created_at)}
-                  </p>
-                </div>
-                <StatusBadge
-                  status={
-                    m.status === 'new' ? 'pending' : m.status === 'read' ? 'in_review' : 'closed'
-                  }
-                  label={m.status === 'new' ? 'New' : m.status === 'read' ? 'Read' : 'Closed'}
-                />
+              <div>
+                <h2 className="text-lg font-bold [overflow-wrap:anywhere]">{m.subject}</h2>
+                <p className="text-sm text-muted [overflow-wrap:anywhere]">
+                  {m.name}, {m.email}, {lagosDateTime(m.created_at)}
+                </p>
               </div>
-              <p className="mt-2 whitespace-pre-wrap">{m.message}</p>
-              <div className="mt-3">
-                <ContactStatusButtons id={m.id} status={m.status} />
+              <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{m.message}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={`mailto:${m.email}?subject=${encodeURIComponent(`Re: ${m.subject}`)}`}
+                  className="touch-target inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-brand-700 px-4 font-bold text-white hover:bg-brand-800"
+                >
+                  <Icon name="mail" size={18} /> Answer
+                </a>
+                <MessageStatus id={m.id} status={m.status} />
               </div>
             </li>
           ))}
@@ -83,8 +72,8 @@ export default async function MessagesPage({
       <Pager
         basePath="/admin/messages"
         page={page}
-        hasMore={data ? page * ADMIN_PAGE_SIZE < data.total : false}
-        params={{ tab: tab === 'new' ? undefined : tab }}
+        hasMore={page * ADMIN_PAGE_SIZE < total}
+        params={{ show: tab === 'new' ? undefined : tab }}
       />
     </>
   )

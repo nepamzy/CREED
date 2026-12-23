@@ -1,70 +1,69 @@
 import type { Metadata } from 'next'
-import { Card, PageHeader } from '@/components/ui/card'
-import { Money } from '@/components/ui/money'
-import { EmptyState } from '@/components/ui/states'
+import Link from 'next/link'
+import { PageHeader } from '@/components/ui/card'
+import { DataTable } from '@/components/ui/data-table'
+import { Figures } from '@/components/ui/figures'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
 import { adminSettlement } from '@/server/modules/settlement/queries'
 
-export const metadata: Metadata = { title: 'Settlements' }
+export const metadata: Metadata = { title: 'Commission' }
 
-export default async function Settlements() {
+export default async function Commission() {
   const s = await adminSettlement()
-  if (!s)
-    return <EmptyState title="Unavailable">Settlement figures could not be loaded.</EmptyState>
+  if (!s) return <ErrorState>The commission could not be read.</ErrorState>
   const t = s.totals
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Settlements' }]}
-        title="Settlements"
-        subtitle={s.note}
+        title="Commission"
+        subtitle="What Creed kept from every finished order since the beginning."
       />
-      <Card className="mb-6">
-        <dl className="grid grid-cols-[1fr_auto] gap-y-1">
-          <dt>Completed orders with a settlement line</dt>
-          <dd className="font-semibold">{t.orders}</dd>
-          <dt>Product sales</dt>
-          <dd className="font-semibold">
-            <Money kobo={t.gross_sales_kobo} />
-          </dd>
-          <dt>Vendor commission</dt>
-          <dd className="font-semibold">
-            <Money kobo={t.commission_kobo} />
-          </dd>
-          <dt className="pl-4">Creed allocation</dt>
-          <dd>
-            <Money kobo={t.afit_allocation_kobo} />
-          </dd>
-          <dt className="pl-4">Paystack-cost budget (not a verified provider fee)</dt>
-          <dd>
-            <Money kobo={t.paystack_budget_kobo} />
-          </dd>
-          <dt>Commission returned on refunds</dt>
-          <dd className="font-semibold">
-            <Money kobo={t.commission_reversed_kobo} />
-          </dd>
-        </dl>
-      </Card>
-      <h2 className="mb-2 text-lg font-bold">By vendor</h2>
-      {s.vendors.length === 0 ? (
-        <EmptyState title="No settlement lines yet">
-          Lines are created when an order completes.
-        </EmptyState>
-      ) : (
-        <ul className="space-y-3">
-          {s.vendors.map((v) => (
-            <li key={v.vendor_id}>
-              <Card className="space-y-1">
-                <p className="font-bold">{v.vendor_name}</p>
-                <p className="text-sm">
-                  {v.orders} order(s); sales <Money kobo={v.gross_sales_kobo} />; commission{' '}
-                  <Money kobo={v.commission_kobo} />; calculated amount due to vendor{' '}
-                  <Money kobo={v.payable_kobo} />
-                </p>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Figures
+        items={[
+          {
+            label: 'Commission',
+            value: formatNaira(t.commission_kobo - t.commission_reversed_kobo),
+          },
+          { label: 'Items sold for', value: formatNaira(t.gross_sales_kobo) },
+          { label: 'Finished orders', value: t.orders },
+          {
+            label: 'Given back with refunds',
+            value: formatNaira(t.commission_reversed_kobo),
+          },
+        ]}
+      />
+      <DataTable
+        caption="Commission by shop"
+        rows={s.vendors}
+        rowKey={(v) => v.vendor_id}
+        empty={
+          <EmptyState title="No finished orders yet" icon="coins">
+            When the first order is finished, it shows here.
+          </EmptyState>
+        }
+        columns={[
+          {
+            header: 'Shop',
+            cell: (v) => (
+              <Link
+                href={`/admin/vendors/${v.vendor_id}`}
+                className="font-bold text-brand-700 hover:underline"
+              >
+                {v.vendor_name}
+              </Link>
+            ),
+          },
+          { header: 'Orders', align: 'right', cell: (v) => v.orders },
+          {
+            header: 'Items sold for',
+            align: 'right',
+            cell: (v) => formatNaira(v.gross_sales_kobo),
+          },
+          { header: 'Creed kept', align: 'right', cell: (v) => formatNaira(v.commission_kobo) },
+          { header: 'The shop earned', align: 'right', cell: (v) => formatNaira(v.payable_kobo) },
+        ]}
+      />
     </>
   )
 }

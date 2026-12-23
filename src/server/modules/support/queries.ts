@@ -96,10 +96,52 @@ export const staffListCases = async (status?: string, page = 1, search?: string)
     p_offset: (page - 1) * STAFF_PAGE,
     p_search: search || null,
   })) ?? []
+/** Everything staff need to answer a report, in one read. */
+export type CaseBundle = {
+  case: {
+    id: string
+    case_no: string
+    type: string
+    status: string
+    description: string
+    decision: string | null
+    decision_reason: string | null
+    reporter: string
+  }
+  order: {
+    id: string
+    number: string
+    status: string
+    fulfilment: 'pickup' | 'delivery'
+    vendor: string
+    total_kobo: number
+    placed_at: string
+  }
+  items: { id: string; name: string; quantity: number; unit_price_kobo: number }[]
+  payment: { received_kobo: number; refunded_kobo: number; refundable_kobo: number }
+  order_timeline: { to: string; at: string; reason: string | null }[]
+  assignments: {
+    no: number
+    status: string
+    rider: string | null
+    arrival_detected_at: string | null
+    completed_at: string | null
+    release_reason: string | null
+  }[]
+  delivery_proof: {
+    kind: string
+    method: string
+    recipient: string
+    completed_at: string
+    arrival_detected_at: string | null
+  } | null
+  rider_issues: { reason: string; note: string | null; status: string; at: string }[]
+  statements: { party: string; visibility: string; body: string; at: string }[]
+  refunds: { id: string; amount_kobo: number; status: string }[]
+  other_cases: { case_no: string; type: string; status: string }[]
+}
 export const staffCaseBundle = (id: string) =>
-  uuid.safeParse(id).success
-    ? rpc<Record<string, unknown>>('staff_case_bundle', { p_case: id })
-    : null
+  uuid.safeParse(id).success ? rpc<CaseBundle>('staff_case_bundle', { p_case: id }) : null
 export const staffListRefunds = async (status?: string, page = 1, search?: string) =>
   (await rpc<StaffRefund[]>('staff_list_refunds', {
     p_status: status ?? null,

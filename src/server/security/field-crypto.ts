@@ -84,3 +84,13 @@ export function decryptField(cipher: string): string {
 
 /** True when the cipher was made with a key other than the current one (needs re-encryption on rotation). */
 export const needsRotation = (cipher: string) => FORMAT.exec(cipher)?.[1] !== config().current
+
+/** The same, for a page: null when there is nothing or when it cannot be read any more. */
+export function readField(cipher: string | null | undefined): string | null {
+  if (!cipher) return null
+  try {
+    return decryptField(cipher)
+  } catch {
+    return null
+  }
+}

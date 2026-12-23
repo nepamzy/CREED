@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { refresh } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
@@ -25,24 +25,30 @@ export async function createVendorInvitesAction(
   if ('state' in g) return g.state
   const count = Number(fd.get('count'))
   if (!Number.isInteger(count) || count < 1 || count > 200)
-    return failed('Choose how many links to make (1 to 200).')
+    return failed('Choose from 1 to 200 links.', 'count')
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('admin_create_vendor_invites', {
     p_count: count,
     p_label: text(fd, 'label', 60),
   })
   if (error) return dbFailed(error)
-  revalidatePath('/admin/invites')
-  return done(`${count} new ${count === 1 ? 'link is' : 'links are'} ready below.`)
+  refresh()
+  return done(`${count} new ${count === 1 ? 'link is' : 'links are'} ready.`)
 }
 
-export async function revokeVendorInviteAction(fd: FormData): Promise<void> {
-  const id = String(fd.get('inviteId') ?? '')
-  if (!z.uuid().safeParse(id).success) return
+export async function revokeVendorInviteAction(
+  _p: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const id = text(fd, 'inviteId', 40)
+  if (!z.uuid().safeParse(id).success) return failed('That link was not found.')
   const g = await gate({ roles: ['platform_admin'], aal: 'aal2' })
-  if ('state' in g) return
-  await (await createSupabaseServerClient()).rpc('admin_revoke_vendor_invite', { p_id: id })
-  revalidatePath('/admin/invites')
+  if ('state' in g) return g.state
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('admin_revoke_vendor_invite', { p_id: id })
+  if (error) return dbFailed(error, 'That link could not be stopped.')
+  refresh()
+  return done('That link no longer works.')
 }
 
 /** A person who already has an account uses an invitation link on it, then goes to the shop application. */

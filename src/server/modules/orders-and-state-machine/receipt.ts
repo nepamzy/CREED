@@ -1,395 +1,298 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib'
+import { WORD_C, WORD_REED } from '@/components/ui/logo-shape'
+import { formatNaira } from '@/lib/money'
+import { orderBill, orderStage } from '@/lib/order-view'
+import { siteUrl } from '@/lib/site'
 import { lagosDateTime } from '@/lib/time'
-import type { HistoryRow, OrderItemRow, OrderRow } from './queries'
-import { MARK_PNG_BASE64 } from './brand-logo'
+import type { OrderItemRow, OrderRow } from './queries'
 
-const ngn = (kobo: number) =>
-  'NGN ' +
-  (kobo / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-// Standard PDF fonts cover WinAnsi only; replace anything outside it so generation never throws.
-const safe = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
-
-// Creed colours (see docs/design-tokens.md), as 0..1 RGB.
-const NAVY = rgb(0x07 / 255, 0x3b / 255, 0x7a / 255)
-const GOLD = rgb(1, 0xc9 / 255, 0x28 / 255)
-const INK = rgb(0x13 / 255, 0x1c / 255, 0x2b / 255)
-const MUTED = rgb(0x44 / 255, 0x53 / 255, 0x6a / 255)
-const LINE = rgb(0xcd / 255, 0xd6 / 255, 0xe4 / 255)
-const TINT = rgb(0xe8 / 255, 0xf1 / 255, 0xfb / 255)
-const SURFACE = rgb(0xf3 / 255, 0xf7 / 255, 0xfc / 255)
+const hex = (h: string): RGB => {
+  const n = parseInt(h, 16)
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255)
+}
+// the colours of globals.css
+const ZOBO = hex('6e0b33')
+const INK = hex('2a0f1c')
+const MUTED = hex('6a5460')
+const LINE = hex('ecdfe5')
+const CUKE = hex('cdf58f')
+const LEAF = hex('1d7a3a')
+const PAPER = hex('fbf6f8')
+const NOTE = hex('fff2cc')
 const WHITE = rgb(1, 1, 1)
-const GREEN = rgb(0x17 / 255, 0x67 / 255, 0x3a / 255)
-const GREEN_TINT = rgb(0xe5 / 255, 0xf4 / 255, 0xea / 255)
-const WARN_TINT = rgb(1, 0xf4 / 255, 0xcf / 255)
-const WARN = rgb(0x7a / 255, 0x54 / 255, 0)
 
-const W = 595 // A4 portrait, in points
+const W = 595 // A4 upright, in points
 const H = 842
-const M = 40 // side margin
+const M = 44
 const R = W - M
+/** the width of the logo in its own drawing units */
+const LOGO_UNITS = 3701
 
-const STATUS_LABEL: Record<string, string> = {
-  COMPLETED: 'Completed',
-  PARTIALLY_REFUNDED: 'Completed',
-  REFUNDED: 'Cancelled',
-  PAID: 'Paid',
-  VENDOR_REVIEW: 'Paid, waiting for the shop',
-  ACCEPTED: 'Accepted',
-  PREPARING: 'Being prepared',
-  READY: 'Ready',
-  PICKUP_AWAITING_HANDOVER: 'Ready for pickup',
-  AWAITING_RIDER: 'Finding a rider',
-  RIDER_ASSIGNED: 'Rider assigned',
-  PICKED_UP_BY_RIDER: 'Picked up',
-  EN_ROUTE: 'On the way',
-  ARRIVAL_DETECTED: 'Rider has arrived',
-  AWAITING_RECIPIENT_PROOF: 'Waiting for your confirmation',
-  DELIVERED: 'Delivered',
+const PLAIN: Record<string, string> = {
+  '’': "'",
+  '‘': "'",
+  '“': '"',
+  '”': '"',
+  '–': '-',
+  '—': '-',
+  '…': '...',
+  '•': '-',
+  ɓ: 'b',
+  Ɓ: 'B',
+  ɗ: 'd',
+  Ɗ: 'D',
+  ƙ: 'k',
+  Ƙ: 'K',
+  ƴ: 'y',
+  Ƴ: 'Y',
 }
-const statusLabel = (s: string) =>
-  STATUS_LABEL[s] ??
-  s
-    .toLowerCase()
-    .replaceAll('_', ' ')
-    .replace(/^./, (c) => c.toUpperCase())
+/** The built-in PDF fonts know Latin letters only. Names in Hausa or Yoruba lose their marks instead of turning into question marks. */
+export const plainLetters = (s: string) =>
+  [...s]
+    .map((c) => {
+      if (PLAIN[c]) return PLAIN[c]
+      if (/[\x20-\x7E\xA0-\xFF]/.test(c)) return c
+      const bare = c.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      return /^[\x20-\x7E]+$/.test(bare) ? bare : c === '\n' ? ' ' : ''
+    })
+    .join('')
 
-/** Money lines for an order, in one place so the receipt and its tests agree. Everything is in kobo. */
-export function receiptTotals(
-  o: Pick<
-    OrderRow,
-    | 'items_total_kobo'
-    | 'delivery_fee_kobo'
-    | 'delivery_fee_collection'
-    | 'platform_fee_kobo'
-    | 'discount_kobo'
-    | 'total_kobo'
-  >,
-) {
-  const direct = o.delivery_fee_collection === 'direct_to_rider' && o.delivery_fee_kobo > 0
-  return {
-    direct,
-    items: o.items_total_kobo,
-    discount: o.discount_kobo,
-    serviceFee: o.platform_fee_kobo,
-    /** Delivery included in the online total (Paystack-collected). */
-    deliveryInTotal: direct ? 0 : o.delivery_fee_kobo,
-    /** Delivery paid straight to the rider, outside the online total. */
-    deliveryToRider: direct ? o.delivery_fee_kobo : 0,
-    paidOnline: o.total_kobo,
-    /** What the whole order costs the customer, delivery fee included wherever it was paid. */
-    orderValue: o.total_kobo + (direct ? o.delivery_fee_kobo : 0),
-  }
+export type ReceiptProof = {
+  recipient: string
+  completedAt: string
+  signaturePng: Uint8Array | null
+  method: 'drawn' | 'typed_acknowledgement' | 'qr'
+  typedText: string | null
+  arrivalAt?: string | null
 }
 
+type Style = { f?: PDFFont; size?: number; color?: RGB; max?: number }
+
+/** The receipt as a PDF. Its money lines are the ones of the order page, so the two can never disagree. */
 export async function buildReceiptPdf(a: {
   order: OrderRow
   items: OrderItemRow[]
-  history: HistoryRow[]
-  /** Shows the "rehearsal" banner. Only true while payments are not live. */
+  /** when the money came in; null while it has not */
+  paidAt?: string | null
+  /** money that has gone back to the customer */
+  back?: { amount_kobo: number; created_at: string }[]
+  /** true while payments are only a test */
   rehearsal?: boolean
-  evidence: {
-    recipient: string
-    completedAt: string
-    signaturePng: Uint8Array | null
-    method: 'drawn' | 'typed_acknowledgement' | 'qr'
-    typedText: string | null
-    kind?: 'pickup' | 'delivery'
-    arrivalAt?: string | null
-  } | null
+  evidence: ReceiptProof | null
 }): Promise<Uint8Array> {
+  const o = a.order
+  const delivery = o.fulfilment === 'delivery'
   const doc = await PDFDocument.create()
-  doc.setTitle(`Creed receipt ${a.order.order_number}`)
+  doc.setTitle(`Creed receipt ${o.order_number}`)
   doc.setAuthor('Creed')
   const font = await doc.embedFont(StandardFonts.Helvetica)
   const bold = await doc.embedFont(StandardFonts.HelveticaBold)
-  const oblique = await doc.embedFont(StandardFonts.HelveticaOblique)
-
   let page: PDFPage = doc.addPage([W, H])
   let y = H
 
-  // ---- helpers ----
-  const fit = (t: string, f: PDFFont, size: number, max: number) => {
-    let s = safe(t)
-    if (f.widthOfTextAtSize(s, size) <= max) return s
+  const cut = (t: string, f: PDFFont, size: number, max?: number) => {
+    let s = plainLetters(t)
+    if (!max || f.widthOfTextAtSize(s, size) <= max) return s
     while (s.length > 1 && f.widthOfTextAtSize(s + '...', size) > max) s = s.slice(0, -1)
-    return s + '...'
+    return s.trimEnd() + '...'
   }
-  const text = (
-    t: string,
-    x: number,
-    yy: number,
-    o: { f?: PDFFont; size?: number; color?: ReturnType<typeof rgb>; max?: number } = {},
-  ) => {
-    const f = o.f ?? font
-    const size = o.size ?? 10
-    page.drawText(o.max ? fit(t, f, size, o.max) : safe(t), {
-      x,
-      y: yy,
-      size,
-      font: f,
-      color: o.color ?? INK,
-    })
+  const text = (t: string, x: number, yy: number, s: Style = {}) => {
+    const f = s.f ?? font
+    const size = s.size ?? 10.5
+    const out = cut(t, f, size, s.max)
+    page.drawText(out, { x, y: yy, size, font: f, color: s.color ?? INK })
+    return f.widthOfTextAtSize(out, size)
   }
-  const right = (
-    t: string,
-    xr: number,
-    yy: number,
-    o: { f?: PDFFont; size?: number; color?: ReturnType<typeof rgb> } = {},
-  ) => {
-    const f = o.f ?? font
-    const size = o.size ?? 10
-    const s = safe(t)
-    page.drawText(s, {
-      x: xr - f.widthOfTextAtSize(s, size),
-      y: yy,
-      size,
-      font: f,
-      color: o.color ?? INK,
-    })
+  const right = (t: string, xr: number, yy: number, s: Style = {}) => {
+    const f = s.f ?? font
+    text(t, xr - f.widthOfTextAtSize(cut(t, f, s.size ?? 10.5, s.max), s.size ?? 10.5), yy, s)
   }
-  const rect = (
-    x: number,
-    yy: number,
-    w: number,
-    h: number,
-    color: ReturnType<typeof rgb>,
-    border?: ReturnType<typeof rgb>,
-  ) =>
-    page.drawRectangle({
-      x,
-      y: yy,
-      width: w,
-      height: h,
-      color,
-      ...(border ? { borderColor: border, borderWidth: 0.8 } : {}),
-    })
+  /** Money, ending at `xr`. The fonts have no naira sign, so it is an N with its two lines drawn through it. */
+  const naira = (kobo: number, xr: number, yy: number, s: Style = {}) => {
+    const f = s.f ?? font
+    const size = s.size ?? 10.5
+    const color = s.color ?? INK
+    const sum = formatNaira(Math.abs(kobo)).slice(1)
+    const n = f.widthOfTextAtSize('N', size)
+    const gap = size * 0.07
+    const x = xr - n - gap - f.widthOfTextAtSize(sum, size)
+    if (kobo < 0) right('-', x - size * 0.3, yy, { f, size, color })
+    page.drawText('N', { x, y: yy, size, font: f, color })
+    for (const h of [0.27, 0.43])
+      page.drawLine({
+        start: { x: x - size * 0.07, y: yy + size * h },
+        end: { x: x + n + size * 0.07, y: yy + size * h },
+        thickness: size * 0.055,
+        color,
+      })
+    page.drawText(sum, { x: x + n + gap, y: yy, size, font: f, color })
+  }
+  /** A block with the torn edge of a till receipt at its foot. */
+  const torn = (x: number, top: number, w: number, h: number, color: RGB, tooth = 12) => {
+    const n = Math.round(w / tooth)
+    const step = w / n
+    const edge = Array.from({ length: n }, (_, i) => {
+      const at = w - i * step
+      return `L${at - step / 2} ${h + step * 0.45}L${at - step} ${h}`
+    }).join('')
+    page.drawSvgPath(`M0 0L${w} 0L${w} ${h}${edge}Z`, { x, y: top, color })
+  }
   const need = (h: number) => {
-    if (y - h < 70) {
-      page = doc.addPage([W, H])
-      y = H - 50
-    }
+    if (y - h > 78) return
+    page = doc.addPage([W, H])
+    y = H - 56
+  }
+  const rule = () =>
+    page.drawLine({ start: { x: M, y }, end: { x: R, y }, thickness: 0.8, color: LINE })
+  const fact = (label: string, value: string, x: number, max: number) => {
+    text(label, x, y, { size: 9, color: MUTED })
+    text(value, x, y - 15, { f: bold, size: 11, max })
   }
 
-  // ---- header band ----
-  rect(0, H - 104, W, 104, NAVY)
-  rect(0, H - 108, W, 4, GOLD)
-  // the Creed mark on a white tile, then the name written out
-  const mark = await doc.embedPng(Buffer.from(MARK_PNG_BASE64, 'base64'))
-  rect(M, H - 82, 52, 52, WHITE)
-  page.drawImage(mark, { x: M + 2, y: H - 80, width: 48, height: 48 })
-  text('AFIT', M + 66, H - 52, { f: bold, size: 22, color: WHITE })
-  text('MARKET', M + 66, H - 74, { f: bold, size: 22, color: GOLD })
-  right('RECEIPT', R, H - 50, { f: bold, size: 11, color: GOLD })
-  right(a.order.order_number, R, H - 72, { f: bold, size: 20, color: WHITE })
-  y = H - 108 - 22
+  // the top: logo and number
+  torn(0, H, W, 108, ZOBO, 17)
+  const scale = 122 / LOGO_UNITS
+  for (const path of [WORD_C, WORD_REED])
+    page.drawSvgPath(path, { x: M, y: H - 42, scale, color: WHITE })
+  text('Everything Kaduna sells', M, H - 86, { size: 9.5, color: hex('f4b9ce') })
+  right('Receipt', R, H - 52, { size: 11, color: hex('f4b9ce') })
+  right(o.order_number, R, H - 78, { f: bold, size: 21, color: WHITE })
+  y = H - 146
 
-  // ---- rehearsal note (only while payments are not live) ----
   if (a.rehearsal) {
-    rect(M, y - 18, R - M, 22, WARN_TINT)
-    text('TEST MODE: this is a rehearsal order. No real money was moved.', M + 10, y - 11, {
-      f: bold,
-      size: 8.5,
-      color: WARN,
-    })
+    page.drawRectangle({ x: M, y: y - 12, width: R - M, height: 26, color: NOTE })
+    text('This is only a test. No real money was paid.', M + 12, y - 3, { f: bold, size: 9.5 })
     y -= 40
-  } else {
-    y -= 8
   }
 
-  // ---- order facts, two columns ----
-  const colB = M + (R - M) / 2 + 10
-  const fact = (label: string, value: string, x: number, yy: number, max = 230) => {
-    text(label.toUpperCase(), x, yy, { f: bold, size: 7.5, color: MUTED })
-    text(value, x, yy - 13, { size: 10.5, max })
-  }
-  fact('Shop', a.order.vendor_name, M, y)
-  fact('Placed', lagosDateTime(a.order.created_at), colB, y)
-  y -= 38
+  const half = M + (R - M) / 2 + 8
+  const wide = (R - M) / 2 - 16
+  fact('From', o.vendor_name, M, wide)
+  fact('Ordered', lagosDateTime(o.created_at), half, wide)
+  y -= 42
   fact(
-    a.order.fulfilment === 'delivery' ? 'Delivered to' : 'Collected from',
-    a.order.fulfilment === 'delivery'
-      ? (a.order.delivery_point_label ?? 'Delivery point')
-      : (a.order.pickup_location_snapshot ?? 'Shop pickup counter'),
+    delivery ? 'Brought to' : 'Collected at',
+    (delivery ? o.delivery_point_label : o.pickup_location_snapshot) ?? o.vendor_name,
     M,
-    y,
+    wide,
   )
-  text('STATUS', colB, y, { f: bold, size: 7.5, color: MUTED })
-  const label = statusLabel(a.order.status)
-  const pillW = bold.widthOfTextAtSize(safe(label), 9) + 18
-  const done = a.order.status === 'COMPLETED'
-  rect(colB, y - 18, pillW, 16, done ? GREEN_TINT : TINT)
-  text(label, colB + 9, y - 13, { f: bold, size: 9, color: done ? GREEN : NAVY })
-  y -= 30
+  if (a.paidAt) fact('Paid', lagosDateTime(a.paidAt), half, wide)
+  else fact('Paid', 'Not yet. You pay when you receive it', half, wide)
+  y -= 46
 
-  // ---- items table ----
-  need(120)
-  rect(M, y - 20, R - M, 22, NAVY)
-  text('ITEM', M + 10, y - 13, { f: bold, size: 8, color: WHITE })
-  right('QTY', R - 190, y - 13, { f: bold, size: 8, color: WHITE })
-  right('PRICE', R - 100, y - 13, { f: bold, size: 8, color: WHITE })
-  right('TOTAL', R - 10, y - 13, { f: bold, size: 8, color: WHITE })
-  y -= 22
-  a.items.forEach((i, idx) => {
-    const opts = i.options.length ? i.options.map((o) => o.name).join(', ') : ''
-    const h = opts ? 30 : 22
-    need(h + 4)
-    if (idx % 2 === 1) rect(M, y - h + 2, R - M, h, SURFACE)
-    text(i.product_name, M + 10, y - 13, { f: bold, size: 10, max: 270 })
-    if (opts) text(opts, M + 10, y - 25, { size: 8, color: MUTED, max: 300 })
-    right(String(i.quantity), R - 190, y - 13)
-    right(ngn(i.unit_price_kobo), R - 100, y - 13)
-    right(ngn(i.line_total_kobo), R - 10, y - 13, { f: bold })
-    y -= h
-  })
-  page.drawLine({ start: { x: M, y: y + 2 }, end: { x: R, y: y + 2 }, thickness: 0.8, color: LINE })
-  y -= 12
-
-  // ---- totals ----
-  const t = receiptTotals(a.order)
-  const lines: { l: string; v: string; color?: ReturnType<typeof rgb> }[] = [
-    { l: 'Items', v: ngn(t.items) },
-  ]
-  if (t.deliveryInTotal > 0) lines.push({ l: 'Delivery fee', v: ngn(t.deliveryInTotal) })
-  if (t.serviceFee > 0) lines.push({ l: 'Service fee (earlier order)', v: ngn(t.serviceFee) })
-  if (t.discount > 0) lines.push({ l: 'Discount', v: '- ' + ngn(t.discount), color: GREEN })
-  need(lines.length * 18 + 90)
-  const bx = R - 250
-  for (const ln of lines) {
-    text(ln.l, bx, y - 12, { size: 10, color: MUTED })
-    right(ln.v, R, y - 12, { color: ln.color })
-    y -= 18
+  // what was bought
+  rule()
+  for (const i of a.items) {
+    const extras = i.options.map((x) => x.name).join(', ')
+    need(extras ? 44 : 32)
+    text(`${i.quantity} x ${i.product_name}`, M, y - 19, {
+      f: bold,
+      size: 11,
+      max: i.quantity > 1 ? 300 : 370,
+    })
+    if (i.quantity > 1) {
+      right('each', R - 96, y - 19, { size: 9, color: MUTED })
+      naira(i.unit_price_kobo, R - 119, y - 19, { size: 9, color: MUTED })
+    }
+    naira(i.line_total_kobo, R, y - 19, { f: bold, size: 11 })
+    if (extras) text(extras, M, y - 32, { size: 9, color: MUTED, max: 370 })
+    y -= extras ? 42 : 30
+    rule()
   }
-  y -= 4
-  rect(bx - 10, y - 34, R - bx + 10, 38, NAVY)
-  text(t.direct ? 'TOTAL PAID ONLINE' : 'TOTAL PAID', bx, y - 14, {
-    f: bold,
-    size: 8.5,
-    color: GOLD,
-  })
-  right(ngn(t.paidOnline), R - 10, y - 22, { f: bold, size: 15, color: WHITE })
-  y -= 50
 
-  if (t.direct) {
-    need(70)
-    rect(M, y - 52, R - M, 56, TINT)
-    rect(M, y - 52, 4, 56, GOLD)
-    text('Delivery fee paid to your rider', M + 16, y - 14, { f: bold, size: 10, color: NAVY })
-    right(ngn(t.deliveryToRider), R - 12, y - 14, { f: bold, size: 10, color: NAVY })
-    text(
-      'You send this directly to the rider by bank transfer after delivery. It is not part of the online total above.',
-      M + 16,
-      y - 29,
-      { size: 8.5, color: MUTED, max: R - M - 32 },
-    )
-    text(`Whole order, delivery fee included: ${ngn(t.orderValue)}`, M + 16, y - 43, {
-      size: 8.5,
+  // the bill
+  const lines = orderBill(o, a.items)
+  const bx = R - 238
+  need(lines.length * 19 + 96)
+  y -= 10
+  for (const l of lines) {
+    text(l.label, bx, y - 12, { color: MUTED, max: 150 })
+    naira(l.off ? -l.kobo : l.kobo, R - 12, y - 12, { color: l.off ? LEAF : INK })
+    y -= 19
+  }
+  y -= 6
+  torn(bx - 14, y, R - bx + 14, 48, CUKE, 11)
+  text(a.paidAt ? 'You paid' : 'To pay', bx, y - 30, { f: bold, size: 11.5 })
+  naira(o.total_kobo, R - 12, y - 32, { f: bold, size: 19 })
+  y -= 74
+
+  for (const b of a.back ?? []) {
+    need(24)
+    text(`Went back to you on ${lagosDateTime(b.created_at)}`, bx - 14, y, {
+      size: 9.5,
       color: MUTED,
     })
-    y -= 70
+    naira(b.amount_kobo, R - 12, y, { f: bold, size: 10.5, color: LEAF })
+    y -= 20
   }
 
-  // ---- delivery / handover confirmation ----
-  if (a.evidence) {
-    const ev = a.evidence
-    const delivery = ev.kind === 'delivery'
-    const drawn = ev.method !== 'typed_acknowledgement' && !!ev.signaturePng
-    need(drawn ? 200 : 120)
-    text(delivery ? 'DELIVERY CONFIRMED BY THE RECIPIENT' : 'HANDOVER CONFIRMED', M, y - 4, {
-      f: bold,
-      size: 8.5,
-      color: NAVY,
-    })
-    page.drawLine({
-      start: { x: M, y: y - 9 },
-      end: { x: R, y: y - 9 },
-      thickness: 1.2,
-      color: GOLD,
-    })
-    y -= 28
-    fact('Received by', ev.recipient, M, y)
-    fact('Confirmed', lagosDateTime(ev.completedAt), colB, y)
-    y -= 36
-    if (delivery && ev.arrivalAt) {
-      fact('Rider arrival detected', lagosDateTime(ev.arrivalAt), M, y)
-      y -= 36
-    }
-    const byQr = ev.method === 'qr'
-    text(
-      byQr
-        ? 'ACKNOWLEDGEMENT TYPE: QR CODE'
-        : drawn
-          ? 'RECIPIENT SIGNATURE'
-          : 'ACKNOWLEDGEMENT (TYPED, NOT A DRAWN SIGNATURE)',
-      M,
-      y,
-      {
-        f: bold,
-        size: 7.5,
-        color: MUTED,
-      },
-    )
+  // who signed for it
+  const ev = a.evidence
+  if (ev) {
+    const drawn = ev.method === 'drawn' && ev.signaturePng
+    need(drawn ? 190 : 104)
     y -= 6
-    if (byQr) {
-      rect(M, y - 34, R - M, 34, WHITE, LINE)
-      text('Confirmed by scanning a one-time QR code (no signature was drawn).', M + 10, y - 21, {
-        f: oblique,
-        size: 10,
-        max: R - M - 20,
-      })
-      y -= 46
-    } else if (drawn) {
+    text(orderStage({ status: o.status, fulfilment: o.fulfilment }).title, M, y - 14, {
+      f: bold,
+      size: 14,
+    })
+    y -= 38
+    fact('By', ev.recipient, M, wide)
+    fact('When', lagosDateTime(ev.completedAt), half, wide)
+    y -= 40
+    if (delivery && ev.arrivalAt) {
+      fact('The rider arrived', lagosDateTime(ev.arrivalAt), M, wide)
+      y -= 40
+    }
+    if (drawn) {
       try {
         const img = await doc.embedPng(ev.signaturePng!)
-        const maxW = 230
-        const maxH = 80
-        const scale = Math.min(maxW / img.width, maxH / img.height)
-        const w = img.width * scale
-        const h = img.height * scale
-        rect(M, y - h - 16, maxW + 20, h + 16, WHITE, LINE)
-        page.drawImage(img, { x: M + 10, y: y - h - 8, width: w, height: h })
-        y -= h + 24
+        const k = Math.min(230 / img.width, 84 / img.height)
+        page.drawRectangle({ x: M, y: y - 100, width: 262, height: 108, color: PAPER })
+        page.drawImage(img, {
+          x: M + 16,
+          y: y - 88 + (84 - img.height * k) / 2,
+          width: img.width * k,
+          height: img.height * k,
+        })
+        page.drawLine({
+          start: { x: M + 16, y: y - 86 },
+          end: { x: M + 246, y: y - 86 },
+          thickness: 0.8,
+          color: MUTED,
+        })
+        y -= 116
       } catch {
-        text('(signature image unavailable)', M, y - 14, { f: oblique, size: 9, color: MUTED })
+        text('The picture of the signature could not be shown.', M, y - 8, { color: MUTED })
         y -= 24
       }
     } else {
-      rect(M, y - 34, R - M, 34, WHITE, LINE)
-      text(ev.typedText ?? '', M + 10, y - 21, { f: oblique, size: 10.5, max: R - M - 20 })
-      y -= 46
+      text(
+        ev.method === 'qr'
+          ? 'Confirmed by scanning the code of this order, so nothing was signed by hand.'
+          : (ev.typedText ?? 'Confirmed by typing the name.'),
+        M,
+        y - 6,
+        { size: 10, color: MUTED, max: R - M },
+      )
+      y -= 26
     }
   }
 
-  // ---- footer on every page ----
+  // the foot of every page
   const pages = doc.getPages()
-  pages.forEach((p, n) => {
-    p.drawLine({ start: { x: M, y: 52 }, end: { x: R, y: 52 }, thickness: 0.8, color: LINE })
-    p.drawText('Thank you for ordering on Creed.', {
-      x: M,
-      y: 38,
+  const site = siteUrl().replace(/^https?:\/\//, '')
+  for (const [i, p] of pages.entries()) {
+    page = p
+    p.drawLine({ start: { x: M, y: 58 }, end: { x: R, y: 58 }, thickness: 0.8, color: LINE })
+    text('Something is not right? Open this order on Creed and tap "Report a problem".', M, 42, {
       size: 9,
-      font: bold,
-      color: NAVY,
-    })
-    p.drawText(
-      safe(
-        `Order ${a.order.order_number}  |  Generated ${lagosDateTime(new Date())} (Nigeria time)  |  Page ${n + 1} of ${pages.length}`,
-      ),
-      {
-        x: M,
-        y: 26,
-        size: 7.5,
-        font,
-        color: MUTED,
-      },
-    )
-    const help = 'Problem with this order? Open it in the app and choose Get help.'
-    p.drawText(help, {
-      x: R - font.widthOfTextAtSize(help, 7.5),
-      y: 26,
-      size: 7.5,
-      font,
       color: MUTED,
     })
-  })
+    right(pages.length > 1 ? `${site}, page ${i + 1} of ${pages.length}` : site, R, 42, {
+      size: 9,
+      color: MUTED,
+    })
+  }
   return doc.save()
 }

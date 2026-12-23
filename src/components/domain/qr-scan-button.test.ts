@@ -10,7 +10,7 @@ import {
 describe('codeFromQr', () => {
   it('reads the rider hand-over code from the QR text', () => {
     expect(codeFromQr('creed-pickup:3FA9C20B17')).toBe('3FA9C20B17')
-    expect(codeFromQr('  AFIT-PICKUP:abc123  ')).toBe('ABC123')
+    expect(codeFromQr('  CREED-PICKUP:abc123  ')).toBe('ABC123')
   })
   it('ignores anything else', () => {
     for (const t of [

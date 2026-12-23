@@ -1,35 +1,36 @@
 import type { Metadata } from 'next'
-import { CategoryForm } from '@/components/domain/admin-forms'
-import { Card, PageHeader } from '@/components/ui/card'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { CategoryForm } from '@/components/admin/category-forms'
+import { PageHeader } from '@/components/ui/card'
+import { SettingRow } from '@/components/vendor/setting-row'
+import { categoryIcon } from '@/lib/category-look'
+import { listAdminCategories } from '@/server/modules/admin/queries'
 
 export const metadata: Metadata = { title: 'Categories' }
+
 export default async function Categories() {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('admin_list_categories')
-  const rows = (data ?? []) as {
-    id: string
-    slug: string
-    name: string
-    sort_order: number
-    is_active: boolean
-  }[]
+  const rows = await listAdminCategories()
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Categories' }]}
         title="Categories"
-        subtitle="Shown to applicants and as customer filters. Inactive ones are hidden from the public."
+        subtitle="How customers find their way, and what shops choose from."
       />
-      <div className="space-y-3">
-        <Card>
-          <h2 className="mb-3 font-bold">Add a category</h2>
-          <CategoryForm />
-        </Card>
+      <div className="mb-8 overflow-hidden rounded-[1.35rem] border border-line bg-card">
+        <SettingRow id="add" icon="plus" title="Add a category" value="It shows at once">
+          <CategoryForm key={rows.length} />
+        </SettingRow>
+      </div>
+      <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
         {rows.map((c) => (
-          <Card key={c.id}>
-            <CategoryForm c={c} />
-          </Card>
+          <SettingRow
+            key={c.id}
+            id={c.slug}
+            icon={categoryIcon(c.slug)}
+            title={c.name}
+            value={c.is_active ? 'Shown' : 'Not shown'}
+          >
+            <CategoryForm category={c} />
+          </SettingRow>
         ))}
       </div>
     </>

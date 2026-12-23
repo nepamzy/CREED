@@ -1,6 +1,6 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { notifyApplicationDecision } from '@/server/modules/engagement/dispatch'
@@ -25,7 +25,9 @@ export async function decideRiderApplicationAction(
   const id = text(fd, 'applicationId', 40)
   const decision = text(fd, 'decision', 10)
   if (!uuid.safeParse(id).success || !['approve', 'reject'].includes(decision))
-    return failed('That request was not valid.')
+    return failed('That application was not found.')
+  if (decision === 'reject' && text(fd, 'reason', 500).length < 5)
+    return failed('Say why in a few words. The rider gets this by email.', 'reason')
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
@@ -40,15 +42,19 @@ export async function decideRiderApplicationAction(
     approved: decision === 'approve',
     reason: text(fd, 'reason', 500) || null,
   })
-  revalidatePath('/admin/riders')
-  return done(decision === 'approve' ? 'Rider approved.' : 'Application rejected.')
+  refresh()
+  return done(
+    decision === 'approve'
+      ? 'The rider can start. We told them by email.'
+      : 'Declined. We told them by email.',
+  )
 }
 
 export async function setRiderStatusAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = text(fd, 'riderId', 40)
   const status = text(fd, 'status', 12)
   if (!uuid.safeParse(id).success || !['approved', 'suspended'].includes(status))
-    return failed('That request was not valid.')
+    return failed('That rider was not found.')
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
@@ -58,13 +64,35 @@ export async function setRiderStatusAction(_p: ActionState, fd: FormData): Promi
     p_reason: text(fd, 'reason', 500),
   })
   if (error) return dbFailed(error)
-  revalidatePath('/admin/riders')
-  return done(status === 'suspended' ? 'Rider suspended.' : 'Rider reinstated.')
+  refresh()
+  return done(
+    status === 'suspended'
+      ? 'The rider gets no more deliveries. Parcels not yet collected went back on the list.'
+      : 'The rider can work again.',
+  )
+}
+
+/** Rides for Creed (gets offers from every shop) or only for the shop that brought them. */
+export async function setRiderPoolAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, 'riderId', 40)
+  if (!uuid.safeParse(id).success) return failed('That rider was not found.')
+  const g = await gate(ADMIN)
+  if ('state' in g) return g.state
+  const join = text(fd, 'pool', 5) === '1'
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('admin_set_rider_pool', { p_rider: id, p_in_pool: join })
+  if (error) return dbFailed(error)
+  refresh()
+  return done(
+    join
+      ? 'The rider gets Creed deliveries now.'
+      : 'The rider only gets the shop’s own deliveries now.',
+  )
 }
 
 export async function resolveRiderIssueAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = text(fd, 'issueId', 40)
-  if (!uuid.safeParse(id).success) return failed('That issue was not found.')
+  if (!uuid.safeParse(id).success) return failed('That report was not found.')
   const g = await gate(OPS)
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
@@ -72,9 +100,9 @@ export async function resolveRiderIssueAction(_p: ActionState, fd: FormData): Pr
     p_issue: id,
     p_note: text(fd, 'note', 300),
   })
-  if (error) return dbFailed(error)
-  revalidatePath('/admin/rider-issues')
-  return done('Issue resolved.')
+  if (error) return dbFailed(error, 'Write what you did in a few words.')
+  refresh()
+  return done('Settled.')
 }
 
 export async function opsReleaseAssignmentAction(
@@ -90,7 +118,7 @@ export async function opsReleaseAssignmentAction(
     p_assignment: id,
     p_reason: text(fd, 'reason', 300),
   })
-  if (error) return dbFailed(error, 'Only a delivery that has not been picked up can be released.')
-  revalidatePath('/admin/rider-issues')
-  return done('Delivery returned to the pool.')
+  if (error) return dbFailed(error, 'The rider has collected it already.')
+  refresh()
+  return done('The delivery is on the list again for another rider.')
 }

@@ -1,126 +1,75 @@
 import type { Metadata } from 'next'
-import { ActionForm } from '@/components/forms/action-form'
-import { CopyAllLinks, InviteLinkActions } from '@/components/domain/invite-links'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { InviteForm, InviteLine, UnusedLinks } from '@/components/admin/invite-forms'
 import { Card, PageHeader } from '@/components/ui/card'
-import { Input } from '@/components/ui/fields'
+import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
-import { serverEnv } from '@/lib/env'
+import { siteUrl } from '@/lib/site'
 import { lagosDate } from '@/lib/time'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import {
-  createVendorInvitesAction,
-  revokeVendorInviteAction,
-} from '@/server/modules/vendor-invites/actions'
 import type { InviteRow } from '@/server/modules/vendor-invites/invites'
 
-export const metadata: Metadata = { title: 'Vendor invitations' }
-export const dynamic = 'force-dynamic'
+export const metadata: Metadata = { title: 'Shop invitations' }
 
 export default async function Invites() {
   const sb = await createSupabaseServerClient()
   const { data } = await sb.rpc('admin_list_vendor_invites')
-  const rows = (data ?? []) as InviteRow[]
-  const site = serverEnv().SITE_URL.replace(/\/+$/, '')
-  const link = (t: string) => `${site}/join/${t}`
-  const unused = rows.filter((r) => !r.used_at && !r.revoked_at)
-  const used = rows.filter((r) => r.used_at)
-  const allText = unused
-    .map((r) => `${r.label ?? ''}${r.label ? ': ' : ''}${link(r.token)}`)
-    .join('\n')
+  const rows = (data as InviteRow[] | null) ?? []
+  const url = (token: string) => `${siteUrl()}/join/${token}`
+  const open = rows.filter((r) => !r.used_at && !r.revoked_at)
+  const past = rows.filter((r) => r.used_at || r.revoked_at)
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Vendor invitations' }]}
-        title="Vendor invitations"
-        subtitle="One personal link per shop. Each link works once, then it is used up."
+        title="Shop invitations"
+        subtitle="A personal link for a shop you want on Creed. It opens the sign-up page with a welcome, and it works once."
       />
-      <Card className="mb-6 space-y-3">
-        <h2 className="text-lg font-extrabold text-plum-900">Make new invitation links</h2>
-        <ActionForm
-          action={createVendorInvitesAction}
-          submitLabel="Make the links"
-          pendingLabel="Making…"
-          variant="fresh"
-        >
-          <Input
-            label="How many links (1 to 200)"
-            name="count"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={200}
-            defaultValue={10}
-            required
-          />
-          <Input
-            label="Name for the batch (optional, for example Beta wave 1)"
-            name="label"
-            maxLength={60}
-          />
-        </ActionForm>
-        <p className="text-sm text-muted">
-          Send each link to one shop only. When that shop creates its account with the link, the
-          link is used up and cannot register anyone else.
-        </p>
-      </Card>
-      <p className="mb-3 flex flex-wrap gap-2">
-        <Badge tone="brand">{rows.length} made</Badge>
-        <Badge tone="success">{used.length} used</Badge>
-        <Badge>{unused.length} waiting</Badge>
-      </p>
-      {unused.length > 0 && (
-        <Card className="mb-6 space-y-2">
-          <h2 className="text-lg font-extrabold text-plum-900">All waiting links</h2>
-          <CopyAllLinks text={allText} />
-        </Card>
-      )}
-      {rows.length === 0 ? (
-        <EmptyState title="No invitation links yet">Make your first batch above.</EmptyState>
-      ) : (
-        <ul className="space-y-2">
-          {rows.map((r) => {
-            const state = r.used_at ? 'used' : r.revoked_at ? 'cancelled' : 'waiting'
-            return (
-              <li key={r.id}>
-                <Card className="space-y-2">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-plum-900">{r.label ?? 'No name'}</span>
-                    <Badge
-                      tone={
-                        state === 'used' ? 'success' : state === 'cancelled' ? 'danger' : 'brand'
-                      }
-                    >
-                      {state === 'used' ? 'Used' : state === 'cancelled' ? 'Cancelled' : 'Waiting'}
-                    </Badge>
-                    <span className="text-sm text-muted">Made {lagosDate(r.created_at)}</span>
-                  </p>
-                  {state === 'used' && (
-                    <p className="text-sm">
-                      Used by <strong>{r.used_by_name ?? 'a new shop'}</strong> on{' '}
-                      {lagosDate(r.used_at ?? r.created_at)}
-                    </p>
-                  )}
-                  {state === 'waiting' && (
-                    <>
-                      <p className="break-all font-mono text-xs text-muted">{link(r.token)}</p>
-                      <div className="flex flex-wrap items-center gap-3">
-                        <InviteLinkActions url={link(r.token)} label={r.label} />
-                        <form action={revokeVendorInviteAction}>
-                          <input type="hidden" name="inviteId" value={r.id} />
-                          <Button type="submit" variant="danger">
-                            Cancel this link
-                          </Button>
-                        </form>
-                      </div>
-                    </>
-                  )}
-                </Card>
+      <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+        <Section id="open" title="Not used yet" className="lg:order-1">
+          {open.length === 0 ? (
+            <EmptyState title="No open links" icon="mail">
+              Make one and send it to a shop on WhatsApp.
+            </EmptyState>
+          ) : (
+            <div className="space-y-4">
+              <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+                {open.map((r) => (
+                  <InviteLine key={r.id} id={r.id} label={r.label} url={url(r.token)} />
+                ))}
+              </ul>
+              {open.length > 1 && (
+                <UnusedLinks
+                  text={open
+                    .map((r) => (r.label ? `${r.label}: ${url(r.token)}` : url(r.token)))
+                    .join('\n')}
+                />
+              )}
+            </div>
+          )}
+        </Section>
+        <Section id="new" title="Make new links" className="lg:order-2">
+          <Card>
+            <InviteForm />
+          </Card>
+        </Section>
+      </div>
+      {past.length > 0 && (
+        <Section id="past" title="Used or stopped">
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {past.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-wrap items-baseline justify-between gap-x-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="font-semibold">{r.label ?? 'Link without a name'}</span>
+                <span className="text-sm text-muted">
+                  {r.used_at
+                    ? `Used by ${r.used_by_name ?? 'a shop'} on ${lagosDate(r.used_at)}`
+                    : `Stopped on ${lagosDate(r.revoked_at!)}`}
+                </span>
               </li>
-            )
-          })}
-        </ul>
+            ))}
+          </ul>
+        </Section>
       )}
     </>
   )

@@ -46,7 +46,7 @@ vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: async () =
 vi.mock('@/server/modules/identity-and-access/guard', () => ({ loadPrincipal: async () => ({}) }))
 vi.mock('./admin-alerts', () => ({ notifyAdmin: () => undefined }))
 vi.mock('./mail', () => ({ mailConfig: () => null, sendMailDetailed: async () => ({}) }))
-vi.mock('./queries', () => ({ EDITABLE_SETTINGS: [] }))
+vi.mock('@/server/modules/shop/queries', () => ({ CATALOGUE_TAG: 'catalogue', FACTS_TAG: 'facts' }))
 
 import { savePushSubscriptionAction } from './actions'
 

@@ -10,8 +10,8 @@ import {
 } from '@/server/modules/payments/paystack'
 
 /**
- * Automatic refund for an order the shop declined. The database makes the refund record (full amount, approved by the system,
- * "processing"); this asks Paystack to return the money and writes down what happened. Safe to run again: the database
+ * The money of an order that the shop declined or that Creed stopped goes back by itself. The database writes the refund down first
+ * (the full amount, "processing"); this asks Paystack to return the money and writes down what happened. Safe to run again: the database
  * hands back the same refund, and a refund that already has a Paystack id is only checked, never asked for twice.
  */
 export type AutoRefundResult =
@@ -24,6 +24,8 @@ type Started = {
   reference: string
   provider_ref: string | null
   mode: string
+  /** who stopped the order */
+  by?: 'shop' | 'creed'
 }
 
 export async function startAutoRefund(orderId: string): Promise<AutoRefundResult> {
@@ -74,7 +76,7 @@ async function settle(r: Started): Promise<AutoRefundResult> {
       outcome = await createRefund({
         reference: r.reference,
         amountKobo: r.amount_kobo,
-        note: 'The shop declined your order.',
+        note: r.by === 'creed' ? 'Your order was stopped.' : 'The shop declined your order.',
       })
       if (outcome.ref)
         await sb.rpc('refund_set_provider_ref', { p_refund: r.id, p_ref: outcome.ref })
@@ -128,6 +130,7 @@ export async function settleAutoRefunds(
         reference: string
         provider_ref: string | null
         mode: string
+        by?: 'shop' | 'creed'
       }[]
     | null) ?? []) {
     await settle({ ...r, status: 'processing' })

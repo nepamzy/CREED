@@ -1,134 +1,139 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { ProductVisibilityButton } from '@/components/domain/admin-controls'
+import { ItemVisibility } from '@/components/admin/support-forms'
+import { ProductImage } from '@/components/shop/photo'
+import { Badge } from '@/components/ui/badge'
+import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
 import { DataTable } from '@/components/ui/data-table'
 import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
-import { Money } from '@/components/ui/money'
 import { Pager } from '@/components/ui/pager'
-import { EmptyState } from '@/components/ui/states'
-import { StatusBadge } from '@/components/ui/status-badge'
-import { ADMIN_PAGE_SIZE, listProducts } from '@/server/modules/admin/queries'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
+import { ADMIN_PAGE_SIZE, listProducts, type AdminProduct } from '@/server/modules/admin/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
 
-export const metadata: Metadata = { title: 'Catalogue' }
+export const metadata: Metadata = { title: 'Items' }
 
 const TABS = [
-  ['all', 'All items', null],
-  ['active', 'Visible', 'active'],
-  ['hidden', 'Hidden by admin', 'hidden'],
-  ['archived', 'Archived by shops', 'archived'],
+  ['all', 'All'],
+  ['active', 'On sale'],
+  ['hidden', 'Hidden by Creed'],
+  ['archived', 'Taken down by the shop'],
 ] as const
 
-export default async function AdminProducts({
+const state = (p: AdminProduct) =>
+  p.status === 'hidden' ? (
+    <Badge tone="danger">Hidden by Creed</Badge>
+  ) : p.status === 'archived' ? (
+    <Badge tone="neutral">Taken down</Badge>
+  ) : p.vendor_status !== 'approved' ? (
+    <Badge tone="neutral">The shop is not open</Badge>
+  ) : !p.is_available || p.stock_quantity === 0 ? (
+    <Badge tone="warning">Sold out</Badge>
+  ) : (
+    <Badge tone="success">On sale</Badge>
+  )
+
+export default async function Items({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tab?: string; page?: string }>
+  searchParams: Promise<{ q?: string; show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const q = (sp.q ?? '').slice(0, 60)
-  const tab = TABS.find((t) => t[0] === sp.tab) ?? TABS[0]
-  const n = Number(sp.page)
-  const page = Number.isInteger(n) && n >= 1 ? n : 1
-  const data = await listProducts(q, tab[2], page)
-  const href = (k: string) =>
-    `/admin/products?${new URLSearchParams({ ...(q ? { q } : {}), ...(k === 'all' ? {} : { tab: k }) })}`
+  const q = (sp.q ?? '').trim().slice(0, 60)
+  const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? 'all'
+  const page = pageParam(sp.page)
+  const found = await listProducts(q, tab === 'all' ? null : tab, page)
+  if (!found) return <ErrorState>The items could not be read.</ErrorState>
+  const { rows, total } = found
+  const show = tab === 'all' ? undefined : tab
   return (
     <>
       <PageHeader
-        title="Catalogue"
-        subtitle="Review items from every shop. Hiding an item removes it from the marketplace until you show it again."
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Catalogue' }]}
+        title="Items"
+        subtitle={`${total.toLocaleString('en-NG')} ${total === 1 ? 'item' : 'items'} from all shops. Hide what must not be sold on Creed.`}
         actions={
-          <Link
-            href="/admin/categories"
-            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold text-plum-900 hover:bg-brand-50"
-          >
-            Manage categories
-          </Link>
+          <ButtonLink href="/admin/categories" variant="secondary">
+            Categories
+          </ButtonLink>
         }
       />
       <LinkTabs
-        label="Item group"
-        active={tab[0]}
-        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: href(k) }))}
+        label="Items"
+        active={tab}
+        tabs={TABS.map(([k, l]) => ({
+          key: k,
+          label: l,
+          href: `/admin/products${k === 'all' ? '' : `?show=${k}`}`,
+        }))}
       />
       <SearchBar
         action="/admin/products"
         q={q}
-        label="Search items or shops"
-        placeholder="Item or shop name"
-        hidden={{ tab: tab[0] === 'all' ? undefined : tab[0] }}
+        label="Find an item"
+        placeholder="Item or shop"
+        hidden={{ show }}
       />
-      {data === null ? (
-        <EmptyState title="We could not load items" icon="alert">
-          Please try again.
-        </EmptyState>
-      ) : (
-        <>
-          <p className="mb-2 text-sm text-muted">{data.total} items</p>
-          <DataTable
-            caption="Catalogue items"
-            rows={data.rows}
-            rowKey={(p) => p.id}
-            empty={
-              <EmptyState title="No items match" icon="package">
-                Try a different search or tab.
-              </EmptyState>
-            }
-            columns={[
-              {
-                header: 'Item',
-                cell: (p) => <span className="font-bold text-plum-900">{p.name}</span>,
-              },
-              {
-                header: 'Shop',
-                cell: (p) => (
+      <DataTable
+        caption="Items"
+        rows={rows}
+        rowKey={(p) => p.id}
+        empty={
+          <EmptyState title="No items here" icon="package">
+            {q ? 'Try a shorter word.' : undefined}
+          </EmptyState>
+        }
+        columns={[
+          {
+            header: 'Item',
+            cell: (p) => (
+              <span className="flex items-center gap-3">
+                <span className="relative size-12 shrink-0 overflow-hidden rounded-xl bg-surface">
+                  <ProductImage id={p.id} photo={p.photo} slot={0} alt="" sizes="48px" />
+                </span>
+                <span className="min-w-0">
                   <Link
-                    className="text-brand-700 hover:underline"
-                    href={`/vendors/${p.vendor_slug}`}
+                    href={`/products/${p.id}`}
+                    className="font-bold text-brand-700 hover:underline"
                   >
-                    {p.vendor_name}
+                    {p.name}
                   </Link>
-                ),
-              },
-              { header: 'Price', align: 'right', cell: (p) => <Money kobo={p.price_kobo} /> },
-              {
-                header: 'Stock',
-                cell: (p) => (p.stock_quantity === null ? 'Unlimited' : String(p.stock_quantity)),
-              },
-              {
-                header: 'Status',
-                cell: (p) => (
-                  <StatusBadge
-                    status={
-                      p.status === 'active' ? (p.is_available ? 'active' : 'on_hold') : p.status
-                    }
-                    label={
-                      p.status === 'active'
-                        ? p.is_available
-                          ? 'Visible'
-                          : 'Visible, unavailable'
-                        : p.status === 'hidden'
-                          ? 'Hidden by admin'
-                          : 'Archived'
-                    }
-                  />
-                ),
-              },
-              {
-                header: 'Actions',
-                cell: (p) => <ProductVisibilityButton productId={p.id} status={p.status} />,
-              },
-            ]}
-          />
-          <Pager
-            basePath="/admin/products"
-            page={page}
-            hasMore={page * ADMIN_PAGE_SIZE < data.total}
-            params={{ q: q || undefined, tab: tab[0] === 'all' ? undefined : tab[0] }}
-          />
-        </>
-      )}
+                  <span className="block text-sm text-muted">{p.category}</span>
+                </span>
+              </span>
+            ),
+          },
+          {
+            header: 'Shop',
+            cell: (p) => (
+              <Link href={`/admin/vendors/${p.vendor_id}`} className="hover:underline">
+                {p.vendor_name}
+              </Link>
+            ),
+          },
+          { header: 'Price', align: 'right', cell: (p) => formatNaira(p.price_kobo) },
+          {
+            header: 'Left',
+            align: 'right',
+            cell: (p) => (p.stock_quantity === null ? 'Not counted' : p.stock_quantity),
+          },
+          { header: 'Now', cell: state },
+          {
+            header: '',
+            cell: (p) =>
+              p.status === 'archived' ? null : (
+                <ItemVisibility productId={p.id} hidden={p.status === 'hidden'} />
+              ),
+          },
+        ]}
+      />
+      <Pager
+        basePath="/admin/products"
+        page={page}
+        hasMore={page * ADMIN_PAGE_SIZE < total}
+        params={{ q: q || undefined, show }}
+      />
     </>
   )
 }

@@ -1,106 +1,86 @@
+import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
-import { buildReceiptPdf, receiptTotals } from './receipt'
 import type { OrderItemRow, OrderRow } from './queries'
+import { buildReceiptPdf, plainLetters } from './receipt'
 
-const order = (o: Partial<OrderRow> = {}): OrderRow => ({
-  id: 'o1',
-  order_number: 'AFM-001002',
-  customer_id: 'c',
-  vendor_id: 'v',
-  vendor_name: 'Beta Kitchen',
-  fulfilment: 'delivery',
-  delivery_point_label: 'Beta test point 1: Main gate',
-  pickup_location_snapshot: null,
-  prep_minutes_snapshot: null,
-  status: 'COMPLETED',
-  items_total_kobo: 1_250_000,
-  delivery_fee_kobo: 50_000,
-  delivery_fee_collection: 'direct_to_rider',
-  platform_fee_kobo: 0,
-  discount_kobo: 0,
-  total_kobo: 1_250_000,
-  expires_at: null,
-  created_at: '2026-10-31T08:10:00Z',
+const order = (o: Partial<OrderRow> = {}) =>
+  ({
+    id: 'o1',
+    order_number: 'CRD-001002',
+    vendor_name: 'Ɗan Asabe Fabrics',
+    fulfilment: 'delivery',
+    delivery_point_label: '12 Ali Akilu Road, Ungwan Sarki',
+    pickup_location_snapshot: null,
+    status: 'COMPLETED',
+    items_total_kobo: 1_250_000,
+    delivery_fee_kobo: 110_000,
+    platform_fee_kobo: 0,
+    discount_kobo: 50_000,
+    creed_discount_kobo: 0,
+    gift_kobo: 0,
+    credit_kobo: 0,
+    promo_code: 'SALLAH',
+    total_kobo: 1_310_000,
+    created_at: '2026-12-22T08:10:00Z',
+    ...o,
+  }) as OrderRow
+const item = (o: Partial<OrderItemRow> = {}): OrderItemRow => ({
+  id: 'i1',
+  product_id: 'p1',
+  product_name: 'Ankara, 6 yards',
+  quantity: 5,
+  regular_price_kobo: null,
+  base_price_kobo: 250_000,
+  unit_price_kobo: 250_000,
+  line_total_kobo: 1_250_000,
+  options: [{ group: 'Colour', name: 'Blue and gold', price_delta_kobo: 0 }],
   ...o,
 })
-const items: OrderItemRow[] = [
-  {
-    id: 'i1',
-    product_name: 'Jollof rice and chicken',
-    quantity: 5,
-    unit_price_kobo: 250_000,
-    line_total_kobo: 1_250_000,
-    options: [{ group: 'Extra', name: 'Extra chicken', price_delta_kobo: 0 }],
-  },
-]
+const proof = {
+  recipient: 'Ada',
+  completedAt: '2026-12-22T11:00:00Z',
+  signaturePng: null,
+  typedText: null,
+  arrivalAt: '2026-12-22T10:55:00Z',
+}
+const pagesOf = async (pdf: Uint8Array) => (await PDFDocument.load(pdf)).getPageCount()
 
-describe('receipt totals', () => {
-  it('a delivery fee paid to the rider is shown beside the online total, never inside it', () => {
-    const t = receiptTotals(order())
-    expect(t.paidOnline).toBe(1_250_000)
-    expect(t.deliveryInTotal).toBe(0)
-    expect(t.deliveryToRider).toBe(50_000)
-    expect(t.orderValue).toBe(1_300_000)
-    expect(t.items + t.deliveryInTotal + t.serviceFee - t.discount).toBe(t.paidOnline)
-  })
-  it('a delivery fee collected online is part of the total', () => {
-    const t = receiptTotals(order({ delivery_fee_collection: 'paystack', total_kobo: 1_300_000 }))
-    expect(t.deliveryInTotal).toBe(50_000)
-    expect(t.deliveryToRider).toBe(0)
-    expect(t.items + t.deliveryInTotal).toBe(t.paidOnline)
-    expect(t.orderValue).toBe(1_300_000)
-  })
-  it('pickup orders and zero fees never show a rider fee', () => {
-    expect(receiptTotals(order({ delivery_fee_kobo: 0 })).deliveryToRider).toBe(0)
-  })
-})
-
-describe('receipt pdf', () => {
-  it('builds a valid multi-item PDF with and without a signature', async () => {
-    const many = Array.from({ length: 40 }, (_, n) => ({
-      ...items[0]!,
-      id: `i${n}`,
-      product_name: `Item ${n} with a rather long name to check it is cut to fit the column`,
-      options: [],
-    }))
+describe('receipt', () => {
+  it('fits a small order on one page', async () => {
     const pdf = await buildReceiptPdf({
       order: order(),
-      items: many,
-      history: [],
-      evidence: {
-        recipient: 'Ada',
-        completedAt: '2026-10-31T09:00:00Z',
-        signaturePng: null,
-        method: 'typed_acknowledgement',
-        typedText: 'I received it',
-        kind: 'delivery',
-        arrivalAt: '2026-10-31T08:55:00Z',
-      },
+      items: [item()],
+      paidAt: '2026-12-22T08:12:00Z',
+      evidence: { ...proof, method: 'qr' },
     })
-    expect(Buffer.from(pdf.slice(0, 5)).toString()).toBe('%PDF-')
-    const plain = await buildReceiptPdf({
-      order: order({ fulfilment: 'pickup', delivery_fee_kobo: 0 }),
-      items,
-      history: [],
+    expect(await pagesOf(pdf)).toBe(1)
+  })
+  it('goes on to more pages for a long order, and survives a broken signature', async () => {
+    const pdf = await buildReceiptPdf({
+      order: order({ status: 'PARTIALLY_REFUNDED' }),
+      items: Array.from({ length: 40 }, (_, n) =>
+        item({
+          id: `i${n}`,
+          product_name: `Item ${n} with a name that is far too long for the line`,
+        }),
+      ),
+      paidAt: '2026-12-22T08:12:00Z',
+      back: [{ amount_kobo: 20_000, created_at: '2026-12-23T08:12:00Z' }],
+      rehearsal: true,
+      evidence: { ...proof, method: 'drawn', signaturePng: new Uint8Array([1, 2, 3]) },
+    })
+    expect(await pagesOf(pdf)).toBeGreaterThan(2)
+  })
+  it('works for an order that is collected and not paid yet', async () => {
+    const pdf = await buildReceiptPdf({
+      order: order({ fulfilment: 'pickup', status: 'PAID', delivery_fee_kobo: 0 }),
+      items: [item({ options: [], quantity: 1 })],
       evidence: null,
     })
-    expect(plain.length).toBeGreaterThan(1000)
+    expect(await pagesOf(pdf)).toBe(1)
   })
-  it('says the acknowledgement was a QR code when no signature was drawn', async () => {
-    const pdf = await buildReceiptPdf({
-      order: order(),
-      items,
-      history: [],
-      evidence: {
-        recipient: 'Ada',
-        completedAt: '2026-10-31T09:00:00Z',
-        signaturePng: null,
-        method: 'qr',
-        typedText: null,
-        kind: 'delivery',
-        arrivalAt: null,
-      },
-    })
-    expect(Buffer.from(pdf.slice(0, 5)).toString()).toBe('%PDF-')
+  it('keeps names readable without the special letters', () => {
+    expect(plainLetters('Ƙasuwar Ɓarci — “Ọlá”')).toBe('Kasuwar Barci - "Olá"')
+    expect(plainLetters('Rice 🍚 bag')).toBe('Rice  bag')
   })
 })

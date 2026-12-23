@@ -1,81 +1,103 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { ModerateForm, UnhideForm } from '@/components/domain/engagement-forms'
-import { Badge, type Tone } from '@/components/ui/badge'
-import { Card, PageHeader } from '@/components/ui/card'
+import { ReviewDecision, ShowReview } from '@/components/admin/support-forms'
+import { Badge } from '@/components/ui/badge'
+import { PageHeader } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icons'
+import { LinkTabs } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState } from '@/components/ui/states'
-import { checkAccess } from '@/server/modules/identity-and-access/guard'
+import { lagosDateTime } from '@/lib/time'
 import { PAGE_SIZE, listReviewReports, pageParam } from '@/server/modules/engagement/queries'
+import { checkAccess } from '@/server/modules/identity-and-access/guard'
 
-export const metadata: Metadata = { title: 'Review reports' }
-const STATUSES = ['open', 'upheld', 'dismissed'] as const
-const TONE: Record<string, Tone> = { open: 'info', upheld: 'danger', dismissed: 'neutral' }
+export const metadata: Metadata = { title: 'Reported reviews' }
+
+const TABS = [
+  ['open', 'Waiting'],
+  ['upheld', 'Hidden'],
+  ['dismissed', 'Left as they are'],
+] as const
+const WHY: Record<string, string> = {
+  spam: 'It is advertising or spam',
+  abusive: 'It insults someone',
+  abuse: 'It insults someone',
+  private_information: 'It shows private details',
+  privacy: 'It shows private details',
+  false: 'It is not true',
+  fake: 'It is not true',
+  not_relevant: 'It is not about the order',
+  other: 'Something else',
+}
 
 export default async function ReviewReports({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; page?: string }>
+  searchParams: Promise<{ show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const status = (STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status! : 'open'
+  const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? 'open'
   const page = pageParam(sp.page)
-  const [{ rows, total }, { who }] = await Promise.all([
-    listReviewReports(status, page),
+  const [{ rows }, { who }] = await Promise.all([
+    listReviewReports(tab, page),
     checkAccess({ roles: ['platform_admin', 'support_agent'], aal: 'aal2' }),
   ])
-  const isAdmin = who.roles.includes('platform_admin')
+  const admin = who.roles.includes('platform_admin')
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Review reports' }]}
-        title="Review reports"
-        subtitle="Hiding a review keeps it on record. It never changes an order, a payment or a refund."
+        title="Reported reviews"
+        subtitle="Someone says that a review should not be there. You decide."
       />
-      <nav aria-label="Status" className="mb-4 flex flex-wrap gap-2">
-        {STATUSES.map((s) => (
-          <Link
-            key={s}
-            href={`/admin/reviews?status=${s}`}
-            aria-current={s === status ? 'page' : undefined}
-            className="touch-target inline-flex items-center rounded-[var(--radius-control)] border border-line-strong px-3 font-semibold aria-[current=page]:bg-brand-50"
-          >
-            {s}
-          </Link>
-        ))}
-      </nav>
-      <p className="mb-3 text-sm text-muted">{total} in this list.</p>
+      <LinkTabs
+        label="Reported reviews"
+        active={tab}
+        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: `/admin/reviews?show=${k}` }))}
+      />
       {rows.length === 0 ? (
-        <EmptyState title="No reports here">Nothing to decide in this list.</EmptyState>
+        <EmptyState title={tab === 'open' ? 'Nothing is waiting' : 'Nothing here'} icon="star" />
       ) : (
-        <div className="space-y-4">
+        <ul className="grid grid-cols-1 gap-4">
           {rows.map((r) => (
-            <Card key={r.id} className="space-y-2">
-              <p className="flex flex-wrap items-center gap-2">
-                <span className="font-bold">{r.vendor}</span>
-                <span>{'★'.repeat(r.rating)}</span>
-                <Badge tone={TONE[r.status] ?? 'neutral'}>{r.status}</Badge>
-                <Badge>{`review is ${r.review_status}`}</Badge>
+            <li
+              key={r.id}
+              className="space-y-3 rounded-[1.35rem] border border-line bg-card p-4 sm:p-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-bold">{r.vendor}</p>
+                  <p className="flex gap-0.5 text-star">
+                    <span className="sr-only">{r.rating} of 5 stars</span>
+                    {Array.from({ length: r.rating }, (_, i) => (
+                      <Icon key={i} name="star" size={18} />
+                    ))}
+                  </p>
+                </div>
+                {r.review_status === 'hidden' && <Badge tone="danger">Hidden</Badge>}
+              </div>
+              <p className="text-lg [overflow-wrap:anywhere]">
+                {r.comment ?? <span className="text-muted">Only stars, no words.</span>}
               </p>
-              <p>{r.comment ?? <span className="text-muted">No comment.</span>}</p>
-              <p className="text-sm">
-                Reported as <strong>{r.reason.replaceAll('_', ' ')}</strong>
-                {r.note ? `: ${r.note}` : ''}
+              <p className="text-sm text-muted">
+                Reported on {lagosDateTime(r.created_at)}.{' '}
+                {WHY[r.reason] ?? r.reason.replaceAll('_', ' ')}
+                {r.note ? `: ${r.note}` : '.'}
               </p>
               {r.resolution_reason && (
-                <p className="text-sm text-muted">Decision: {r.resolution_reason}</p>
+                <p className="text-sm text-muted">Your answer: {r.resolution_reason}</p>
               )}
-              {r.status === 'open' && <ModerateForm reportId={r.id} canJudge />}
-              {isAdmin && r.review_status === 'hidden' && <UnhideForm reviewId={r.review_id} />}
-            </Card>
+              {r.status === 'open' && <ReviewDecision reportId={r.id} />}
+              {admin && r.status !== 'open' && r.review_status === 'hidden' && (
+                <ShowReview reviewId={r.review_id} />
+              )}
+            </li>
           ))}
-        </div>
+        </ul>
       )}
       <Pager
         basePath="/admin/reviews"
         page={page}
         hasMore={rows.length === PAGE_SIZE}
-        params={{ status }}
+        params={{ show: tab === 'open' ? undefined : tab }}
       />
     </>
   )

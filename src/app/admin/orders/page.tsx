@@ -1,140 +1,132 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { OrderStatusPill, ORDER_STATES } from '@/components/domain/order-status'
+import { OrderStatusPill } from '@/components/domain/order-status'
 import { PageHeader } from '@/components/ui/card'
 import { DataTable } from '@/components/ui/data-table'
-import { LinkTabs } from '@/components/ui/list-controls'
-import { Money } from '@/components/ui/money'
+import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
+import { lagosDateTime } from '@/lib/time'
+import { pageParam } from '@/server/modules/engagement/queries'
 import { customerNamesFor, listOrdersPage } from '@/server/modules/orders-and-state-machine/queries'
+import { listAreas } from '@/server/modules/shop/queries'
 
 export const metadata: Metadata = { title: 'Orders' }
 
-const TABS = [
-  ['all', 'All'],
-  ['active', 'In progress'],
-  ['finished', 'Finished'],
-] as const
+const TABS: { key: string; label: string; statuses?: string[]; finished?: boolean }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'open', label: 'Not finished', finished: false },
+  {
+    key: 'shop',
+    label: 'With the shop',
+    statuses: ['PAID', 'VENDOR_REVIEW', 'ACCEPTED', 'PREPARING', 'READY'],
+  },
+  {
+    key: 'road',
+    label: 'With a rider',
+    statuses: [
+      'AWAITING_RIDER',
+      'RIDER_ASSIGNED',
+      'PICKED_UP_BY_RIDER',
+      'EN_ROUTE',
+      'ARRIVAL_DETECTED',
+      'AWAITING_RECIPIENT_PROOF',
+    ],
+  },
+  { key: 'trouble', label: 'Needs a decision', statuses: ['DISPUTED', 'REFUND_PENDING'] },
+  { key: 'stopped', label: 'Stopped', statuses: ['CANCELLED', 'REFUNDED'] },
+  { key: 'done', label: 'Finished', statuses: ['COMPLETED', 'PARTIALLY_REFUNDED'] },
+]
 
 export default async function AdminOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; tab?: string; status?: string; page?: string }>
+  searchParams: Promise<{ q?: string; show?: string; page?: string }>
 }) {
   const sp = await searchParams
   const q = (sp.q ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30)
-  const tab = TABS.some(([k]) => k === sp.tab) ? sp.tab! : 'all'
-  const status = ORDER_STATES.some((s) => s.code === sp.status) ? sp.status! : undefined
-  const n = Number(sp.page)
-  const page = Number.isInteger(n) && n >= 1 ? n : 1
-  const { orders, hasMore } = await listOrdersPage({
-    page,
-    pageSize: 25,
-    q,
-    ...(status
-      ? { statuses: [status] }
-      : tab === 'active'
-        ? { finished: false }
-        : tab === 'finished'
-          ? { finished: true }
-          : {}),
-  })
+  const tab = TABS.find((t) => t.key === sp.show) ?? TABS[0]!
+  const page = pageParam(sp.page)
+  const [{ orders, hasMore }, areas] = await Promise.all([
+    listOrdersPage({
+      page,
+      pageSize: 25,
+      q,
+      ...(tab.statuses ? { statuses: tab.statuses } : {}),
+      ...(tab.finished === undefined ? {} : { finished: tab.finished }),
+    }),
+    listAreas(),
+  ])
   const names = await customerNamesFor(orders.map((o) => o.customer_id))
-  const href = (k: string) =>
-    `/admin/orders?${new URLSearchParams({ ...(q ? { q } : {}), ...(k === 'all' ? {} : { tab: k }) })}`
+  const area = new Map(areas.map((a) => [a.id, a.name]))
+  const show = tab.key === 'all' ? undefined : tab.key
   return (
     <>
-      <PageHeader
-        title="Orders"
-        subtitle="Every order on the platform"
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Orders' }]}
-      />
+      <PageHeader title="Orders" subtitle="Every order on Creed, the newest first." />
       <LinkTabs
-        label="Order group"
-        active={status ? '' : tab}
-        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: href(k) }))}
+        label="Orders"
+        active={tab.key}
+        tabs={TABS.map((t) => ({
+          key: t.key,
+          label: t.label,
+          href: `/admin/orders${t.key === 'all' ? '' : `?show=${t.key}`}`,
+        }))}
       />
-      <form
+      <SearchBar
         action="/admin/orders"
-        method="get"
-        role="search"
-        className="mb-4 flex flex-wrap items-end gap-2"
-      >
-        <label className="min-w-0 flex-1 text-sm font-semibold">
-          Order number
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={30}
-            placeholder="For example AFT-1001"
-            className="touch-target mt-1 block w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-3 py-2 text-base font-normal"
-          />
-        </label>
-        <label className="text-sm font-semibold">
-          Status
-          <select
-            name="status"
-            defaultValue={status ?? ''}
-            className="touch-target mt-1 block rounded-[var(--radius-control)] border border-line-strong bg-card px-3 py-2 text-base font-normal"
-          >
-            <option value="">Any</option>
-            {ORDER_STATES.map((s) => (
-              <option key={s.code} value={s.code}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="touch-target rounded-[var(--radius-control)] border border-line-strong bg-card px-4 font-bold hover:bg-brand-50"
-        >
-          Filter
-        </button>
-      </form>
+        q={q}
+        label="Find an order"
+        placeholder="CRD-001234"
+        hidden={{ show }}
+      />
       <DataTable
         caption="Orders"
         rows={orders}
         rowKey={(o) => o.id}
         empty={
-          <EmptyState title="No orders match" icon="package">
-            Try another search, status or tab.
+          <EmptyState title={q ? 'No order with that number' : 'No orders here'} icon="receipt">
+            {q ? 'Type a part of the number, like 1234.' : undefined}
           </EmptyState>
         }
         columns={[
           {
             header: 'Order',
             cell: (o) => (
-              <Link
-                className="font-bold text-brand-700 hover:underline"
-                href={`/admin/orders/${o.id}`}
-              >
-                {o.order_number}
-              </Link>
+              <>
+                <Link
+                  href={`/admin/orders/${o.id}`}
+                  className="nums font-bold text-brand-700 hover:underline"
+                >
+                  {o.order_number}
+                </Link>
+                <span className="block text-sm text-muted">{lagosDateTime(o.created_at)}</span>
+              </>
             ),
           },
           {
-            header: 'Customer',
+            header: 'Now',
             cell: (o) => (
-              <span className="font-extrabold text-plum-900">
-                {names.get(o.customer_id) ?? 'Customer'}
-              </span>
+              <OrderStatusPill code={o.status} atDoor={o.payment_timing === 'on_delivery'} />
             ),
           },
+          { header: 'Customer', cell: (o) => names.get(o.customer_id) ?? 'A customer' },
           { header: 'Shop', cell: (o) => o.vendor_name },
-          { header: 'Type', cell: (o) => (o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup') },
-          { header: 'Total', align: 'right', cell: (o) => <Money kobo={o.total_kobo} /> },
-          { header: 'Status', cell: (o) => <OrderStatusPill code={o.status} /> },
-          { header: 'Placed', cell: (o) => lagosDateTime(o.created_at) },
+          {
+            header: 'Goes to',
+            cell: (o) =>
+              o.fulfilment === 'pickup'
+                ? 'Collected at the shop'
+                : ((o.area_id && area.get(o.area_id)) ?? o.delivery_point_label ?? ''),
+          },
+          { header: 'Sum', align: 'right', cell: (o) => formatNaira(o.total_kobo) },
         ]}
       />
       <Pager
         basePath="/admin/orders"
         page={page}
         hasMore={hasMore}
-        params={{ q: q || undefined, tab: tab === 'all' ? undefined : tab, status }}
+        params={{ q: q || undefined, show }}
       />
     </>
   )

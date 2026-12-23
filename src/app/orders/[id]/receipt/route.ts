@@ -1,7 +1,10 @@
 import { checkAccess } from '@/server/modules/identity-and-access/guard'
 import { getHandoverEvidence, getOrder } from '@/server/modules/orders-and-state-machine/queries'
 import { paystackIsLive } from '@/lib/env'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { buildReceiptPdf } from '@/server/modules/orders-and-state-machine/receipt'
+import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
+import { getMyOrderRefunds } from '@/server/modules/support/queries'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,10 +14,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   if (!decision.allow) return new Response('Sign in required', { status: 401 })
   const found = await getOrder((await ctx.params).id)
   if (!found) return new Response('Not found', { status: 404 })
-  const { order, items, history } = found
+  const { order, items } = found
   if (order.status === 'PENDING_PAYMENT' || order.status === 'CANCELLED')
     return new Response('No receipt for this order', { status: 404 })
-  const ev = await getHandoverEvidence(order.id)
+  const [ev, refunds, pay] = await Promise.all([
+    getHandoverEvidence(order.id),
+    getMyOrderRefunds(order.id),
+    createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
+  ])
   const evidence = ev
     ? {
         recipient: ev.recipient_name,
@@ -24,14 +31,14 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
           : null,
         method: ev.capture_method,
         typedText: ev.typed_text,
-        kind: ev.evidence_kind,
         arrivalAt: ev.arrival_detected_at,
       }
     : null
   const pdf = await buildReceiptPdf({
     order,
     items,
-    history,
+    paidAt: (pay.data as PaymentView)?.paid_at ?? null,
+    back: refunds?.refunds.filter((r) => r.status === 'succeeded').reverse(),
     evidence,
     rehearsal: !paystackIsLive(),
   })

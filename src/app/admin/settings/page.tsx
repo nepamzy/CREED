@@ -1,143 +1,191 @@
 import type { Metadata } from 'next'
-import { SettingForm, TestEmailForm } from '@/components/domain/engagement-forms'
-import { SettingEditor } from '@/components/domain/setting-editor'
-import { Badge } from '@/components/ui/badge'
-import { Card, PageHeader } from '@/components/ui/card'
+import { SettingEditor } from '@/components/admin/setting-editor'
+import { TestEmail } from '@/components/admin/support-forms'
+import { PageHeader } from '@/components/ui/card'
+import type { IconName } from '@/components/ui/icons'
+import { Section } from '@/components/ui/section'
+import { ErrorState } from '@/components/ui/states'
+import { SettingRow } from '@/components/vendor/setting-row'
+import { formatNaira } from '@/lib/money'
+import { percent, shareOf, tripPriceKobo } from '@/lib/trip-price'
+import { listAdminCategories } from '@/server/modules/admin/queries'
 import { mailConfig } from '@/server/modules/engagement/mail'
-import { EDITABLE_SETTINGS, listSettings } from '@/server/modules/engagement/queries'
+import { listSettings } from '@/server/modules/engagement/queries'
 import {
-  GROUP_TITLE,
+  SETTING_GROUPS,
   SETTING_INFO,
   showValue,
-  type SettingInfo,
+  type SettingGroup,
 } from '@/server/modules/engagement/settings-catalog'
 
 export const metadata: Metadata = { title: 'Settings' }
 
+const ICON: Record<string, IconName> = {
+  ordering_open: 'store',
+  vendor_invite_only: 'key',
+  pay_on_delivery_enabled: 'naira',
+  pay_on_delivery_max_kobo: 'shield',
+  vendor_commission_bps: 'coins',
+  payment_split_enabled: 'bank',
+  monthly_goal_kobo: 'target',
+  rider_share_bps: 'bike',
+  referral_enabled: 'gift',
+  referral_give_kobo: 'gift',
+  referral_get_kobo: 'gift',
+  referral_min_order_kobo: 'gift',
+  birthday_gift_kobo: 'sun',
+  cart_reminders_enabled: 'cart',
+  boost_enabled: 'bolt',
+  boost_day_price_kobo: 'bolt',
+  max_cart_item_quantity: 'package',
+  typed_signature_enabled: 'pen',
+  return_policy: 'return',
+}
+const GROUP_ICON: Record<SettingGroup, IconName> = {
+  open: 'store',
+  money: 'coins',
+  delivery: 'truck',
+  offers: 'gift',
+  limits: 'clock',
+  map: 'map',
+}
+
 export default async function Settings() {
-  const rows = await listSettings()
+  const [rows, categories] = await Promise.all([listSettings(), listAdminCategories()])
+  if (rows.length === 0) return <ErrorState>The settings could not be read.</ErrorState>
+  const at = new Map(rows.map((r) => [r.key, r.value]))
+  const num = (key: string) => Number(at.get(key) ?? 0)
   const mail = mailConfig()
-  const editableKeys = EDITABLE_SETTINGS as readonly string[]
-  const byKey = new Map(rows.map((r) => [r.key, r]))
-  const groups = (['main', 'money', 'orders'] as const).map((g) => ({
-    g,
-    items: Object.entries(SETTING_INFO)
-      .filter(([, i]) => i.group === g)
-      .flatMap(([key, info]) => {
-        const row = byKey.get(key)
-        return row ? [{ key, info, row }] : []
-      }),
-  }))
-  const technical = rows.filter((r) => !(r.key in SETTING_INFO))
+  const trip = (km: number) => {
+    const price = tripPriceKobo(
+      {
+        delivery_base_kobo: num('delivery_base_kobo'),
+        delivery_base_km: num('delivery_base_km'),
+        delivery_per_km_kobo: num('delivery_per_km_kobo'),
+      },
+      km * 1000,
+    )
+    const rider = shareOf(price, num('rider_share_bps'))
+    return { km, price, rider, creed: price - rider }
+  }
+  const commission = num('vendor_commission_bps')
+  const editor = (key: string) => {
+    const info = SETTING_INFO[key]!
+    return (
+      <SettingRow
+        key={key}
+        id={key}
+        icon={ICON[key] ?? GROUP_ICON[info.group]}
+        title={info.title}
+        value={showValue(info.kind, at.get(key))}
+      >
+        <div className="space-y-4">
+          {info.help && <p className="max-w-prose">{info.help}</p>}
+          <SettingEditor
+            settingKey={key}
+            title={info.title}
+            kind={info.kind}
+            value={at.get(key)}
+            categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+          />
+        </div>
+      </SettingRow>
+    )
+  }
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Settings' }]}
         title="Settings"
-        subtitle="Tap a setting to see what it does and change it. Every change is checked and recorded."
+        subtitle="Tap one to see what it does and to change it. A change counts at once."
       />
-      {groups.map(({ g, items }) => (
-        <section key={g} className="mb-6 space-y-2" aria-labelledby={`g-${g}`}>
-          <div>
-            <h2 id={`g-${g}`} className="text-lg font-extrabold text-plum-900">
-              {GROUP_TITLE[g].title}
-            </h2>
-            <p className="text-sm text-muted">{GROUP_TITLE[g].blurb}</p>
+      {SETTING_GROUPS.map(({ group, title }) => {
+        const keys = Object.keys(SETTING_INFO).filter(
+          (k) => SETTING_INFO[k]!.group === group && at.has(k),
+        )
+        if (keys.length === 0) return null
+        const box = (
+          <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {keys.map(editor)}
           </div>
-          {items.map(({ key, info, row }) => (
-            <SettingRow
-              key={key}
-              info={info}
-              settingKey={key}
-              value={row.value}
-              note={row.note}
-              editable={editableKeys.includes(key)}
-            />
-          ))}
-        </section>
-      ))}
-      <Card className="mb-6 space-y-2" role="group" aria-label="E-mail delivery">
-        <h2 className="text-lg font-bold">E-mail delivery</h2>
-        <p className="flex flex-wrap items-center gap-2">
-          <Badge tone={mail ? 'success' : 'danger'}>
-            {mail ? 'Switched on' : 'Not switched on'}
-          </Badge>
-          {mail && (
-            <span className="text-sm text-muted">
-              Sending as {mail.fromName} &lt;{mail.from}&gt;
-            </span>
-          )}
-        </p>
-        <TestEmailForm />
-      </Card>
-      <details className="rounded-[var(--radius-card)] border border-line bg-card p-4">
-        <summary className="cursor-pointer text-lg font-extrabold text-plum-900">
-          Technical settings ({technical.length}): leave these as they are
-        </summary>
-        <p className="mt-2 text-sm text-muted">
-          Location, arrival and timing values the system uses behind the scenes. You normally never
-          need to change them.
-        </p>
-        <div className="mt-3 space-y-2">
-          {technical.map((r) => {
-            const shown = JSON.stringify(r.value)
-            const editable = editableKeys.includes(r.key)
-            return (
-              <details
-                key={r.key}
-                className="rounded-[var(--radius-control)] border border-line p-3"
-              >
-                <summary className="cursor-pointer">
-                  <span className="break-all font-mono font-bold">{r.key}</span>{' '}
-                  <span className="break-all font-mono">{shown}</span>
-                </summary>
-                {r.note && <p className="mt-2 text-sm text-muted">{r.note}</p>}
-                {editable ? (
-                  <div className="mt-2">
-                    <SettingForm settingKey={r.key} value={shown} />
-                  </div>
-                ) : (
-                  <p className="mt-2">
-                    <Badge>Not editable here</Badge>
-                  </p>
-                )}
-              </details>
-            )
-          })}
+        )
+        if (group === 'map')
+          return (
+            <Section
+              key={group}
+              id={group}
+              title={title}
+              description="These are fine as they are. Change them only when something does not work."
+            >
+              {box}
+            </Section>
+          )
+        return (
+          <Section key={group} id={group} title={title}>
+            {box}
+            {group === 'money' && (
+              <p className="mt-3 rounded-[1.1rem] bg-surface px-4 py-3">
+                From items for {formatNaira(1_000_000)} the shop gets{' '}
+                {formatNaira(1_000_000 - shareOf(1_000_000, commission))} and Creed keeps{' '}
+                {formatNaira(shareOf(1_000_000, commission))}, which is {percent(commission)}.
+              </p>
+            )}
+            {group === 'delivery' && (
+              <div className="mt-3 rounded-[1.1rem] bg-surface px-4 py-3">
+                <h3 className="font-bold">What a trip costs with these settings</h3>
+                <table className="mt-2 w-full text-left">
+                  <thead className="text-sm text-muted">
+                    <tr>
+                      <th scope="col" className="py-1 pr-3 font-semibold">
+                        Distance
+                      </th>
+                      <th scope="col" className="py-1 pr-3 text-right font-semibold">
+                        Price
+                      </th>
+                      <th scope="col" className="py-1 pr-3 text-right font-semibold">
+                        Rider
+                      </th>
+                      <th scope="col" className="py-1 text-right font-semibold">
+                        Creed
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="nums">
+                    {[2, 5, 10, 20].map(trip).map((t) => (
+                      <tr key={t.km} className="border-t border-line">
+                        <th scope="row" className="py-1.5 pr-3 font-normal">
+                          {t.km} km
+                        </th>
+                        <td className="py-1.5 pr-3 text-right font-bold">{formatNaira(t.price)}</td>
+                        <td className="py-1.5 pr-3 text-right">{formatNaira(t.rider)}</td>
+                        <td className="py-1.5 text-right">{formatNaira(t.creed)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Section>
+        )
+      })}
+      <Section id="email" title="Email">
+        <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+          <SettingRow
+            id="test"
+            icon="mail"
+            title="Emails from Creed"
+            value={mail ? `Sent as ${mail.fromName}, ${mail.from}` : 'Not set up yet'}
+          >
+            <div className="space-y-4">
+              <p>
+                {mail
+                  ? 'Send yourself a test to see that they arrive.'
+                  : 'Creed cannot send emails yet. Add the Brevo key and the sender address in the hosting settings.'}
+              </p>
+              {mail && <TestEmail />}
+            </div>
+          </SettingRow>
         </div>
-      </details>
+      </Section>
     </>
-  )
-}
-
-function SettingRow({
-  info,
-  settingKey,
-  value,
-  note,
-  editable,
-}: {
-  info: SettingInfo
-  settingKey: string
-  value: unknown
-  note: string | null
-  editable: boolean
-}) {
-  return (
-    <details className="rounded-[var(--radius-card)] border border-line bg-card p-4">
-      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
-        <span className="font-bold text-plum-900">{info.title}</span>
-        <Badge tone="brand">{showValue(settingKey, value)}</Badge>
-      </summary>
-      <div className="mt-3 space-y-3">
-        <p>{info.help}</p>
-        {note && <p className="text-xs text-muted">Note on file: {note}</p>}
-        {editable ? (
-          <SettingEditor settingKey={settingKey} kind={info.kind} value={value} />
-        ) : (
-          <Badge>Not editable here</Badge>
-        )}
-      </div>
-    </details>
   )
 }

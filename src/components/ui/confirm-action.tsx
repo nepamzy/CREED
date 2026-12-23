@@ -1,11 +1,12 @@
 'use client'
 import { useActionState, useEffect, useId, useRef, useState } from 'react'
 import { Button } from './button'
+import { useToast } from './toast'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 
 /**
  * A button that asks for confirmation before running a server action, optionally collecting a reason.
- * Success is shown only after the server confirms it; errors stay inside the dialog so nothing is lost silently.
+ * How it went is said at the bottom of the screen, because the button is often gone by then; errors stay inside the dialog.
  */
 export function ConfirmAction({
   action,
@@ -36,10 +37,14 @@ export function ConfirmAction({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
+  const toast = useToast()
   const heading = useId()
   const [state, formAction, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
     const next = await action(prev, fd)
-    if (next.ok) setOpen(false)
+    if (next.ok) {
+      setOpen(false)
+      if (next.message) toast(next.message, 'success')
+    }
     return next
   }, {} as ActionState)
   const ref = useRef<HTMLDialogElement>(null)
@@ -60,11 +65,6 @@ export function ConfirmAction({
       >
         {label}
       </Button>
-      {state.ok && state.message && (
-        <span role="status" className="ml-2 text-sm font-semibold text-success-700">
-          {state.message}
-        </span>
-      )}
       <dialog
         ref={ref}
         onClose={() => setOpen(false)}

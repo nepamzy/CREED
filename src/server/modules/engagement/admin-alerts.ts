@@ -123,7 +123,7 @@ export function buildAdminAlert(
     case 'refund_requested':
       subject = '[Creed] Refund requested'
       lines.push(`Order id: ${ident(event.orderId, 40)}`, `Requested by: ${event.by}`)
-      link = '/admin/emergency'
+      link = '/admin/payments'
       break
     case 'return_requested':
       subject = '[Creed] Return requested'

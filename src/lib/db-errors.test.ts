@@ -24,13 +24,15 @@ describe('friendlyDbError', () => {
   })
   it('turns checkout problems into customer language', () => {
     const details = JSON.stringify([
-      { code: 'out_of_stock', product_id: 'p' },
-      { code: 'vendor_closed' },
+      { code: 'out_of_stock', product_id: 'p', name: 'Palm oil', left: 2 },
+      { code: 'out_of_stock', product_id: 'q', name: 'Garri' },
     ])
-    expect(friendlyDbError({ message: 'checkout_blocked', details })).toMatch(/run out of stock/)
+    expect(friendlyDbError({ message: 'checkout_blocked', details })).toBe(
+      'Only 2 left of “Palm oil”.',
+    )
     expect(describeProblems(parseProblems(details))).toEqual([
-      'An item in your cart has run out of stock.',
-      'This vendor is closed right now.',
+      'Only 2 left of “Palm oil”.',
+      '“Garri” is sold out. Remove it to continue.',
     ])
   })
   it('survives malformed details', () => {

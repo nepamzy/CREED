@@ -52,8 +52,6 @@ export type AdminSettlement = {
     orders: number
     gross_sales_kobo: number
     commission_kobo: number
-    afit_allocation_kobo: number
-    paystack_budget_kobo: number
     commission_reversed_kobo: number
   }
   vendors: {

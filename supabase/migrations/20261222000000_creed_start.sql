@@ -4136,6 +4136,7 @@ begin
   end if;
   return jsonb_build_object('pay_at_door', v_o.payment_timing = 'on_delivery',
     'paid', exists (select 1 from public.payment_transactions t where t.order_id = p_order and t.status = 'succeeded'),
+    'paid_at', (select min(coalesce(t.succeeded_at, t.created_at)) from public.payment_transactions t where t.order_id = p_order and t.status = 'succeeded'),
     'amount_kobo', v_o.total_kobo, 'charge_kobo', app_private.paystack_charge(v_o.total_kobo),
     'can_pay_now', app_private.pay_at_door_window(v_o.status), 'checkout_id', v_o.checkout_id,
     'is_food', app_private.vendor_sells_food(v_o.vendor_id),

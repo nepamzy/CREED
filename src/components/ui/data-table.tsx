@@ -2,17 +2,18 @@ import type { ReactNode } from 'react'
 import { cn } from './cn'
 
 export type Column<T> = {
+  /** Leave it empty for a column of buttons. */
   header: string
   cell: (row: T) => ReactNode
   /** Right-align numbers and money. */
   align?: 'right'
-  /** Hide on the phone card view (use sparingly). */
+  /** Leave this out on a phone. */
   hideOnPhone?: boolean
 }
 
 /**
- * A table on tablets and desktops; on phones every row becomes a labelled card so nothing is cramped or hidden off-screen.
- * Keep `rowKey` stable. Put row actions in the last column.
+ * A table on tablets and computers. On a phone every row becomes a small block: the first column is its title, the others follow as
+ * name and value, so nothing is cut off or squeezed.
  */
 export function DataTable<T>({
   caption,
@@ -20,53 +21,50 @@ export function DataTable<T>({
   rows,
   rowKey,
   empty,
-  roomy = false,
 }: {
   caption: string
   columns: Column<T>[]
   rows: T[]
   rowKey: (row: T) => string
   empty?: ReactNode
-  /** More space above and below each row (for rows that carry a picture). */
-  roomy?: boolean
 }) {
   if (rows.length === 0 && empty) return <>{empty}</>
+  const [title, ...rest] = columns
   return (
-    <>
+    <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
       <div
         role="region"
         aria-label={caption}
         tabIndex={0}
-        className="hidden overflow-x-auto rounded-[var(--radius-card)] border border-line bg-card shadow-[var(--shadow-card)] md:block"
+        className="hidden overflow-x-auto md:block"
       >
-        <table className="w-full text-left text-[0.95rem]">
+        <table className="w-full text-left">
           <caption className="sr-only">{caption}</caption>
-          <thead className="bg-plum-900 text-sm text-white">
+          <thead className="border-b border-line bg-surface text-sm text-muted">
             <tr>
-              {columns.map((c) => (
+              {columns.map((c, i) => (
                 <th
-                  key={c.header}
+                  key={c.header || i}
                   scope="col"
                   className={cn(
-                    'px-4 py-3 font-semibold whitespace-nowrap',
+                    'px-4 py-3 font-semibold whitespace-nowrap first:pl-5 last:pr-5',
                     c.align === 'right' && 'text-right',
                   )}
                 >
-                  {c.header}
+                  {c.header || <span className="sr-only">What you can do</span>}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line [&>tr:hover]:bg-brand-50/60">
+          <tbody className="divide-y divide-line">
             {rows.map((r) => (
-              <tr key={rowKey(r)}>
-                {columns.map((c) => (
+              <tr key={rowKey(r)} className="hover:bg-surface/70">
+                {columns.map((c, i) => (
                   <td
-                    key={c.header}
+                    key={c.header || i}
                     className={cn(
-                      'px-4 align-middle',
-                      roomy ? 'py-6' : 'py-3',
-                      c.align === 'right' && 'text-right',
+                      'px-4 py-3 align-middle first:pl-5 last:pr-5',
+                      c.align === 'right' && 'nums text-right whitespace-nowrap',
                     )}
                   >
                     {c.cell(r)}
@@ -77,25 +75,32 @@ export function DataTable<T>({
           </tbody>
         </table>
       </div>
-      <ul aria-label={caption} className={cn(roomy ? 'space-y-5' : 'space-y-3', 'md:hidden')}>
+      <ul aria-label={caption} className="divide-y divide-line md:hidden">
         {rows.map((r) => (
-          <li
-            key={rowKey(r)}
-            className="rounded-[var(--radius-card)] border border-line bg-card p-3 shadow-[var(--shadow-card)]"
-          >
-            <dl className="space-y-1.5">
-              {columns
-                .filter((c) => !c.hideOnPhone)
+          <li key={rowKey(r)} className="px-4 py-3.5">
+            <div className="[overflow-wrap:anywhere]">{title?.cell(r)}</div>
+            <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
+              {rest
+                .filter((c) => c.header && !c.hideOnPhone)
                 .map((c) => (
-                  <div key={c.header} className="flex items-start justify-between gap-3">
-                    <dt className="text-sm font-semibold text-muted">{c.header}</dt>
-                    <dd className="min-w-0 text-right">{c.cell(r)}</dd>
+                  <div key={c.header} className="contents">
+                    <dt className="text-sm text-muted">{c.header}</dt>
+                    <dd className={cn('text-right [overflow-wrap:anywhere]', c.align && 'nums')}>
+                      {c.cell(r)}
+                    </dd>
                   </div>
                 ))}
             </dl>
+            {rest
+              .filter((c) => !c.header)
+              .map((c, i) => (
+                <div key={i} className="mt-3">
+                  {c.cell(r)}
+                </div>
+              ))}
           </li>
         ))}
       </ul>
-    </>
+    </div>
   )
 }

@@ -1,13 +1,14 @@
 'use server'
 
-import { revalidatePath } from 'next/cache'
+import { refresh, revalidatePath, updateTag } from 'next/cache'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
-import { EDITABLE_SETTINGS } from './queries'
+import { CATALOGUE_TAG, FACTS_TAG } from '@/server/modules/shop/queries'
+import { SETTING_INFO, readSetting, showValue } from './settings-catalog'
 import { isAllowedPushEndpoint } from './push'
 import { notifyAdmin } from './admin-alerts'
 import { renderEmail } from './email-templates'
@@ -110,9 +111,13 @@ export async function moderateReportAction(_p: ActionState, fd: FormData): Promi
     p_action: text(fd, 'decision', 10),
     p_reason: text(fd, 'reason', 500),
   })
-  if (error) return dbFailed(error, 'Give a reason of at least 10 characters.')
-  revalidatePath('/admin/reviews')
-  return done('Decision recorded.')
+  if (error) return dbFailed(error, 'Say why in a few more words.')
+  refresh()
+  return done(
+    text(fd, 'decision', 10) === 'hide'
+      ? 'The review is hidden. Nobody sees it any more.'
+      : 'The review stays.',
+  )
 }
 
 export async function unhideReviewAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -125,9 +130,9 @@ export async function unhideReviewAction(_p: ActionState, fd: FormData): Promise
     p_review: id,
     p_reason: text(fd, 'reason', 500),
   })
-  if (error) return dbFailed(error, 'Give a reason of at least 10 characters.')
-  revalidatePath('/admin/reviews')
-  return done('Review restored.')
+  if (error) return dbFailed(error, 'Say why in a few more words.')
+  refresh()
+  return done('Everybody can see the review again.')
 }
 
 export async function requeueNotificationAction(
@@ -141,43 +146,41 @@ export async function requeueNotificationAction(
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('admin_requeue_notification', {
     p_outbox: id,
-    p_reason: text(fd, 'reason', 500),
+    p_reason: text(fd, 'reason', 500) || 'Tried again from the settings page',
   })
-  if (error) return dbFailed(error, 'Give a reason of at least 10 characters.')
-  revalidatePath('/admin/jobs')
+  if (error) return dbFailed(error, 'It could not be tried again.')
+  refresh()
   const r = data as { requeued?: boolean; blocked_by?: string } | null
-  if (!r?.requeued)
-    return failed(`Not requeued: ${(r?.blocked_by ?? 'not eligible').replaceAll('_', ' ')}.`)
-  return done('Requeued. It will be retried by the next notification job run.')
+  if (!r?.requeued) return failed('This one cannot be sent again.')
+  return done('It is tried again within a few minutes.')
 }
 
 export async function setSettingAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const key = text(fd, 'key', 60)
-  if (!(EDITABLE_SETTINGS as readonly string[]).includes(key))
-    return failed('That setting cannot be changed here.')
+  const info = SETTING_INFO[key]
+  if (!info) return failed('That setting cannot be changed here.')
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
-  let value: unknown
-  try {
-    value = JSON.parse(text(fd, 'value', 2000))
-  } catch {
-    return failed('The value must be a number, "text in quotes", or a JSON object.')
-  }
+  const read = readSetting(info.kind, text(fd, 'value', 3000))
+  if (!read.ok) return failed(read.error, 'value')
+  const why = text(fd, 'reason', 500)
   const sb = await createSupabaseServerClient()
-  const reason = text(fd, 'reason', 500)
-  if (reason.length < 10) return failed('Give a reason of at least 10 characters.')
   const { error } = await sb.rpc('set_platform_setting', {
     p_key: key,
-    p_value: value,
-    p_reason: reason,
+    p_value: read.value,
+    // the record of changes always has a reason; the owner does not have to type one each time
+    p_reason: why.length >= 10 ? why : `Changed on the settings page. ${why}`.trim(),
   })
   if (error) {
     // Key and database code only: never the value or the reason text.
     logger.warn('setting change refused', { setting: key, sqlstate: error.code })
-    return dbFailed(error, 'That value was refused. Check the allowed range.')
+    return dbFailed(error, 'That is outside what is possible for this setting.')
   }
-  revalidatePath('/admin/settings')
-  return done('Saved and recorded in the audit trail.')
+  // the shop front reads these from its memory: let it look again at once
+  updateTag(FACTS_TAG)
+  updateTag(CATALOGUE_TAG)
+  refresh()
+  return done(`${info.title}: ${showValue(info.kind, read.value)}`)
 }
 
 const DATA_KINDS = ['access', 'correction', 'deletion', 'closure', 'other'] as const
@@ -207,7 +210,7 @@ export async function eraseAccountAction(_p: ActionState, fd: FormData): Promise
   if (!uuid.safeParse(user).success) return failed('That account was not found.')
   if (request && !uuid.safeParse(request).success) return failed('That request was not found.')
   if (text(fd, 'confirm', 5) !== 'on')
-    return failed('Tick the box to confirm that you understand erasure cannot be undone.')
+    return failed('Tick the box first. This cannot be undone.', 'confirm')
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
@@ -216,15 +219,14 @@ export async function eraseAccountAction(_p: ActionState, fd: FormData): Promise
     p_reason: text(fd, 'reason', 500),
     p_data_request: request || null,
   })
-  if (error) return dbFailed(error, 'Give a reason of at least 10 characters.')
-  revalidatePath('/admin/data-requests')
+  if (error) return dbFailed(error, 'Say why in a few more words.')
+  refresh()
   const r = data as { erased: boolean; blockers?: string[]; already_erased?: boolean }
-  if (!r.erased)
-    return failed(`Not erased yet. Unfinished business: ${(r.blockers ?? []).join(', ')}.`)
+  if (!r.erased) return failed('This account still has something open, so it was not erased.')
   return done(
     r.already_erased
-      ? 'Already erased earlier; nothing changed.'
-      : 'Account erased. Financial records were kept without personal details.',
+      ? 'This account was erased before.'
+      : 'The account is erased. Orders and payments are kept, without the person’s details.',
   )
 }
 
@@ -245,9 +247,9 @@ export async function resolveDataRequestAction(
     p_status: status,
     p_note: text(fd, 'note', 500),
   })
-  if (error) return dbFailed(error, 'Give a note of at least 10 characters.')
-  revalidatePath('/admin/data-requests')
-  return done('Recorded.')
+  if (error) return dbFailed(error, 'Write a little more; the person reads it.')
+  refresh()
+  return done('Saved. The person sees your answer in their account.')
 }
 
 const pushSub = z.object({
@@ -384,9 +386,9 @@ export async function setContactStatusAction(_p: ActionState, fd: FormData): Pro
     return failed('That message was not found.')
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('staff_set_contact_message_status', { p_id: id, p_status: status })
-  if (error) return dbFailed(error, 'Could not update the message.')
-  revalidatePath('/admin/messages')
-  return done(status === 'closed' ? 'Marked as closed.' : 'Marked as read.')
+  if (error) return dbFailed(error, 'The message could not be changed.')
+  refresh()
+  return done(status === 'closed' ? 'Closed.' : 'Marked as read.')
 }
 
 /**
@@ -398,31 +400,28 @@ export async function sendTestEmailAction(): Promise<ActionState> {
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
   if (!g.who.userId || !(await rateLimit(`test-mail:${g.who.userId}`, 300, 5)))
-    return failed('Please wait a few minutes before sending another test.')
+    return failed('Wait a few minutes before you send another test.')
   if (!mailConfig())
     return failed(
-      'E-mail is not switched on: BREVO_API_KEY or MAIL_FROM is missing or invalid on the server.',
+      'Email is not set up yet: BREVO_API_KEY or MAIL_FROM is missing in the hosting settings.',
     )
   const sb = await createSupabaseServerClient()
   const { data } = await sb.auth.getUser()
   const to = data.user?.email
-  if (!to) return failed('Your account has no e-mail address to send to.')
+  if (!to) return failed('Your account has no email address.')
   const site = process.env.SITE_URL ?? 'http://localhost:3000'
   const out = await sendMailDetailed(
     to,
     renderEmail({
-      subject: 'Creed test e-mail',
-      preheader: 'If you can read this, e-mail delivery works.',
-      heading: 'E-mail delivery works',
-      paragraphs: ['This is a test message from the Creed settings page.'],
+      subject: 'A test from Creed',
+      preheader: 'If you can read this, email works.',
+      heading: 'Email works',
+      paragraphs: ['You sent this test from the settings page.'],
       siteUrl: site,
     }),
   )
-  if (out.result === 'sent')
-    return done(
-      `Test e-mail accepted by the provider and sent to ${to}. Check the inbox and spam folder.`,
-    )
+  if (out.result === 'sent') return done(`Sent to ${to}. Look in the inbox and in spam.`)
   return failed(
-    `The provider did not accept the e-mail${out.status ? ` (HTTP ${out.status})` : ''}${out.reason ? `: ${out.reason}` : ''}.`,
+    `Brevo did not take it${out.status ? ` (code ${out.status})` : ''}${out.reason ? `: ${out.reason}` : ''}.`,
   )
 }

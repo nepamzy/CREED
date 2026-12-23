@@ -1,186 +1,125 @@
 import type { Metadata } from 'next'
 import { BarChart } from '@/components/ui/bar-chart'
 import { Card, PageHeader } from '@/components/ui/card'
-import { DataTable } from '@/components/ui/data-table'
+import { Figures } from '@/components/ui/figures'
 import { LinkTabs } from '@/components/ui/list-controls'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
+import { RankList } from '@/components/ui/rank-list'
 import { Section } from '@/components/ui/section'
-import { EmptyState } from '@/components/ui/states'
-import { formatNaira } from '@/lib/money'
+import { ErrorState } from '@/components/ui/states'
+import { siteUrl } from '@/lib/site'
+import { SIGN_UP_SOURCES } from '@/lib/staff-words'
+import { lagosDay } from '@/lib/time'
 import { adminAnalytics } from '@/server/modules/admin/queries'
 
-export const metadata: Metadata = { title: 'Analytics' }
+export const metadata: Metadata = { title: 'Visits' }
 
-const RANGES = [7, 30, 90] as const
+const PERIODS = [7, 30, 90]
 const DEVICE: Record<string, string> = {
   android: 'Android phone',
   ios: 'iPhone or iPad',
   desktop: 'Computer',
-  other: 'Other',
+  other: 'Something else',
 }
-const pct = (a: number, b: number) => (b > 0 ? `${((a / b) * 100).toFixed(1)}%` : '–')
-const day = (d: string) =>
-  new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' })
+const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n * 100) / of)}%` : '0%')
+const count = (n: number) => n.toLocaleString('en-NG')
 
-export default async function AnalyticsPage({
+export default async function Visits({
   searchParams,
 }: {
   searchParams: Promise<{ days?: string }>
 }) {
-  const n = Number((await searchParams).days)
-  const days = (RANGES as readonly number[]).includes(n) ? n : 30
+  const asked = Number((await searchParams).days)
+  const days = PERIODS.includes(asked) ? asked : 30
   const a = await adminAnalytics(days)
+  if (!a) return <ErrorState>The visits could not be read.</ErrorState>
   return (
     <>
       <PageHeader
-        title="Analytics"
-        subtitle="Visits, sign-ups, app installs and sales. Visits are counted once per browser session, with no cookies."
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Analytics' }]}
+        title="Visits"
+        subtitle="Who comes to Creed and how they find it. One visit is counted once, without cookies."
       />
       <LinkTabs
         label="Period"
         active={String(days)}
-        tabs={RANGES.map((d) => ({
+        tabs={PERIODS.map((d) => ({
           key: String(d),
-          label: `Last ${d} days`,
+          label: `${d} days`,
           href: `/admin/analytics?days=${d}`,
         }))}
       />
-      {!a ? (
-        <EmptyState title="We could not load analytics" icon="alert">
-          Please try again.
-        </EmptyState>
-      ) : (
-        <>
-          <MetricGrid>
-            <MetricCard
-              label="Visits"
-              value={a.visits}
-              note="One per browser session"
-              icon="users"
+      <Figures
+        items={[
+          { label: 'Visits', value: count(a.visits) },
+          {
+            label: 'New accounts',
+            value: count(a.new_users),
+            note: `${pct(a.new_users, a.visits)} of visits`,
+          },
+          {
+            label: 'Put Creed on their phone',
+            value: count(a.app_installs),
+            note: `opened ${count(a.app_opens)} times`,
+          },
+          {
+            label: 'Get messages on their phone',
+            value: pct(a.users_with_alerts, a.users_total),
+            note: `${count(a.users_with_alerts)} of ${count(a.users_total)} people`,
+          },
+        ]}
+      />
+      <Section id="visits" title="Visits day by day">
+        <Card>
+          <BarChart
+            label={`Visits of the last ${days} days`}
+            unit="count"
+            data={a.by_day.map((d) => ({
+              label: lagosDay(d.day),
+              value: d.visits,
+              note: `${d.signups} new ${d.signups === 1 ? 'account' : 'accounts'}`,
+            }))}
+          />
+        </Card>
+      </Section>
+      <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-2">
+        <Section id="from" title="Where they come from">
+          <Card>
+            <RankList
+              empty="No visits counted yet."
+              rows={a.visits_by_source.map((s) => ({
+                name: SIGN_UP_SOURCES[s.source] ?? s.source,
+                value: s.n,
+                shown: count(s.n),
+                note: pct(s.n, a.visits),
+              }))}
             />
-            <MetricCard
-              label="New sign-ups"
-              value={a.new_users}
-              note={`${a.users_total} people in all`}
-              icon="user"
-              accent="gold"
+            <p className="mt-4 text-sm text-muted">
+              Handing out flyers? Use the link{' '}
+              <span className="font-semibold [overflow-wrap:anywhere]">{siteUrl()}/?src=flyer</span>{' '}
+              on them, and you see here how many people came.
+            </p>
+          </Card>
+        </Section>
+        <Section id="device" title="What they use">
+          <Card>
+            <RankList
+              empty="No visits counted yet."
+              rows={a.visits_by_device.map((s) => {
+                const got = a.installs_by_device.find((i) => i.device === s.device)?.n ?? 0
+                return {
+                  name: DEVICE[s.device] ?? s.device,
+                  value: s.n,
+                  shown: count(s.n),
+                  note: got > 0 ? `${count(got)} put Creed on it` : undefined,
+                }
+              })}
             />
-            <MetricCard
-              label="App installs"
-              value={a.app_installs}
-              note={`${a.app_opens} opens of the installed app`}
-              icon="phone"
-            />
-            <MetricCard label="Visit to sign-up" value={pct(a.new_users, a.visits)} icon="chart" />
-          </MetricGrid>
-          <MetricGrid>
-            <MetricCard
-              label="Orders"
-              value={a.orders}
-              note={`${a.buyers} different buyers`}
-              icon="package"
-            />
-            <MetricCard
-              label="Sales"
-              value={formatNaira(a.sales_kobo)}
-              note="Payments received, per the ledger"
-              icon="coins"
-              accent="success"
-            />
-            <MetricCard
-              label="Alerts turned on"
-              value={pct(a.users_with_alerts, a.users_total)}
-              note={`${a.users_with_alerts} people`}
-              icon="bell"
-            />
-            <MetricCard
-              label="Sign-up to first order"
-              value={pct(a.buyers, a.new_users)}
-              note="Buyers this period over new sign-ups"
-              icon="chart"
-            />
-          </MetricGrid>
-          <div className="mb-8 grid gap-4 lg:grid-cols-2">
-            <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-plum-900">Visits per day</h2>
-              <BarChart
-                label={`Visits per day, last ${days} days`}
-                data={a.by_day.map((d) => ({ label: day(d.day), value: d.visits }))}
-              />
-            </Card>
-            <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-plum-900">New sign-ups per day</h2>
-              <BarChart
-                label={`New sign-ups per day, last ${days} days`}
-                data={a.by_day.map((d) => ({ label: day(d.day), value: d.signups }))}
-              />
-            </Card>
-          </div>
-          <div className="mb-8 grid gap-6 lg:grid-cols-2">
-            <Section
-              title="Where visitors came from"
-              id="sources"
-              description="Add ?src=flyer or ?src=whatsapp to a link to tag it"
-            >
-              <DataTable
-                caption="Visits by source"
-                rows={a.visits_by_source}
-                rowKey={(s) => s.source}
-                empty={<EmptyState title="No visits counted yet" icon="users" />}
-                columns={[
-                  { header: 'Source', cell: (s) => s.source },
-                  { header: 'Visits', align: 'right', cell: (s) => s.n },
-                  { header: 'Share', align: 'right', cell: (s) => pct(s.n, a.visits) },
-                ]}
-              />
-            </Section>
-            <Section
-              title="Devices"
-              id="devices"
-              description="Visits, and app installs on Android (iPhone installs cannot be counted)"
-            >
-              <DataTable
-                caption="Visits by device"
-                rows={a.visits_by_device}
-                rowKey={(s) => s.device}
-                empty={<EmptyState title="No visits counted yet" icon="phone" />}
-                columns={[
-                  { header: 'Device', cell: (s) => DEVICE[s.device] ?? s.device },
-                  { header: 'Visits', align: 'right', cell: (s) => s.n },
-                  {
-                    header: 'Installs',
-                    align: 'right',
-                    cell: (s) => a.installs_by_device.find((i) => i.device === s.device)?.n ?? 0,
-                  },
-                ]}
-              />
-            </Section>
-          </div>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Section title="Busiest shops" id="vendors" description="By number of orders placed">
-              <DataTable
-                caption="Busiest shops"
-                rows={a.top_vendors}
-                rowKey={(v) => v.vendor_name}
-                empty={<EmptyState title="No orders in this period" icon="store" />}
-                columns={[
-                  { header: 'Shop', cell: (v) => v.vendor_name },
-                  { header: 'Orders', align: 'right', cell: (v) => v.orders },
-                ]}
-              />
-            </Section>
-            <Card>
-              <h2 className="mb-2 text-lg font-extrabold text-plum-900">More detail</h2>
-              <p className="text-sm text-muted">
-                Pages, countries and referring sites are in Vercel Web Analytics (Vercel dashboard,
-                project creed-market, Analytics). If a Google tag id is set, Google Analytics has its
-                own reports as well.
-              </p>
-            </Card>
-          </div>
-        </>
-      )}
+            <p className="mt-4 text-sm text-muted">
+              Apple does not tell anyone when an iPhone user puts Creed on the phone, so those are
+              not counted.
+            </p>
+          </Card>
+        </Section>
+      </div>
     </>
   )
 }

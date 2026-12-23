@@ -1,95 +1,146 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { PageHeader } from '@/components/ui/card'
 import { DataTable } from '@/components/ui/data-table'
-import { SearchBar } from '@/components/ui/list-controls'
+import { LinkTabs } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
-import { EmptyState } from '@/components/ui/states'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
+import { actionWords } from '@/lib/staff-words'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { lagosDateTime } from '@/lib/time'
+import type { AuditRow } from '@/server/modules/admin/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
+import { customerNamesFor } from '@/server/modules/orders-and-state-machine/queries'
 
-export const metadata: Metadata = { title: 'Audit log' }
+export const metadata: Metadata = { title: 'Record of changes' }
 
 const PAGE = 30
+const TABS: { key: string; label: string; like: string[] }[] = [
+  { key: 'all', label: 'Everything', like: [] },
+  {
+    key: 'money',
+    label: 'Money',
+    like: ['%paid%', 'refund%', 'credit%', '%bank%', '%pay_adjusted%'],
+  },
+  {
+    key: 'orders',
+    label: 'Orders',
+    like: ['order.cancelled%', 'order.finished%', 'case%', 'delivery%'],
+  },
+  { key: 'people', label: 'Shops and people', like: ['vendor%', 'rider%', 'role%', 'admin.user%'] },
+  {
+    key: 'settings',
+    label: 'Settings',
+    like: ['%setting%', 'area%', 'delivery_point%', 'category%', 'promo%'],
+  },
+]
+const PLACE: Record<string, (id: string) => string> = {
+  order: (id) => `/admin/orders/${id}`,
+  vendor: (id) => `/admin/vendors/${id}`,
+  rider: (id) => `/admin/riders/${id}`,
+  user: (id) => `/admin/users/${id}`,
+  profile: (id) => `/admin/users/${id}`,
+  support_case: (id) => `/admin/cases/${id}`,
+  case: (id) => `/admin/cases/${id}`,
+}
+const isUuid = (v: string | null) => !!v && /^[0-9a-f-]{36}$/i.test(v)
 
-/** REAL data: read through RLS as the signed-in staff user (aal2 + role enforced by the database). */
-export default async function AuditPage({
+/** The words that were given with a change, and the money, if there was any. */
+function more(d: Record<string, unknown> | null): string {
+  if (!d) return ''
+  const amount = Number(d.amount_kobo)
+  return [
+    Number.isFinite(amount) && amount !== 0 && formatNaira(Math.abs(amount)),
+    typeof d.setting === 'string' && d.setting.replaceAll('_', ' '),
+    typeof d.role === 'string' && d.role.replaceAll('_', ' '),
+    typeof d.reason === 'string' && d.reason,
+    typeof d.note === 'string' && d.note,
+  ]
+    .filter(Boolean)
+    .join('. ')
+    .slice(0, 220)
+}
+
+/** Read as the signed-in person: the database lets only administrators and support see it. */
+export default async function Audit({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string }>
+  searchParams: Promise<{ show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const q = (sp.q ?? '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40)
-  const n = Number(sp.page)
-  const page = Number.isInteger(n) && n >= 1 ? n : 1
-  const supabase = await createSupabaseServerClient()
-  let query = supabase
+  const tab = TABS.find((t) => t.key === sp.show) ?? TABS[0]!
+  const page = pageParam(sp.page)
+  const sb = await createSupabaseServerClient()
+  let query = sb
     .from('audit_events')
     .select('id, occurred_at, actor_id, action, entity_type, entity_id, details')
     .order('id', { ascending: false })
-  if (q) query = query.ilike('action', `%${q}%`)
-  const { data, error } = await query.range((page - 1) * PAGE, (page - 1) * PAGE + PAGE)
-  const rows = (data ?? []).slice(0, PAGE)
+  if (tab.like.length) query = query.or(tab.like.map((l) => `action.ilike.${l}`).join(','))
+  const { data, error } = await query.range((page - 1) * PAGE, page * PAGE)
+  if (error) return <ErrorState>The record could not be read.</ErrorState>
+  const all = (data ?? []) as AuditRow[]
+  const rows = all.slice(0, PAGE)
+  const names = await customerNamesFor(rows.flatMap((r) => (r.actor_id ? [r.actor_id] : [])))
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Audit log' }]}
-        title="Audit log"
-        subtitle="A record of important actions. Records cannot be edited or deleted."
+        title="Record of changes"
+        subtitle="Who did what, and when. Nobody can change or delete it."
       />
-      <SearchBar
-        action="/admin/audit"
-        q={q}
-        label="Filter by action"
-        placeholder="For example refund, mode_switched, suspended"
+      <LinkTabs
+        label="Kind of change"
+        active={tab.key}
+        tabs={TABS.map((t) => ({
+          key: t.key,
+          label: t.label,
+          href: `/admin/audit${t.key === 'all' ? '' : `?show=${t.key}`}`,
+        }))}
       />
-      {error ? (
-        <EmptyState title="Could not load the audit log" icon="alert">
-          Please try again.
-        </EmptyState>
-      ) : (
-        <DataTable
-          caption="Audit events"
-          rows={rows}
-          rowKey={(e) => String(e.id)}
-          empty={
-            <EmptyState title="No events match" icon="clipboard">
-              Try a different filter.
-            </EmptyState>
-          }
-          columns={[
-            { header: 'When', cell: (e) => lagosDateTime(e.occurred_at) },
-            {
-              header: 'Who',
-              cell: (e) => (
-                <span className="font-mono text-sm">
-                  {e.actor_id ? e.actor_id.slice(0, 8) : 'system'}
-                </span>
+      <DataTable
+        caption="Record of changes"
+        rows={rows}
+        rowKey={(e) => String(e.id)}
+        empty={<EmptyState title="Nothing here yet" icon="clipboard" />}
+        columns={[
+          {
+            header: 'What',
+            cell: (e) => <span className="font-semibold">{actionWords(e.action)}</span>,
+          },
+          { header: 'When', cell: (e) => lagosDateTime(e.occurred_at) },
+          {
+            header: 'Who',
+            cell: (e) =>
+              e.actor_id ? (
+                <Link href={`/admin/users/${e.actor_id}`} className="hover:underline">
+                  {names.get(e.actor_id) ?? 'Someone'}
+                </Link>
+              ) : (
+                <span className="text-muted">Creed itself</span>
               ),
+          },
+          { header: 'Details', cell: (e) => more(e.details) },
+          {
+            header: '',
+            cell: (e) => {
+              const to = e.entity_type && PLACE[e.entity_type]
+              return to && isUuid(e.entity_id) ? (
+                <Link
+                  href={to(e.entity_id!)}
+                  className="font-bold text-brand-700 underline underline-offset-4"
+                >
+                  Open
+                </Link>
+              ) : null
             },
-            { header: 'Action', cell: (e) => <span className="font-semibold">{e.action}</span> },
-            {
-              header: 'Subject',
-              cell: (e) => [e.entity_type, e.entity_id?.slice(0, 8)].filter(Boolean).join(' '),
-            },
-            {
-              header: 'Reason',
-              cell: (e) => {
-                const r = (e.details as { reason?: unknown } | null)?.reason
-                return typeof r === 'string' ? (
-                  r.slice(0, 120)
-                ) : (
-                  <span className="text-muted">None</span>
-                )
-              },
-            },
-          ]}
-        />
-      )}
+          },
+        ]}
+      />
       <Pager
         basePath="/admin/audit"
         page={page}
-        hasMore={(data ?? []).length > PAGE}
-        params={{ q: q || undefined }}
+        hasMore={all.length > PAGE}
+        params={{ show: tab.key === 'all' ? undefined : tab.key }}
       />
     </>
   )

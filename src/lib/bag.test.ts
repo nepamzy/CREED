@@ -42,7 +42,7 @@ describe('the cart of a visitor', () => {
     const full = Array.from({ length: BAG_MAX_LINES }, (_, i) => line(i + 1))
     expect(addToBag(full, line(99)).ok).toBe(false)
     expect(addToBag(full, line(1)).ok).toBe(true)
-    const heavy = Array.from({ length: 12 }, (_, i) =>
+    const heavy = Array.from({ length: 15 }, (_, i) =>
       line(
         i,
         1,

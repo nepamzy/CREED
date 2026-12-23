@@ -4,7 +4,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }))
 import { confirmPathFromQr } from './customer-scan-button'
 
 const id = '3b6c1d62-8a53-4f10-9d0e-0a1b2c3d4e5f'
-const origin = 'https://creed-market.vercel.app'
+const origin = 'https://creed.example'
 
 describe('confirmPathFromQr', () => {
   it('accepts a delivery or pickup confirm link on this site', () => {

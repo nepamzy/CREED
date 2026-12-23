@@ -30,6 +30,8 @@ const nextConfig: NextConfig = {
       { source: '/shops', destination: '/vendors', permanent: true },
       { source: '/shop/:slug', destination: '/vendors/:slug', permanent: true },
       { source: '/rider/jobs', destination: '/rider', permanent: false },
+      { source: '/admin/emergency', destination: '/admin', permanent: false },
+      { source: '/admin/reports', destination: '/admin/growth', permanent: false },
     ]
   },
   async headers() {

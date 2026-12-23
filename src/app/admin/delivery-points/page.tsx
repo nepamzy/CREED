@@ -1,42 +1,43 @@
 import type { Metadata } from 'next'
-import { DeliveryPointForm, DeliveryPointGeoForm } from '@/components/domain/admin-forms'
-import { Card, PageHeader } from '@/components/ui/card'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { SpotForm, SpotRows } from '@/components/admin/area-forms'
+import { PageHeader } from '@/components/ui/card'
+import { Section } from '@/components/ui/section'
+import { EmptyState } from '@/components/ui/states'
+import { SettingRow } from '@/components/vendor/setting-row'
+import { listSpots } from '@/server/modules/admin/queries'
+import { listAreas } from '@/server/modules/shop/queries'
 
-export const metadata: Metadata = { title: 'Delivery points' }
-export default async function DeliveryPoints() {
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('approved_delivery_points')
-    .select(
-      'id, label, instructions, sort_order, is_active, lat, lng, geofence_radius_m, is_synthetic',
-    )
-    .order('sort_order')
-    .order('label')
+export const metadata: Metadata = { title: 'Pickup spots' }
+
+export default async function Spots() {
+  const [spots, areas] = await Promise.all([listSpots(), listAreas()])
+  const mapKey = process.env.ARCGIS_API_KEY ?? null
+  const places = [...new Set(spots.map((s) => s.area ?? 'Without an area'))].sort()
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Delivery points' }]}
-        title="Delivery points"
-        subtitle="Customers can have orders delivered only to active points. Use only places AFIT has approved; the seeded ones are fictional placeholders near latitude 0 (open sea). To put a point on the real map, give its latitude and longitude (right-click the place in Google Maps and copy the two numbers) and tick the box Real, approved place. Do not use sensitive locations."
+        title="Pickup spots"
+        subtitle="Known places inside an area, like a gate, a hostel or a market entrance. Customers can choose one instead of writing an address."
       />
-      <div className="space-y-3">
-        <Card>
-          <h2 className="mb-3 font-bold">Add a delivery point</h2>
-          <DeliveryPointForm />
-        </Card>
-        {(data ?? []).map((p) => (
-          <Card key={p.id}>
-            <DeliveryPointForm p={p} />
-            <div className="mt-4 border-t border-line pt-4">
-              <p className="mb-2 text-sm font-semibold text-muted">
-                Map location {p.is_synthetic ? '(placeholder)' : '(real place)'}
-              </p>
-              <DeliveryPointGeoForm p={p} />
-            </div>
-          </Card>
-        ))}
+      <div className="mb-8 overflow-hidden rounded-[1.35rem] border border-line bg-card">
+        <SettingRow id="add" icon="plus" title="Add a spot" value="With a pin on the map">
+          <SpotForm key={spots.length} areas={areas} mapKey={mapKey} />
+        </SettingRow>
       </div>
+      {spots.length === 0 && (
+        <EmptyState title="No spots yet" icon="pin">
+          They are useful where houses have no numbers: a campus, a barracks, an estate or a market.
+        </EmptyState>
+      )}
+      {places.map((p) => (
+        <Section key={p} title={p}>
+          <SpotRows
+            spots={spots.filter((s) => (s.area ?? 'Without an area') === p)}
+            areas={areas}
+            mapKey={mapKey}
+          />
+        </Section>
+      ))}
     </>
   )
 }

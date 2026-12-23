@@ -1,91 +1,145 @@
 import type { Metadata } from 'next'
-import { IdCardView } from '@/components/domain/id-card-view'
-import { IdFrontThumb } from '@/components/domain/id-front-thumb'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { DecideRiderForm, RiderStatusForm } from '@/components/domain/rider-admin-forms'
-import { Icon } from '@/components/ui/icons'
-import { StatusBadge } from '@/components/ui/status-badge'
-import { Card, PageHeader } from '@/components/ui/card'
+import Link from 'next/link'
+import { Badge, type Tone } from '@/components/ui/badge'
+import { ButtonLink } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/card'
+import { DataTable } from '@/components/ui/data-table'
+import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { EmptyState } from '@/components/ui/states'
-import { listRiderApplications, listRiderProfiles } from '@/server/modules/riders/queries'
+import { formatNaira } from '@/lib/money'
+import { showPhone } from '@/lib/phone'
+import { VEHICLE_WORDS } from '@/lib/staff-words'
+import { listRiders, type RiderRow } from '@/server/modules/admin/queries'
 
 export const metadata: Metadata = { title: 'Riders' }
 
-export default async function Riders() {
-  const [apps, riders, { data: cards }] = await Promise.all([
-    listRiderApplications(),
-    listRiderProfiles(),
-    (await createSupabaseServerClient()).rpc('admin_list_id_cards'),
-  ])
-  const hasCard = new Set(
-    ((cards ?? []) as { user_id: string; kind: string }[])
-      .filter((c) => c.kind === 'rider')
-      .map((c) => c.user_id),
+const GROUPS: { key: string; label: string; is: (r: RiderRow) => boolean }[] = [
+  { key: 'all', label: 'All', is: () => true },
+  { key: 'working', label: 'Working now', is: (r) => r.working },
+  { key: 'creed', label: 'Ride for Creed', is: (r) => r.in_pool && r.status === 'approved' },
+  { key: 'shop', label: 'Only for a shop', is: (r) => !r.in_pool && r.status === 'approved' },
+  { key: 'stopped', label: 'Stopped', is: (r) => r.status === 'suspended' },
+]
+const state = (r: RiderRow): { tone: Tone; text: string } =>
+  r.status === 'suspended'
+    ? { tone: 'danger', text: 'Stopped' }
+    : r.carrying > 0
+      ? { tone: 'info', text: r.carrying === 1 ? 'Has a delivery' : `Has ${r.carrying} deliveries` }
+      : r.working
+        ? { tone: 'success', text: 'Working' }
+        : { tone: 'neutral', text: 'Off' }
+
+export default async function Riders({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; show?: string }>
+}) {
+  const sp = await searchParams
+  const all = await listRiders()
+  const group = GROUPS.find((g) => g.key === sp.show) ?? GROUPS[0]!
+  const q = (sp.q ?? '').trim().toLowerCase().slice(0, 60)
+  const digits = q.replace(/\D/g, '').replace(/^0/, '')
+  const rows = all.filter(
+    (r) =>
+      group.is(r) &&
+      (!q ||
+        r.name.toLowerCase().includes(q) ||
+        (r.shop ?? '').toLowerCase().includes(q) ||
+        (digits.length > 3 && (r.phone ?? '').replace(/\D/g, '').includes(digits))),
   )
-  const pending = apps.filter((a) => a.status === 'pending')
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Riders' }]}
         title="Riders"
-        subtitle="Approve applications and suspend riders. Every decision is recorded."
+        subtitle="Who brings the orders."
+        actions={
+          <ButtonLink href="/admin/applications#riders" variant="secondary">
+            Riders who want to start
+          </ButtonLink>
+        }
       />
-      <section aria-labelledby="pending" className="mb-8 space-y-3">
-        <h2 id="pending" className="text-lg font-extrabold text-plum-900">
-          Waiting for review
-        </h2>
-        {pending.length === 0 ? (
-          <EmptyState title="No applications waiting">
-            New rider applications appear here.
+      <LinkTabs
+        label="Riders"
+        active={group.key}
+        tabs={GROUPS.map((g) => ({
+          key: g.key,
+          label: g.label,
+          count: all.filter(g.is).length,
+          href: `/admin/riders${g.key === 'all' ? '' : `?show=${g.key}`}`,
+        }))}
+      />
+      {all.length > 10 && (
+        <SearchBar
+          action="/admin/riders"
+          q={q}
+          label="Find a rider"
+          placeholder="Name, shop or phone"
+          hidden={{ show: group.key === 'all' ? undefined : group.key }}
+        />
+      )}
+      <DataTable
+        caption="Riders"
+        rows={rows}
+        rowKey={(r) => r.id}
+        empty={
+          <EmptyState title="No riders here" icon="bike">
+            {all.length === 0
+              ? 'Riders sign up on the “Ride” page. You find them under Applications.'
+              : undefined}
           </EmptyState>
-        ) : (
-          pending.map((a) => (
-            <Card key={a.id} className="space-y-3">
-              <p className="font-bold">{a.full_name}</p>
-              <p className="text-sm">
-                Phone {a.contact_phone}
-                {a.vehicle_note ? ` · ${a.vehicle_note}` : ''}
-              </p>
-              <IdCardView userId={a.applicant_id} kind="rider" sent={hasCard.has(a.applicant_id)} />
-              <DecideRiderForm id={a.id} />
-            </Card>
-          ))
-        )}
-      </section>
-      <section aria-labelledby="all" className="space-y-3">
-        <h2 id="all" className="text-lg font-extrabold text-plum-900">
-          Riders
-        </h2>
-        {riders.length === 0 ? (
-          <EmptyState title="No riders yet">Approved riders appear here.</EmptyState>
-        ) : (
-          <ul className="grid gap-4 lg:grid-cols-2">
-            {riders.map((r) => (
-              <li key={r.user_id}>
-                <Card className="space-y-2">
-                  <div className="flex items-center gap-3">
-                    {hasCard.has(r.user_id) ? (
-                      <IdFrontThumb userId={r.user_id} kind="rider" />
-                    ) : (
-                      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-plum-900 text-cuke-400">
-                        <Icon name="bike" size={22} />
-                      </span>
-                    )}
-                    <p className="flex flex-wrap items-center gap-2">
-                      <span className="font-extrabold text-plum-900">{r.full_name}</span>
-                      <StatusBadge
-                        status={r.status === 'approved' ? 'active' : 'suspended'}
-                        label={r.status === 'approved' ? 'Approved' : 'Suspended'}
-                      />
-                    </p>
-                  </div>
-                  <RiderStatusForm id={r.user_id} status={r.status} />
-                </Card>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        }
+        columns={[
+          {
+            header: 'Rider',
+            cell: (r) => (
+              <>
+                <Link
+                  href={`/admin/riders/${r.id}`}
+                  className="font-bold text-brand-700 hover:underline"
+                >
+                  {r.name}
+                </Link>
+                <span className="block text-sm text-muted">
+                  {[r.vehicle_type && (VEHICLE_WORDS[r.vehicle_type] ?? r.vehicle_type), r.plate]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+              </>
+            ),
+          },
+          {
+            header: 'Now',
+            cell: (r) => {
+              const w = state(r)
+              return <Badge tone={w.tone}>{w.text}</Badge>
+            },
+          },
+          {
+            header: 'Phone',
+            cell: (r) =>
+              r.phone ? (
+                <a
+                  href={`tel:${r.phone.replace(/[^0-9+]/g, '')}`}
+                  className="nums whitespace-nowrap hover:underline"
+                >
+                  {showPhone(r.phone)}
+                </a>
+              ) : (
+                ''
+              ),
+          },
+          {
+            header: 'Rides for',
+            cell: (r) => (r.in_pool ? (r.shop ? `Creed and ${r.shop}` : 'Creed') : (r.shop ?? '')),
+          },
+          { header: 'Deliveries', align: 'right', cell: (r) => r.deliveries },
+          {
+            header: 'To pay',
+            align: 'right',
+            cell: (r) => (r.balance_kobo === null ? '' : formatNaira(r.balance_kobo)),
+          },
+        ]}
+      />
     </>
   )
 }

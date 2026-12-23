@@ -5,16 +5,9 @@ import { Checkbox, Select, Textarea } from '@/components/ui/fields'
 import {
   createReviewAction,
   markNotificationsReadAction,
-  moderateReportAction,
   reportReviewAction,
   setNotificationPreferenceAction,
-  sendTestEmailAction,
-  setSettingAction,
-  unhideReviewAction,
-  requeueNotificationAction,
   submitDataRequestAction,
-  resolveDataRequestAction,
-  eraseAccountAction,
 } from '@/server/modules/engagement/actions'
 
 export function ReviewForm({ orderId, shop }: { orderId: string; shop: string }) {
@@ -101,93 +94,6 @@ export function ReportReviewForm({ reviewId }: { reviewId: string }) {
   )
 }
 
-export function ModerateForm({ reportId, canJudge }: { reportId: string; canJudge: boolean }) {
-  if (!canJudge) return null
-  return (
-    <ActionForm action={moderateReportAction} submitLabel="Record decision" pendingLabel="Saving…">
-      <input type="hidden" name="reportId" value={reportId} />
-      <Select label="Decision" name="decision" required defaultValue="">
-        <option value="" disabled>
-          Choose…
-        </option>
-        <option value="hide">Hide the review (it is kept, not deleted)</option>
-        <option value="dismiss">Dismiss the report (review stays visible)</option>
-      </Select>
-      <Textarea
-        label="Reason (at least 10 characters)"
-        name="reason"
-        required
-        minLength={10}
-        maxLength={500}
-      />
-    </ActionForm>
-  )
-}
-
-export function UnhideForm({ reviewId }: { reviewId: string }) {
-  return (
-    <ActionForm action={unhideReviewAction} submitLabel="Restore review" pendingLabel="Saving…">
-      <input type="hidden" name="reviewId" value={reviewId} />
-      <Textarea
-        label="Reason for restoring (at least 10 characters)"
-        name="reason"
-        required
-        minLength={10}
-        maxLength={500}
-      />
-    </ActionForm>
-  )
-}
-
-export function SettingForm({ settingKey, value }: { settingKey: string; value: string }) {
-  return (
-    <ActionForm
-      action={setSettingAction}
-      submitLabel="Save"
-      pendingLabel="Saving…"
-      className="space-y-2"
-    >
-      <input type="hidden" name="key" value={settingKey} />
-      <Textarea
-        label="Reason for the change (at least 10 characters)"
-        name="reason"
-        required
-        minLength={10}
-        maxLength={500}
-        rows={2}
-      />
-      <Textarea
-        label="New value"
-        name="value"
-        required
-        defaultValue={value}
-        maxLength={2000}
-        rows={2}
-      />
-    </ActionForm>
-  )
-}
-
-export function RequeueForm({ outboxId }: { outboxId: string }) {
-  return (
-    <ActionForm
-      action={requeueNotificationAction}
-      submitLabel="Requeue"
-      pendingLabel="Requeuing…"
-      className="space-y-2"
-    >
-      <input type="hidden" name="outboxId" value={outboxId} />
-      <Textarea
-        label="Reason for requeueing (at least 10 characters)"
-        name="reason"
-        required
-        minLength={10}
-        maxLength={500}
-      />
-    </ActionForm>
-  )
-}
-
 export function DataRequestForm() {
   return (
     <ActionForm action={submitDataRequestAction} submitLabel="Send request" pendingLabel="Sending…">
@@ -206,76 +112,6 @@ export function DataRequestForm() {
         name="detail"
         maxLength={500}
       />
-    </ActionForm>
-  )
-}
-
-export function ResolveDataRequestForm({ requestId }: { requestId: string }) {
-  return (
-    <ActionForm
-      action={resolveDataRequestAction}
-      submitLabel="Record outcome"
-      pendingLabel="Saving…"
-      className="space-y-2"
-    >
-      <input type="hidden" name="requestId" value={requestId} />
-      <Select label="Outcome" name="status" required defaultValue="">
-        <option value="" disabled>
-          Choose…
-        </option>
-        <option value="in_progress">In progress</option>
-        <option value="completed">Completed (done by hand)</option>
-        <option value="declined">Declined (explain why)</option>
-      </Select>
-      <Textarea
-        label="Note to the person (at least 10 characters)"
-        name="note"
-        required
-        minLength={10}
-        maxLength={500}
-      />
-    </ActionForm>
-  )
-}
-
-export function EraseAccountForm({ userId, requestId }: { userId: string; requestId: string }) {
-  return (
-    <ActionForm
-      action={eraseAccountAction}
-      submitLabel="Erase this account"
-      pendingLabel="Erasing…"
-      className="space-y-2 border-t border-line pt-3"
-    >
-      <input type="hidden" name="userId" value={userId} />
-      <input type="hidden" name="requestId" value={requestId} />
-      <Textarea
-        label="Reason for erasing (at least 10 characters, recorded)"
-        name="reason"
-        required
-        minLength={10}
-        maxLength={500}
-        rows={2}
-      />
-      <Checkbox
-        name="confirm"
-        label="I understand: personal details are removed, the person can never sign in again, and payment and order records are kept without their details. This cannot be undone."
-        required
-      />
-    </ActionForm>
-  )
-}
-
-export function TestEmailForm() {
-  return (
-    <ActionForm
-      action={sendTestEmailAction}
-      submitLabel="Send a test e-mail to me"
-      pendingLabel="Sending…"
-    >
-      <p className="text-sm text-muted">
-        Sends one real message to your own address and shows exactly what the mail provider
-        answered.
-      </p>
     </ActionForm>
   )
 }

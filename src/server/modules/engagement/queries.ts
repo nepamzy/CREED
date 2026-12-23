@@ -121,36 +121,6 @@ export type DeadNotification = {
 export const deadNotifications = async () =>
   (await rpc<DeadNotification[]>('admin_list_dead_notifications', { p_limit: 20 })) ?? []
 
-/** Settings an administrator may change here. The database validates each value again and refuses locked keys. */
-export const EDITABLE_SETTINGS = [
-  'delivery_fee_kobo',
-  'vendor_commission_bps',
-  'commission_afit_bps',
-  'unpaid_order_expiry_minutes',
-  'max_cart_item_quantity',
-  'handover_token_ttl_minutes',
-  'location_max_accuracy_m',
-  'location_max_age_seconds',
-  'location_min_interval_seconds',
-  'location_stale_after_seconds',
-  'arrival_max_accuracy_m',
-  'arrival_max_age_seconds',
-  'default_geofence_radius_m',
-  'location_history_retention_hours',
-  'delivery_proof_ttl_minutes',
-  'refund_support_approval_limit_kobo',
-  'refund_fee_policy',
-  'delivery_fee_collection_mode',
-  'return_policy',
-  // opens ordering for customers once the AFIT board has approved the launch (type true or false)
-  'ordering_open',
-  'pay_on_delivery_enabled',
-  // pay each shop through its own Paystack sub-account (see Admin, Settings); leave off until the Paystack side is ready
-  'payment_split_enabled',
-  // shop sign-up by personal invitation link only (on during the beta)
-  'vendor_invite_only',
-] as const
-
 export type SettingRow = {
   key: string
   value: unknown

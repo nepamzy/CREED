@@ -161,21 +161,23 @@ describe('safeNextPath', () => {
   ])('%s -> %s', (input, out) => expect(safeNextPath(input as string | null)).toBe(out))
 })
 
-describe('delivery-fee payment routes', () => {
-  it('the admin page is for finance and platform administrators at aal2 only', () => {
-    const p = policyFor('/admin/delivery-fee-payments')
-    expect(p?.requirement).toEqual({ roles: ['platform_admin', 'finance_admin'], aal: 'aal2' })
-    expect(decideAccess(p!.requirement, who(['support_agent'], 'aal2'))).toMatchObject({
-      allow: false,
-      action: 'forbidden',
-    })
-    expect(decideAccess(p!.requirement, who(['finance_admin'], 'aal2')).allow).toBe(true)
+describe('money pages', () => {
+  it('paying shops and riders is for finance and platform administrators at aal2 only', () => {
+    for (const path of ['/admin/shop-pay', '/admin/rider-pay', '/admin/payments']) {
+      const p = policyFor(path)
+      expect(p?.requirement, path).toEqual({
+        roles: ['platform_admin', 'finance_admin'],
+        aal: 'aal2',
+      })
+      expect(decideAccess(p!.requirement, who(['support_agent'], 'aal2'))).toMatchObject({
+        allow: false,
+        action: 'forbidden',
+      })
+      expect(decideAccess(p!.requirement, who(['finance_admin'], 'aal2')).allow).toBe(true)
+    }
   })
-  it('rider payments and the customer pay screen need their own roles; receipt verification is public', () => {
+  it('a rider sees only their own pay page', () => {
     expect(policyFor('/rider/payments')?.requirement.roles).toEqual(['rider'])
-    expect(policyFor('/orders/abc/delivery-fee')?.requirement.roles).toEqual(['customer'])
-    expect(policyFor('/account/receipts')?.requirement.aal).toBe('aal2')
-    expect(policyFor('/receipts/' + 'a'.repeat(48))).toBeNull()
   })
 })
 
@@ -220,7 +222,6 @@ describe('one experience per person', () => {
   })
   it('sends a shop or a rider home from every shopping screen, never to the customer screens', () => {
     const paths = [
-      '/cart',
       '/orders',
       '/orders/abc',
       '/checkout',
@@ -228,7 +229,6 @@ describe('one experience per person', () => {
       '/rider-apply',
       '/account/wishlist',
       '/account/addresses',
-      '/account/receipts',
     ]
     for (const path of paths) {
       for (const role of ['vendor_owner', 'vendor_staff', 'rider'] as const) {
@@ -248,27 +248,5 @@ describe('one experience per person', () => {
     expect(homeFor('vendor')).toBe('/vendor')
     expect(homeFor('rider')).toBe('/rider')
     expect(homeFor('admin')).toBe('/admin')
-  })
-})
-
-describe('co-founder role', () => {
-  const policy = (path: string) => policyFor(path)!.requirement
-  it('works in its own area at the second step', () => {
-    expect(experienceOf(who(['cofounder'], 'aal2'))).toBe('cofounder')
-    expect(homeFor('cofounder')).toBe('/cofounder')
-    expect(decideAccess(policy('/cofounder/applications'), who(['cofounder'], 'aal2')).allow).toBe(
-      true,
-    )
-  })
-  it('must use the second sign-in step', () => {
-    expect(isPrivilegedRole('cofounder')).toBe(true)
-    expect(decideAccess(policy('/cofounder'), who(['cofounder'], 'aal1', false)).allow).toBe(false)
-  })
-  it('is kept out of Administration, including the owner-only analytics board', () => {
-    for (const path of ['/admin', '/admin/applications', '/admin/cofounder', '/admin/payments'])
-      expect(decideAccess(policy(path), who(['cofounder'], 'aal2')).allow).toBe(false)
-  })
-  it('keeps the owner out of the co-founder area by role, not by guess', () => {
-    expect(decideAccess(policy('/cofounder'), who(['platform_admin'], 'aal2')).allow).toBe(false)
   })
 })

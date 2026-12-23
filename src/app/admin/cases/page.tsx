@@ -1,65 +1,95 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Badge } from '@/components/ui/badge'
-import { Card, PageHeader } from '@/components/ui/card'
-import { EmptyState } from '@/components/ui/states'
-import { ListFilter } from '@/components/ui/list-filter'
+import { PageHeader } from '@/components/ui/card'
+import { DataTable } from '@/components/ui/data-table'
+import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
+import { EmptyState } from '@/components/ui/states'
+import { caseDecision, caseTone, caseType } from '@/lib/case-words'
+import { lagosDateTime } from '@/lib/time'
 import { pageParam } from '@/server/modules/engagement/queries'
 import { STAFF_PAGE, staffListCases } from '@/server/modules/support/queries'
 
-export const metadata: Metadata = { title: 'Reports (support)' }
+export const metadata: Metadata = { title: 'Reports' }
 
-const STATUSES = ['open', 'under_review', 'decided', 'closed'] as const
+const TABS = [
+  ['open', 'New'],
+  ['under_review', 'Being checked'],
+  ['decided', 'Answered'],
+  ['closed', 'Closed'],
+  ['all', 'All'],
+] as const
+const NOW: Record<string, string> = Object.fromEntries(TABS)
 
-export default async function AdminCases({
+export default async function Reports({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string; q?: string; page?: string }>
+  searchParams: Promise<{ show?: string; q?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const status = (STATUSES as readonly string[]).includes(sp.status ?? '') ? sp.status : undefined
   const q = (sp.q ?? '').trim().slice(0, 40)
+  const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? (q ? 'all' : 'open')
   const page = pageParam(sp.page)
-  const cases = await staffListCases(status, page, q)
+  const rows = await staffListCases(tab === 'all' ? undefined : tab, page, q)
   return (
     <>
       <PageHeader
-        breadcrumbs={[{ label: 'Administration', href: '/admin' }, { label: 'Reports' }]}
         title="Reports"
-        subtitle="Disputes and problems. No decision is ever automatic: every one is made by a person, with a reason."
+        subtitle="What customers say went wrong. Nothing is decided by itself: you read it and answer."
       />
-      <ListFilter
+      <LinkTabs
+        label="Reports"
+        active={tab}
+        tabs={TABS.map(([k, l]) => ({ key: k, label: l, href: `/admin/cases?show=${k}` }))}
+      />
+      <SearchBar
         action="/admin/cases"
-        statuses={STATUSES}
-        status={status}
         q={q}
-        searchLabel="Order or report number"
+        label="Find a report"
+        placeholder="Number of the order or the report"
+        hidden={{ show: sp.show ? tab : undefined }}
       />
-      {cases.length === 0 ? (
-        <EmptyState title="No reports">Customer reports appear here.</EmptyState>
-      ) : (
-        <div className="space-y-3">
-          {cases.map((c) => (
-            <Card key={c.id} className="flex flex-wrap items-center gap-3">
-              <Link className="font-bold text-brand-700 underline" href={`/admin/cases/${c.id}`}>
-                {c.case_no}
-              </Link>
-              <span>{c.order_number}</span>
-              <span>{c.case_type.replaceAll('_', ' ')}</span>
-              <Badge tone="info">{c.status.replaceAll('_', ' ')}</Badge>
-              {c.decision && <Badge tone="brand">{c.decision.replaceAll('_', ' ')}</Badge>}
-              <span className="text-sm text-muted">{lagosDateTime(c.created_at)}</span>
-            </Card>
-          ))}
-        </div>
-      )}
+      <DataTable
+        caption="Reports"
+        rows={rows}
+        rowKey={(c) => c.id}
+        empty={
+          <EmptyState title={tab === 'open' ? 'No new reports' : 'Nothing here'} icon="clipboard">
+            {tab === 'open'
+              ? 'When a customer has a problem with an order, it shows here.'
+              : undefined}
+          </EmptyState>
+        }
+        columns={[
+          {
+            header: 'Report',
+            cell: (c) => (
+              <>
+                <Link
+                  href={`/admin/cases/${c.id}`}
+                  className="font-bold text-brand-700 hover:underline"
+                >
+                  {caseType(c.case_type)}
+                </Link>
+                <span className="nums block text-sm text-muted">{c.case_no}</span>
+              </>
+            ),
+          },
+          { header: 'Order', cell: (c) => <span className="nums">{c.order_number}</span> },
+          { header: 'Sent', cell: (c) => lagosDateTime(c.created_at) },
+          {
+            header: 'Now',
+            cell: (c) => <Badge tone={caseTone(c.status)}>{NOW[c.status] ?? c.status}</Badge>,
+          },
+          { header: 'Answer', cell: (c) => (c.decision ? caseDecision(c.decision) : '') },
+        ]}
+      />
       <Pager
         basePath="/admin/cases"
         page={page}
-        hasMore={cases.length === STAFF_PAGE}
-        params={{ status, q }}
+        hasMore={rows.length === STAFF_PAGE}
+        params={{ q: q || undefined, show: sp.show ? tab : undefined }}
       />
     </>
   )
