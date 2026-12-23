@@ -10,6 +10,7 @@ import { formatNaira } from '@/lib/money'
 import { showPhone } from '@/lib/phone'
 import { VEHICLE_WORDS } from '@/lib/staff-words'
 import { listRiders, type RiderRow } from '@/server/modules/admin/queries'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Riders' }
 
@@ -35,7 +36,7 @@ export default async function Riders({
   searchParams: Promise<{ q?: string; show?: string }>
 }) {
   const sp = await searchParams
-  const all = await listRiders()
+  const [all, me] = await Promise.all([listRiders(), loadPrincipal()])
   const group = GROUPS.find((g) => g.key === sp.show) ?? GROUPS[0]!
   const q = (sp.q ?? '').trim().toLowerCase().slice(0, 60)
   const digits = q.replace(/\D/g, '').replace(/^0/, '')
@@ -53,9 +54,11 @@ export default async function Riders({
         title="Riders"
         subtitle="Who brings the orders."
         actions={
-          <ButtonLink href="/admin/applications#riders" variant="secondary">
-            Riders who want to start
-          </ButtonLink>
+          me.roles.includes('platform_admin') && (
+            <ButtonLink href="/admin/applications#riders" variant="secondary">
+              Riders who want to start
+            </ButtonLink>
+          )
         }
       />
       <LinkTabs

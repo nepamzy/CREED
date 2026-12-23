@@ -9,18 +9,12 @@ import { distance } from '@/lib/shop-text'
 import { riderCustomerContact } from '@/server/modules/riders/contact'
 import type { Assignment } from '@/server/modules/riders/queries'
 import { Collect } from './collect'
+import { withArea } from '@/lib/place-words'
 import { Handoff } from './handoff'
 import { IAmThere, JobTrouble, StartTrip } from './job-actions'
 import { JobMap } from './job-map'
 
 const call = (phone: string) => `tel:${phone.replace(/[^0-9+]/g, '')}`
-/** The area is often in the shop's own words already. */
-const withArea = (place: string | null, area: string | null) =>
-  !place
-    ? area
-    : !area || place.toLowerCase().includes(area.toLowerCase())
-      ? place
-      : `${place}, ${area}`
 const STOPS = [
   { name: 'Collect', icon: 'store' as const },
   { name: 'Ride', icon: 'bike' as const },

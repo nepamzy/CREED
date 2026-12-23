@@ -7,7 +7,7 @@ import { Icon } from '@/components/ui/icons'
 import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
 import { lagosDateTime } from '@/lib/time'
-import { deadNotifications, jobHealth } from '@/server/modules/engagement/queries'
+import { failedMessages, jobHealth } from '@/server/modules/engagement/queries'
 
 export const metadata: Metadata = { title: 'Background work' }
 
@@ -16,21 +16,25 @@ const JOB: Record<string, { name: string; text: string }> = {
     name: 'Drop orders that nobody paid',
     text: 'The items go back on the shelf.',
   },
-  'process-notifications': {
+  'dispatch-notifications': {
     name: 'Send messages',
-    text: 'Emails and messages on the phone.',
-  },
-  'purge-location': {
-    name: 'Delete old routes of riders',
-    text: 'Creed keeps them only for a short time.',
+    text: 'Most go out at once. This sends what was left over.',
   },
   'settle-refunds': {
     name: 'Send money back',
     text: 'For orders that a shop did not answer or that were stopped.',
   },
+  birthdays: {
+    name: 'Say happy birthday',
+    text: 'With a gift, if you switched that on.',
+  },
   'cart-reminders': {
-    name: 'Reminders and birthdays',
-    text: 'Carts that were left, and good wishes.',
+    name: 'Remind people of their cart',
+    text: 'Only if you switched that on.',
+  },
+  'purge-location': {
+    name: 'Delete old routes of riders',
+    text: 'Creed keeps them only for a short time.',
   },
 }
 const TROUBLE: Record<string, string> = {
@@ -38,16 +42,21 @@ const TROUBLE: Record<string, string> = {
   stale: 'has not run for more than a day',
   last_run_failed: 'did not work the last time',
   repeated_failures: 'has failed several times today',
-  notifications_dead: 'has messages that could not be sent',
-  notifications_stuck: 'has messages that hang',
-  notifications_backlog: 'is behind with sending',
+  messages_failed: 'has messages that could not be sent',
+  messages_waiting: 'has messages that wait for more than a day',
   write_errors: 'could not write some messages',
+}
+const HOW = {
+  email: 'The email failed',
+  phone: 'The phone could not be reached',
+  both: 'Email and phone both failed',
 }
 
 export default async function Jobs() {
-  const [h, dead] = await Promise.all([jobHealth(), deadNotifications()])
+  const [h, lost] = await Promise.all([jobHealth(), failedMessages()])
   if (!h) return <ErrorState>This could not be read.</ErrorState>
-  const n = h.notifications as Record<string, number | null>
+  const m = h.messages
+  const count = (n: number) => n.toLocaleString('en-NG')
   const never = h.jobs.every((j) => j.last_run_at === null)
   return (
     <>
@@ -107,30 +116,26 @@ export default async function Jobs() {
       <Section id="messages" title="Messages to people">
         <Figures
           items={[
-            { label: 'Sent', value: Number(n.sent ?? 0).toLocaleString('en-NG') },
-            { label: 'Waiting', value: Number(n.pending ?? 0).toLocaleString('en-NG') },
-            { label: 'Could not be sent', value: Number(n.dead ?? 0).toLocaleString('en-NG') },
-            {
-              label: 'Not wanted',
-              value: Number(n.suppressed ?? 0).toLocaleString('en-NG'),
-              note: 'people switched them off',
-            },
+            { label: 'Emails sent', value: count(m.emailed), note: 'in 30 days' },
+            { label: 'Shown on a phone', value: count(m.pushed), note: 'in 30 days' },
+            { label: 'Waiting', value: count(m.waiting) },
+            { label: 'Could not be sent', value: count(m.failed), note: 'in 7 days' },
           ]}
         />
-        {dead.length > 0 && (
+        {lost.length > 0 && (
           <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
-            {dead.map((d) => (
+            {lost.map((d) => (
               <li
                 key={d.id}
                 className="flex flex-wrap items-center justify-between gap-3 border-line px-4 py-3 not-first:border-t sm:px-5"
               >
                 <span className="min-w-0">
-                  <span className="block font-semibold">{lagosDateTime(d.created_at)}</span>
-                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">
-                    Tried {d.attempts} times. {d.last_error ?? ''}
+                  <span className="block font-semibold">{d.title}</span>
+                  <span className="block text-sm text-muted">
+                    To {d.who ?? 'someone'}, {lagosDateTime(d.created_at)}. {HOW[d.how]}.
                   </span>
                 </span>
-                {d.eligible && <TryAgain outboxId={d.id} />}
+                <TryAgain messageId={d.id} />
               </li>
             ))}
           </ul>

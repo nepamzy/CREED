@@ -119,7 +119,7 @@ export function OpenCaseForm({ orderId, existing }: { orderId: string; existing:
 
 export function StatementForm({ caseId, staff }: { caseId: string; staff?: boolean }) {
   return (
-    <ActionForm action={addStatementAction} submitLabel="Send" pendingLabel="Sending…">
+    <ActionForm action={addStatementAction} submitLabel="Send" pendingLabel="Sending…" announce>
       <input type="hidden" name="caseId" value={caseId} />
       <Textarea label="Write something" name="body" required minLength={3} maxLength={1000} />
       {staff && <Checkbox label="Only a note for staff, nobody else reads it" name="internal" />}

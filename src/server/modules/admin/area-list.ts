@@ -20,12 +20,19 @@ export function readAreaList(raw: string, zone = ''): AreaList {
       .filter(Boolean)
     if (parts.length === 0) return
     if (/^(name|area|place)$/i.test(parts[0]!)) return // the titles of a sheet
-    const lng = number(parts.at(-1))
-    const lat = number(parts.at(-2))
-    const name = parts[0]!
-    const own = parts.slice(1, -2).join(' ')
-    const z = (own || zone).trim()
-    if (parts.length < 3 || lat === null || lng === null || name.length < 2 || z.length < 2)
+    // the two numbers may stand anywhere on the line; the first words are the name, the next ones the part of Kaduna
+    const spot = parts.map(number).filter((n) => n !== null)
+    const words = parts.filter((p) => number(p) === null)
+    const name = words[0] ?? ''
+    const z = (words.slice(1).join(' ') || zone).trim()
+    const [lat, lng] = spot
+    if (
+      spot.length !== 2 ||
+      lat === undefined ||
+      lng === undefined ||
+      name.length < 2 ||
+      z.length < 2
+    )
       out.bad.push({ line, text: text.trim().slice(0, 80) })
     else out.rows.push({ line, name: name.slice(0, 60), zone: z.slice(0, 40), lat, lng })
   })

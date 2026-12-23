@@ -66,9 +66,11 @@ const people = {
   customer: await person('customer', 'Aisha Bello', null),
   admin: await person('admin', 'Creed Admin', 'platform_admin'),
   support: await person('support', 'Creed Support', 'support_agent'),
+  money: await person('money', 'Creed Accounts', 'finance_admin'),
 }
 await notCustomer(people.admin)
 await notCustomer(people.support)
+await notCustomer(people.money)
 
 const area = async (name) =>
   one(`select id, lat, lng from public.areas where name = $1 and zone <> 'Zaria'`, [name])
@@ -343,7 +345,7 @@ async function as(id, sql, args = []) {
     throw e
   }
 }
-async function buy(who, slug, place, street, landmark, note = null) {
+async function buy(who, slug, place, street, landmark, note = null, atDoor = true) {
   const own = items.filter((x) => x.shop.slug === slug && x.plain && x.kobo <= 1500000)
   const a = await area(place)
   const { id } = await one(
@@ -361,10 +363,10 @@ async function buy(who, slug, place, street, landmark, note = null) {
     await as(buyers[who], `select public.cart_add_item($1, 1, null, false)`, [x.id])
   const { made } = await as(
     buyers[who],
-    `select public.create_orders($1::jsonb, $2, $3, true, $4) as made`,
-    [JSON.stringify({ [own[0].vendor]: 'delivery' }), id, `demo-${randomUUID()}`, note],
+    `select public.create_orders($1::jsonb, $2, $3, $5, $4) as made`,
+    [JSON.stringify({ [own[0].vendor]: 'delivery' }), id, `demo-${randomUUID()}`, note, atDoor],
   )
-  return { id: made.orders[0].id, owner: own[0].owner }
+  return { id: made.orders[0].id, owner: own[0].owner, checkout: made.checkout_id }
 }
 const step = (o, action) =>
   as(o.owner, `select public.vendor_transition_order($1, $2)`, [o.id, action])
@@ -435,6 +437,139 @@ await as(
   `select public.rider_start_route((select id from public.delivery_assignments where order_id = $1))`,
   [riding.id],
 )
+
+// ---- one order that was paid online: the only kind whose money can go back through Paystack ---------------------------------
+const online = await buy(
+  1,
+  'kawo-phone-corner',
+  'Television',
+  '3 Church Road',
+  'Opposite the clinic',
+  null,
+  false,
+)
+const bill = (
+  await as(buyers[1], `select public.payment_prepare_checkout($1) as bill`, [online.checkout])
+).bill
+await q(`select public.payment_apply_event($1, 'charge.success', $2, $3, 'NGN', '{}')`, [
+  `demo-${randomUUID()}`,
+  bill.reference,
+  bill.amount_kobo,
+])
+
+// ---- everything that waits for the people who run Creed ---------------------------------------------------------------------
+people.newshop = await person('newshop', 'Hauwa Garba', null)
+await as(
+  people.newshop,
+  `select public.submit_vendor_application($1, $2, $3, $4, $5, true, $6, null, $7, 'creed')`,
+  [
+    'Hauwa Fabrics',
+    '08035550142',
+    await category('fabrics'),
+    'Ankara, lace and shadda by the yard. We also sew on order.',
+    'Shop 14, first floor, Central Market',
+    [await category('tailoring')],
+    (await area('City Centre and Central Market')).id,
+  ],
+)
+people.newrider = await person('newrider', 'Musa Danjuma', null)
+await as(
+  people.newrider,
+  `select public.submit_rider_application($1, $2, $3, true, 'motorcycle', $4, $5)`,
+  [
+    'Musa Danjuma',
+    '08065550173',
+    'I know Kawo and Malali well.',
+    'KDA 482 QA',
+    (await area('Kawo')).id,
+  ],
+)
+for (const [name, place, words, lat, lng] of [
+  ['Main gate', 'AFIT and NAF Base', 'Wait at the visitors’ bench.', 0.001, 0.0012],
+  [
+    'Central Market, bank side',
+    'City Centre and Central Market',
+    'By the row of cash machines.',
+    -0.0011,
+    0.0008,
+  ],
+]) {
+  const a = await area(place)
+  const { id } = await as(
+    people.admin,
+    `select public.delivery_point_upsert(null, $1, $2, true, 0, $3) as id`,
+    [name, words, a.id],
+  )
+  await as(people.admin, `select public.delivery_point_set_geo($1, $2, $3, 60, true)`, [
+    id,
+    a.lat + lat,
+    a.lng + lng,
+  ])
+}
+for (const [name, subject, message, hours] of [
+  [
+    'Binta Sule',
+    'Do you deliver to Zaria?',
+    'Good morning. I live in Samaru. Can the shops in Kaduna send things to me, and what does it cost?',
+    5,
+  ],
+  [
+    'Emeka Nwosu',
+    'I want to sell in bulk',
+    'We sell cement and iron rods from a warehouse in Kakuri. Can a customer order fifty bags at once?',
+    28,
+  ],
+])
+  await q(
+    `insert into public.contact_messages (name, email, subject, message, created_at) values ($1, $2, $3, $4, now() - make_interval(hours => $5))`,
+    [name, `${name.split(' ')[0].toLowerCase()}@example.com`, subject, message, hours],
+  )
+const latest = (n, shop) =>
+  one(
+    `select o.id, o.customer_id from public.orders o join public.vendors v on v.id = o.vendor_id
+      where v.slug = $2 and o.status = 'COMPLETED' and not exists (select 1 from public.support_cases c where c.order_id = o.id)
+      order by o.created_at desc offset $1 limit 1`,
+    [n, shop],
+  )
+const missing = await latest(0, 'kawo-phone-corner')
+await as(missing.customer_id, `select public.open_support_case($1, 'missing_item', $2, $3)`, [
+  missing.id,
+  'The charger was not in the bag. I only saw it when the rider had left.',
+  randomUUID(),
+])
+const report = await one(`select id from public.support_cases where order_id = $1`, [missing.id])
+await as(
+  (await one(`select owner_id from public.vendors where slug = 'kawo-phone-corner'`)).owner_id,
+  `select public.case_add_statement($1, $2, false)`,
+  [report.id, 'We packed both items. Our camera shows the bag before it was closed.'],
+)
+const back = await latest(0, 'zainab-style-house')
+const wrong = await one(`select id from public.order_items where order_id = $1 limit 1`, [back.id])
+await as(back.customer_id, `select public.customer_request_return($1, $2::jsonb, $3, $4)`, [
+  back.id,
+  JSON.stringify([{ order_item_id: wrong.id, quantity: 1 }]),
+  'It is too small. The label says 40, but it fits like 38.',
+  randomUUID(),
+])
+const said = await one(
+  `select r.id, v.owner_id from public.reviews r join public.vendors v on v.id = r.vendor_id where r.status = 'published' and r.comment is not null order by r.rating, r.created_at desc limit 1`,
+)
+await as(said.owner_id, `select public.report_review($1, 'off_topic', $2)`, [
+  said.id,
+  'This is about another shop. They never bought from us.',
+])
+await as(
+  people.rider,
+  `select public.rider_report_issue((select id from public.delivery_assignments where order_id = $1), 'blocked_route', $2)`,
+  [riding.id, 'The road by the bridge is closed. I am going around, it takes ten minutes more.'],
+)
+await as(people.customer, `select public.submit_data_request('access', $1)`, [
+  'Please send me everything you know about me.',
+])
+await as(people.admin, `select public.admin_give_credit($1, 100000, $2)`, [
+  people.customer,
+  'Sorry for the late delivery last week',
+])
 
 if (!process.env.DEMO_ALWAYS_OPEN)
   for (const s of SHOPS)

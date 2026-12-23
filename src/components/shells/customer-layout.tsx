@@ -5,6 +5,7 @@ import { signedInEmail } from '@/server/modules/identity-and-access/session'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 import { AppShell } from './app-shell'
 import { ADMIN_NAV, RIDER_NAV, VENDOR_NAV } from './nav-config'
+import { navFor } from './nav-for'
 import { StoreShell, Wrap } from './store-shell'
 
 /**
@@ -18,7 +19,8 @@ export async function CustomerLayout({
   prefix: string
   children: ReactNode
 }) {
-  const experience = experienceOf(await enforceRoutePolicy(prefix))
+  const me = await enforceRoutePolicy(prefix)
+  const experience = experienceOf(me)
   if (experience === 'customer')
     return (
       <StoreShell>
@@ -34,7 +36,7 @@ export async function CustomerLayout({
       <AppShell
         name="Creed administration"
         signedInAs={email}
-        items={ADMIN_NAV}
+        items={navFor(ADMIN_NAV, me.roles)}
         moreHref="/admin/menu"
         theme="admin"
       >

@@ -82,11 +82,14 @@ export function DataTable<T>({
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1">
               {rest
                 .filter((c) => c.header && !c.hideOnPhone)
+                .map((c) => ({ ...c, value: c.cell(r) }))
+                // a block needs no line for something that is not there
+                .filter((c) => c.value !== null && c.value !== undefined && c.value !== '')
                 .map((c) => (
                   <div key={c.header} className="contents">
                     <dt className="text-sm text-muted">{c.header}</dt>
                     <dd className={cn('text-right [overflow-wrap:anywhere]', c.align && 'nums')}>
-                      {c.cell(r)}
+                      {c.value}
                     </dd>
                   </div>
                 ))}

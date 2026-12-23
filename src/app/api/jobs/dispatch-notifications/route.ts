@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
+import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { drainNotifications } from '@/server/modules/engagement/dispatch'
 
 export const dynamic = 'force-dynamic'
@@ -17,5 +18,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
   const r = await drainNotifications(40)
+  await createSupabaseServiceClient().rpc('record_job_run', {
+    p_job: 'dispatch-notifications',
+    p_ok: r.failed === 0,
+    p_detail: {},
+  })
   return NextResponse.json({ ok: true, ...r })
 }

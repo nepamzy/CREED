@@ -276,6 +276,39 @@ export async function getHandoverEvidence(orderId: string) {
   } | null
 }
 
+/** The same for the people of Creed who may look at signatures. The database writes down that they did. */
+export async function staffHandoverEvidence(
+  orderId: string,
+): Promise<Awaited<ReturnType<typeof getHandoverEvidence>>> {
+  const sb = await createSupabaseServerClient()
+  const { data } = await sb.rpc('staff_get_delivery_proof', {
+    p_order: orderId,
+    p_purpose: 'Opened the receipt of the order',
+    p_include_signature: true,
+  })
+  const e = data as {
+    found: boolean
+    kind: 'pickup' | 'delivery'
+    method: 'drawn' | 'typed_acknowledgement' | 'qr'
+    recipient: string
+    completed_at: string
+    arrival_detected_at: string | null
+    signature_png_base64: string | null
+  } | null
+  if (!e?.found) return null
+  return {
+    recipient_name: e.recipient,
+    signature_png: e.signature_png_base64
+      ? `\\x${Buffer.from(e.signature_png_base64, 'base64').toString('hex')}`
+      : null,
+    completed_at: e.completed_at,
+    capture_method: e.method,
+    typed_text: null,
+    evidence_kind: e.kind,
+    arrival_detected_at: e.arrival_detected_at,
+  }
+}
+
 export async function listPaymentTransactions(orderId: string) {
   const sb = await createSupabaseServerClient()
   const { data } = await sb

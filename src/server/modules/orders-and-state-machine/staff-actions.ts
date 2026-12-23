@@ -98,13 +98,21 @@ export async function stopOrderAction(_p: ActionState, fd: FormData): Promise<Ac
   const back = paid > 0 ? await startAutoRefund(orderId) : null
   refresh()
   if (!back) return done('The order is stopped. Nothing had been paid for it.')
-  if (back === 'refunded')
-    return done(`The order is stopped and ${formatNaira(paid)} went back to the customer.`)
+  // part of the money may have gone back before: say what goes back now
+  const { data: money } = await sb
+    .from('refunds')
+    .select('amount_kobo, source')
+    .eq('order_id', orderId)
+    .eq('source', 'auto')
+    .order('created_at', { ascending: false })
+    .limit(1)
+  const now = formatNaira(Number(money?.[0]?.amount_kobo ?? paid))
+  if (back === 'refunded') return done(`The order is stopped and ${now} went back to the customer.`)
   if (back === 'failed' || back === 'unavailable')
     return done(
-      `The order is stopped, but the ${formatNaira(paid)} did not go back. Use “Send money back” on this page.`,
+      `The order is stopped, but the money did not go back. Use “Send money back” on this page.`,
     )
-  return done(`The order is stopped and ${formatNaira(paid)} is on its way back to the customer.`)
+  return done(`The order is stopped and ${now} is on its way back to the customer.`)
 }
 
 export async function finishOrderAction(_p: ActionState, fd: FormData): Promise<ActionState> {

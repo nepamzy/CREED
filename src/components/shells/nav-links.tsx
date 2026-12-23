@@ -1,6 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useEffect, useRef } from 'react'
 import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
 import type { NavItem } from './nav-config'
@@ -29,6 +30,17 @@ export function SidebarNav({
 }) {
   const path = usePathname()
   const t = SHELL_THEMES[theme]
+  const menu = useRef<HTMLElement>(null)
+  // a long menu scrolls by itself: bring the entry of this page into view, without moving the page
+  useEffect(() => {
+    const here = menu.current?.querySelector<HTMLElement>('[aria-current="page"]')
+    const box = menu.current?.closest<HTMLElement>('[data-menu-scroll]')
+    if (!here || !box) return
+    const a = here.getBoundingClientRect()
+    const b = box.getBoundingClientRect()
+    if (a.top < b.top + 8) box.scrollTop -= b.top - a.top + 40
+    else if (a.bottom > b.bottom - 8) box.scrollTop += a.bottom - b.bottom + 40
+  }, [path])
   const groups: { name?: string; items: NavItem[] }[] = []
   for (const i of items) {
     const last = groups[groups.length - 1]
@@ -36,7 +48,7 @@ export function SidebarNav({
     else groups.push({ name: i.group, items: [i] })
   }
   return (
-    <nav aria-label="Main" className="space-y-4">
+    <nav ref={menu} aria-label="Main" className="space-y-4">
       {groups.map((g, gi) => (
         <div key={`${g.name ?? 'all'}-${gi}`}>
           {g.name && <p className={cn('mb-1 px-3 text-sm font-semibold', t.label)}>{g.name}</p>}

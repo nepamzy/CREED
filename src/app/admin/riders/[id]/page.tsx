@@ -11,20 +11,25 @@ import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Figures } from '@/components/ui/figures'
 import { Section } from '@/components/ui/section'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { SettingRow } from '@/components/vendor/setting-row'
 import { formatNaira } from '@/lib/money'
 import { VEHICLE_WORDS, releaseWords } from '@/lib/staff-words'
 import { lagosDate, lagosDateTime, lagosTime } from '@/lib/time'
 import { getRiderDetail } from '@/server/modules/admin/queries'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Rider' }
 
 export default async function RiderPage({ params }: { params: Promise<{ id: string }> }) {
-  const r = await getRiderDetail((await params).id)
+  const [r, me] = await Promise.all([getRiderDetail((await params).id), loadPrincipal()])
   if (!r) notFound()
+  const admin = me.roles.includes('platform_admin')
   const stopped = r.status === 'suspended'
+  const carrying = r.trips.filter((t) => t.status !== 'completed' && t.status !== 'released').length
   return (
     <>
+      <OpenFromAddress />
       <PageHeader
         breadcrumbs={[{ label: 'Riders', href: '/admin/riders' }, { label: r.name }]}
         title={r.name}
@@ -34,12 +39,16 @@ export default async function RiderPage({ params }: { params: Promise<{ id: stri
             .join(', ') || undefined
         }
         actions={
-          <Badge tone={stopped ? 'danger' : r.working ? 'success' : 'neutral'}>
+          <Badge tone={stopped ? 'danger' : carrying ? 'info' : r.working ? 'success' : 'neutral'}>
             {stopped
               ? 'Stopped'
-              : r.working
-                ? `Working${r.working_since ? ` since ${lagosTime(r.working_since)}` : ''}`
-                : 'Off'}
+              : carrying
+                ? carrying === 1
+                  ? 'Has a delivery'
+                  : `Has ${carrying} deliveries`
+                : r.working
+                  ? `Working${r.working_since ? ` since ${lagosTime(r.working_since)}` : ''}`
+                  : 'Off'}
           </Badge>
         }
       />
@@ -96,58 +105,62 @@ export default async function RiderPage({ params }: { params: Promise<{ id: stri
               </ul>
             )}
           </Section>
-          <Section id="do" title="What you can do">
-            <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
-              {!stopped && (
-                <SettingRow
-                  id="pool"
-                  icon="bike"
-                  title="Who they ride for"
-                  value={
-                    r.in_pool
-                      ? r.shop
-                        ? `Creed and ${r.shop.name}`
-                        : 'Creed'
-                      : `Only ${r.shop?.name ?? 'their shop'}`
-                  }
-                >
-                  <div className="space-y-4">
-                    <p>
-                      {r.in_pool
-                        ? 'They get deliveries from every shop that uses Creed’s riders, and Creed pays them.'
-                        : 'They came with a shop’s code. They only get that shop’s own deliveries, and the shop pays them.'}
-                    </p>
-                    {r.in_pool && !r.shop ? (
-                      <p className="text-muted">
-                        They do not belong to a shop. To stop their deliveries, use “Stop this
-                        rider”.
+          {(admin || r.pay) && (
+            <Section id="do" title="What you can do">
+              <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+                {admin && !stopped && (
+                  <SettingRow
+                    id="pool"
+                    icon="bike"
+                    title="Who they ride for"
+                    value={
+                      r.in_pool
+                        ? r.shop
+                          ? `Creed and ${r.shop.name}`
+                          : 'Creed'
+                        : `Only ${r.shop?.name ?? 'their shop'}`
+                    }
+                  >
+                    <div className="space-y-4">
+                      <p>
+                        {r.in_pool
+                          ? 'They get deliveries from every shop that uses Creed’s riders, and Creed pays them.'
+                          : 'They came with a shop’s code. They only get that shop’s own deliveries, and the shop pays them.'}
                       </p>
-                    ) : (
-                      <RiderPool riderId={r.id} inPool={r.in_pool} />
-                    )}
-                  </div>
-                </SettingRow>
-              )}
-              {r.pay && (
-                <SettingRow
-                  id="correct"
-                  icon="naira"
-                  title="Add or take off money"
-                  value="A bonus, or a mistake put right"
-                >
-                  <CorrectPayForm id={r.id} />
-                </SettingRow>
-              )}
-              <SettingRow
-                id="status"
-                icon="lock"
-                title={stopped ? 'Let them ride again' : 'Stop this rider'}
-                value={stopped ? 'They cannot work now' : 'When customers or shops complain'}
-              >
-                <RiderStatus riderId={r.id} stopped={stopped} />
-              </SettingRow>
-            </div>
-          </Section>
+                      {r.in_pool && !r.shop ? (
+                        <p className="text-muted">
+                          They do not belong to a shop. To stop their deliveries, use “Stop this
+                          rider”.
+                        </p>
+                      ) : (
+                        <RiderPool riderId={r.id} inPool={r.in_pool} />
+                      )}
+                    </div>
+                  </SettingRow>
+                )}
+                {r.pay && (
+                  <SettingRow
+                    id="correct"
+                    icon="naira"
+                    title="Add or take off money"
+                    value="A bonus, or a mistake put right"
+                  >
+                    <CorrectPayForm id={r.id} />
+                  </SettingRow>
+                )}
+                {admin && (
+                  <SettingRow
+                    id="status"
+                    icon="lock"
+                    title={stopped ? 'Let them ride again' : 'Stop this rider'}
+                    value={stopped ? 'They cannot work now' : 'When customers or shops complain'}
+                  >
+                    <RiderStatus riderId={r.id} stopped={stopped} />
+                  </SettingRow>
+                )}
+              </div>
+            </Section>
+          )}
         </div>
         <div className="space-y-6">
           <Card>
@@ -171,13 +184,15 @@ export default async function RiderPage({ params }: { params: Promise<{ id: stri
                 ['Rides since', lagosDate(r.created_at)],
                 [
                   'Account',
-                  <Link
-                    key="a"
-                    href={`/admin/users/${r.id}`}
-                    className="text-brand-700 hover:underline"
-                  >
-                    Open
-                  </Link>,
+                  admin && (
+                    <Link
+                      key="a"
+                      href={`/admin/users/${r.id}`}
+                      className="text-brand-700 hover:underline"
+                    >
+                      See the account
+                    </Link>
+                  ),
                 ],
               ]}
             />

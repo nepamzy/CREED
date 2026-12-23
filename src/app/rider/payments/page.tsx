@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { BankCard } from '@/components/domain/bank-account'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
@@ -31,6 +32,7 @@ export default async function RiderPayments() {
   if (!me.in_pool && pay.total_kobo === 0)
     return (
       <>
+        <OpenFromAddress />
         <PageHeader title="My pay" />
         <EmptyState
           icon="store"

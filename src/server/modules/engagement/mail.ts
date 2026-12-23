@@ -1,5 +1,6 @@
 import 'server-only'
 import { logger } from '@/lib/logger'
+import { brevoUrl } from './brevo'
 import type { RenderedEmail } from './email-templates'
 
 /**
@@ -13,7 +14,6 @@ export type MailResult = 'sent' | 'disabled' | 'failed'
 export type MailOutcome = { result: MailResult; status?: number; reason?: string }
 
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/
-const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
 const CONTROL = /[\u0000-\u001f\u007f]+/g
 
 export function mailConfig(
@@ -23,8 +23,7 @@ export function mailConfig(
   const from = (env.MAIL_FROM ?? '').trim()
   if (apiKey.length < 20 || !EMAIL.test(from)) return null
   const replyTo = (env.MAIL_REPLY_TO ?? '').trim()
-  const fromName =
-    (env.MAIL_FROM_NAME ?? '').replace(CONTROL, ' ').trim().slice(0, 40) || 'Creed'
+  const fromName = (env.MAIL_FROM_NAME ?? '').replace(CONTROL, ' ').trim().slice(0, 40) || 'Creed'
   return { apiKey, from, fromName, replyTo: EMAIL.test(replyTo) ? replyTo : from }
 }
 
@@ -52,7 +51,7 @@ export async function sendMailDetailed(
     const config = deps.config === undefined ? mailConfig() : deps.config
     if (!config) return { result: 'disabled' }
     if (!EMAIL.test(to)) return { result: 'failed', reason: 'invalid recipient address' }
-    const res = await (deps.fetchImpl ?? fetch)(BREVO_URL, {
+    const res = await (deps.fetchImpl ?? fetch)(brevoUrl(), {
       method: 'POST',
       headers: {
         'api-key': config.apiKey,

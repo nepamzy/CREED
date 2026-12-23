@@ -441,7 +441,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               },
             ]}
           />
-          {!unpaid && !['CANCELLED', 'REFUNDED', 'REFUND_PENDING'].includes(order.status) && (
+          {(paid || (!unpaid && order.status !== 'CANCELLED')) && (
             <a
               href={`/orders/${order.id}/receipt`}
               className="touch-target flex items-center justify-center gap-2 rounded-[var(--radius-control)] font-bold text-brand-700 hover:bg-brand-50"

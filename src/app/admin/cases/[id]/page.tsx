@@ -40,6 +40,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const open = ['open', 'under_review'].includes(c.status)
   const canPay = more?.money != null && more.money.left_kobo > 0 && c.status !== 'closed'
   const balance = balances ?? []
+  const phone = more ? readField(more.customer.phone_cipher) : null
   return (
     <>
       <PageHeader
@@ -188,7 +189,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
                 rows={[
                   [
                     more.customer.name ?? 'The customer',
-                    <Phone key="c" n={readField(more.customer.phone_cipher)} />,
+                    phone ? <Phone key="c" n={phone} /> : 'No phone number',
                   ],
                   [more.shop.name, more.shop.phone && <Phone key="s" n={more.shop.phone} />],
                   ...more.trips

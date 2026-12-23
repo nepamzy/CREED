@@ -17,7 +17,6 @@ const MUTED = hex('6a5460')
 const LINE = hex('ecdfe5')
 const CUKE = hex('cdf58f')
 const LEAF = hex('1d7a3a')
-const PAPER = hex('fbf6f8')
 const NOTE = hex('fff2cc')
 const WHITE = rgb(1, 1, 1)
 
@@ -27,6 +26,17 @@ const M = 44
 const R = W - M
 /** the width of the logo in its own drawing units */
 const LOGO_UNITS = 3701
+
+/** the customer has it, whatever happened afterwards */
+const THERE = [
+  'DELIVERED',
+  'COMPLETED',
+  'DISPUTED',
+  'RETURN_REQUESTED',
+  'RETURN_IN_PROGRESS',
+  'RETURNED_TO_VENDOR',
+  'PARTIALLY_REFUNDED',
+]
 
 const PLAIN: Record<string, string> = {
   '’': "'",
@@ -82,6 +92,9 @@ export async function buildReceiptPdf(a: {
 }): Promise<Uint8Array> {
   const o = a.order
   const delivery = o.fulfilment === 'delivery'
+  const ev = a.evidence
+  const there = !!ev || THERE.includes(o.status)
+  const stopped = ['CANCELLED', 'REFUND_PENDING', 'REFUNDED'].includes(o.status)
   const doc = await PDFDocument.create()
   doc.setTitle(`Creed receipt ${o.order_number}`)
   doc.setAuthor('Creed')
@@ -171,7 +184,7 @@ export async function buildReceiptPdf(a: {
   fact('Ordered', lagosDateTime(o.created_at), half, wide)
   y -= 42
   fact(
-    delivery ? 'Brought to' : 'Collected at',
+    delivery ? (stopped ? 'Was going to' : there ? 'Brought to' : 'Goes to') : 'Collected at',
     (delivery ? o.delivery_point_label : o.pickup_location_snapshot) ?? o.vendor_name,
     M,
     wide,
@@ -216,6 +229,14 @@ export async function buildReceiptPdf(a: {
   naira(o.total_kobo, R - 12, y - 32, { f: bold, size: 19 })
   y -= 74
 
+  if (stopped) {
+    need(30)
+    text(orderStage({ status: o.status, fulfilment: o.fulfilment }).title, bx - 14, y, {
+      f: bold,
+      size: 11.5,
+    })
+    y -= 20
+  }
   for (const b of a.back ?? []) {
     need(24)
     text(`Went back to you on ${lagosDateTime(b.created_at)}`, bx - 14, y, {
@@ -227,7 +248,6 @@ export async function buildReceiptPdf(a: {
   }
 
   // who signed for it
-  const ev = a.evidence
   if (ev) {
     const drawn = ev.method === 'drawn' && ev.signaturePng
     need(drawn ? 190 : 104)
@@ -248,7 +268,15 @@ export async function buildReceiptPdf(a: {
       try {
         const img = await doc.embedPng(ev.signaturePng!)
         const k = Math.min(230 / img.width, 84 / img.height)
-        page.drawRectangle({ x: M, y: y - 100, width: 262, height: 108, color: PAPER })
+        page.drawRectangle({
+          x: M,
+          y: y - 100,
+          width: 262,
+          height: 108,
+          color: WHITE,
+          borderColor: LINE,
+          borderWidth: 1,
+        })
         page.drawImage(img, {
           x: M + 16,
           y: y - 88 + (84 - img.height * k) / 2,

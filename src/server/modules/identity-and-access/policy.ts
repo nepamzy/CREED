@@ -126,10 +126,17 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
   },
   { prefix: '/admin/roles', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/applications', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
-  { prefix: '/admin/vendors', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  // everybody on the team may look a shop or a rider up; what they may change there is decided on the page and in the database
+  {
+    prefix: '/admin/vendors',
+    requirement: { roles: ['platform_admin', 'support_agent', 'finance_admin'], aal: 'aal2' },
+  },
   { prefix: '/admin/delivery-points', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/categories', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
-  { prefix: '/admin/riders', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  {
+    prefix: '/admin/riders',
+    requirement: { roles: ['platform_admin', 'support_agent', 'finance_admin'], aal: 'aal2' },
+  },
   { prefix: '/admin/invites', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/delivery-locations', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   {

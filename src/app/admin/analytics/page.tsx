@@ -53,7 +53,8 @@ export default async function Visits({
           {
             label: 'New accounts',
             value: count(a.new_users),
-            note: `${pct(a.new_users, a.visits)} of visits`,
+            // visits are counted without cookies, so on a small site there can be more accounts than visits
+            note: a.new_users <= a.visits ? `${pct(a.new_users, a.visits)} of visits` : undefined,
           },
           {
             label: 'Put Creed on their phone',

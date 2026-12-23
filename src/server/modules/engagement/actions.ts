@@ -4,6 +4,7 @@ import { refresh, revalidatePath, updateTag } from 'next/cache'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { drainNotifications } from './dispatch'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
@@ -135,24 +136,17 @@ export async function unhideReviewAction(_p: ActionState, fd: FormData): Promise
   return done('Everybody can see the review again.')
 }
 
-export async function requeueNotificationAction(
-  _p: ActionState,
-  fd: FormData,
-): Promise<ActionState> {
-  const id = text(fd, 'outboxId', 40)
-  if (!uuid.safeParse(id).success) return failed('That notification was not found.')
+export async function sendMessageAgainAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, 'messageId', 40)
+  if (!uuid.safeParse(id).success) return failed('That message was not found.')
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('admin_requeue_notification', {
-    p_outbox: id,
-    p_reason: text(fd, 'reason', 500) || 'Tried again from the settings page',
-  })
-  if (error) return dbFailed(error, 'It could not be tried again.')
+  const { error } = await sb.rpc('admin_retry_message', { p_message: id })
+  if (error) return dbFailed(error, 'It could not be sent again.')
+  await drainNotifications(20)
   refresh()
-  const r = data as { requeued?: boolean; blocked_by?: string } | null
-  if (!r?.requeued) return failed('This one cannot be sent again.')
-  return done('It is tried again within a few minutes.')
+  return done('We tried it again. If it is still in the list, it did not work.')
 }
 
 export async function setSettingAction(_p: ActionState, fd: FormData): Promise<ActionState> {

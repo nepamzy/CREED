@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger'
 import { formatNaira } from '@/lib/money'
 import { renderEmail } from '@/server/modules/engagement/email-templates'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { brevoUrl } from './brevo'
 
 /**
  * Operator alert e-mails: a short plain-text message to the platform owner for each important event
@@ -37,7 +38,6 @@ export type AdminAlertConfig = { apiKey: string; to: string; from: string; fromN
 export type AdminAlertResult = 'sent' | 'disabled' | 'capped' | 'failed'
 
 const EMAIL = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/
-const BREVO_URL = 'https://api.brevo.com/v3/smtp/email'
 const DAILY_CAP = 200
 /** Payment outcomes worth an e-mail; duplicates, ignored and out-of-order events are not. */
 const PAYMENT_OUTCOMES = new Set([
@@ -108,8 +108,10 @@ export function buildAdminAlert(
       break
     case 'order_placed':
       subject = '[Creed] New order placed'
-      lines.push(`Order id: ${ident(event.orderId, 40)}`, 'Status: waiting for payment.')
-      link = '/admin/payments'
+      lines.push('Open it to see the shop, the customer and what was ordered.')
+      link = /^[0-9a-f-]{36}$/i.test(event.orderId)
+        ? `/admin/orders/${event.orderId}`
+        : '/admin/orders'
       break
     case 'payment':
       subject = '[Creed] Payment update'
@@ -223,7 +225,7 @@ export async function sendAdminAlert(
       event,
       deps.siteUrl ?? process.env.SITE_URL ?? 'http://localhost:3000',
     )
-    const res = await (deps.fetchImpl ?? fetch)(BREVO_URL, {
+    const res = await (deps.fetchImpl ?? fetch)(brevoUrl(), {
       method: 'POST',
       headers: {
         'api-key': config.apiKey,

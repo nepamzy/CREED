@@ -32,7 +32,7 @@ const auth = { authorization: `Bearer ${secret()}` }
 
 // Proposed cadences (seconds). A proposal for the owner, not a decision.
 const JOBS = [
-  { name: 'process-notifications', every: 60 },
+  { name: 'dispatch-notifications', every: 60 },
   { name: 'expire-orders', every: 300 },
   { name: 'purge-location', every: 3600 },
 ]

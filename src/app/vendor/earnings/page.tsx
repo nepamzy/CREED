@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { BankCard } from '@/components/domain/bank-account'
 import { BarChart } from '@/components/ui/bar-chart'
 import { ButtonLink } from '@/components/ui/button'
@@ -44,6 +45,7 @@ export default async function Earnings() {
   const share = `${m.rates.commission_bps / 100}%`
   return (
     <>
+      <OpenFromAddress />
       <PageHeader title="Earnings" />
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section

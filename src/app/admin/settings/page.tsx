@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui/card'
 import type { IconName } from '@/components/ui/icons'
 import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { SettingRow } from '@/components/vendor/setting-row'
 import { formatNaira } from '@/lib/money'
 import { percent, shareOf, tripPriceKobo } from '@/lib/trip-price'
@@ -94,6 +95,7 @@ export default async function Settings() {
   }
   return (
     <>
+      <OpenFromAddress />
       <PageHeader
         title="Settings"
         subtitle="Tap one to see what it does and to change it. A change counts at once."
@@ -123,14 +125,14 @@ export default async function Settings() {
           <Section key={group} id={group} title={title}>
             {box}
             {group === 'money' && (
-              <p className="mt-3 rounded-[1.1rem] bg-surface px-4 py-3">
+              <p className="mt-3 rounded-[1.1rem] bg-brand-50 px-4 py-3">
                 From items for {formatNaira(1_000_000)} the shop gets{' '}
                 {formatNaira(1_000_000 - shareOf(1_000_000, commission))} and Creed keeps{' '}
                 {formatNaira(shareOf(1_000_000, commission))}, which is {percent(commission)}.
               </p>
             )}
             {group === 'delivery' && (
-              <div className="mt-3 rounded-[1.1rem] bg-surface px-4 py-3">
+              <div className="mt-3 rounded-[1.1rem] bg-brand-50 px-4 py-3">
                 <h3 className="font-bold">What a trip costs with these settings</h3>
                 <table className="mt-2 w-full text-left">
                   <thead className="text-sm text-muted">

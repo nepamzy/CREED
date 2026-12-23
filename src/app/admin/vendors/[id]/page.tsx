@@ -13,27 +13,32 @@ import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Figures } from '@/components/ui/figures'
 import { Section } from '@/components/ui/section'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { SettingRow } from '@/components/vendor/setting-row'
 import { formatNaira } from '@/lib/money'
+import { withArea } from '@/lib/place-words'
 import { lagosDate, lagosDateTime } from '@/lib/time'
 import { getShopDetail, listApplications } from '@/server/modules/admin/queries'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Shop' }
 
 export default async function ShopPage({ params }: { params: Promise<{ id: string }> }) {
-  const s = await getShopDetail((await params).id)
+  const [s, me] = await Promise.all([getShopDetail((await params).id), loadPrincipal()])
   if (!s) notFound()
+  const admin = me.roles.includes('platform_admin')
   const waiting =
-    s.status === 'pending'
+    admin && s.status === 'pending'
       ? (await listApplications('pending'))?.shops.find((a) => a.vendor_id === s.id)
       : undefined
   const rate = s.commission_bps ?? s.usual_commission_bps
   return (
     <>
+      <OpenFromAddress />
       <PageHeader
         breadcrumbs={[{ label: 'Shops', href: '/admin/vendors' }, { label: s.name }]}
         title={s.name}
-        subtitle={[s.place, s.area].filter(Boolean).join(', ') || undefined}
+        subtitle={withArea(s.place, s.area) ?? undefined}
         actions={
           <>
             <Badge
@@ -96,72 +101,74 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
           <Section id="orders" title="Latest orders">
             <OrderLines rows={s.recent} empty="No orders yet." />
           </Section>
-          <Section id="do" title="What you can do">
-            <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
-              <SettingRow
-                id="commission"
-                icon="coins"
-                title="Commission"
-                value={
-                  s.commission_bps === null
-                    ? `The usual ${rate / 100}%`
-                    : `Its own rate, ${rate / 100}%`
-                }
-              >
-                <CommissionForm
-                  key={String(s.commission_bps)}
-                  vendorId={s.id}
-                  own={s.commission_bps}
-                  usual={s.usual_commission_bps}
-                />
-              </SettingRow>
-              {s.pay && (
+          {admin && (
+            <Section id="do" title="What you can do">
+              <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
                 <SettingRow
-                  id="bank"
-                  icon="bank"
-                  title="Bank account"
+                  id="commission"
+                  icon="coins"
+                  title="Commission"
                   value={
-                    s.pay.bank
-                      ? `${s.pay.bank.bank_name}, ending in ${s.pay.bank.last4}`
-                      : 'None yet'
+                    s.commission_bps === null
+                      ? `The usual ${rate / 100}%`
+                      : `Its own rate, ${rate / 100}%`
                   }
                 >
-                  {s.pay.bank ? (
-                    <div className="space-y-4">
-                      <p>
-                        {s.pay.bank.name}, {s.pay.bank.bank_name}, ending in{' '}
-                        <span className="nums font-bold">{s.pay.bank.last4}</span>
-                      </p>
-                      <p className="text-muted">
-                        A shop can enter its account only once, so that nobody else can change it.
-                        If the owner needs another one, call them to be sure, then clear it here.
-                        They can enter it again.
-                      </p>
-                      <UnlockVendorBankForm vendorId={s.id} />
-                    </div>
+                  <CommissionForm
+                    key={String(s.commission_bps)}
+                    vendorId={s.id}
+                    own={s.commission_bps}
+                    usual={s.usual_commission_bps}
+                  />
+                </SettingRow>
+                {s.pay && (
+                  <SettingRow
+                    id="bank"
+                    icon="bank"
+                    title="Bank account"
+                    value={
+                      s.pay.bank
+                        ? `${s.pay.bank.bank_name}, ending in ${s.pay.bank.last4}`
+                        : 'None yet'
+                    }
+                  >
+                    {s.pay.bank ? (
+                      <div className="space-y-4">
+                        <p>
+                          {s.pay.bank.name}, {s.pay.bank.bank_name}, ending in{' '}
+                          <span className="nums font-bold">{s.pay.bank.last4}</span>
+                        </p>
+                        <p className="text-muted">
+                          A shop can enter its account only once, so that nobody else can change it.
+                          If the owner needs another one, call them to be sure, then clear it here.
+                          They can enter it again.
+                        </p>
+                        <UnlockVendorBankForm vendorId={s.id} />
+                      </div>
+                    ) : (
+                      <p>The owner has not added a bank account yet.</p>
+                    )}
+                  </SettingRow>
+                )}
+                <SettingRow
+                  id="status"
+                  icon="lock"
+                  title={s.status === 'suspended' ? 'Open the shop again' : 'Close the shop'}
+                  value={
+                    s.status === 'suspended'
+                      ? 'It is closed by Creed now'
+                      : 'When it breaks the rules or does not answer'
+                  }
+                >
+                  {s.status === 'pending' ? (
+                    <p>It is not open yet. Decide about its application above.</p>
                   ) : (
-                    <p>The owner has not added a bank account yet.</p>
+                    <ShopStatus vendorId={s.id} stopped={s.status === 'suspended'} />
                   )}
                 </SettingRow>
-              )}
-              <SettingRow
-                id="status"
-                icon="lock"
-                title={s.status === 'suspended' ? 'Open the shop again' : 'Close the shop'}
-                value={
-                  s.status === 'suspended'
-                    ? 'It is closed by Creed now'
-                    : 'When it breaks the rules or does not answer'
-                }
-              >
-                {s.status === 'pending' ? (
-                  <p>It is not open yet. Decide about its application above.</p>
-                ) : (
-                  <ShopStatus vendorId={s.id} stopped={s.status === 'suspended'} />
-                )}
-              </SettingRow>
-            </div>
-          </Section>
+              </div>
+            </Section>
+          )}
         </div>
         <div className="space-y-6">
           {s.pay && (
@@ -193,13 +200,17 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                 rows={[
                   [
                     'Name',
-                    <Link
-                      key="o"
-                      href={`/admin/users/${s.owner.id}`}
-                      className="text-brand-700 hover:underline"
-                    >
-                      {s.owner.name ?? s.owner.email}
-                    </Link>,
+                    admin ? (
+                      <Link
+                        key="o"
+                        href={`/admin/users/${s.owner.id}`}
+                        className="text-brand-700 hover:underline"
+                      >
+                        {s.owner.name ?? s.owner.email}
+                      </Link>
+                    ) : (
+                      (s.owner.name ?? s.owner.email)
+                    ),
                   ],
                   ['Phone', s.phone && <Phone key="p" n={s.phone} />],
                   ['Email', s.owner.email],

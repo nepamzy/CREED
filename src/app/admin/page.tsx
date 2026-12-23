@@ -6,12 +6,14 @@ import { TodayBoard } from '@/components/admin/today-board'
 import { ButtonLink } from '@/components/ui/button'
 import { Figures, type Figure } from '@/components/ui/figures'
 import { PageHeader } from '@/components/ui/card'
+import { mayOpen } from '@/components/shells/nav-for'
 import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { lagosDay } from '@/lib/time'
 import { adminToday } from '@/server/modules/admin/queries'
 import { adminOverview } from '@/server/modules/engagement/queries'
+import { checkAccess } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Today' }
 
@@ -23,7 +25,11 @@ const need = (n: number | undefined, one: string, many: string, href: string): N
 })
 
 export default async function AdminHome() {
-  const [t, o] = await Promise.all([adminToday(), adminOverview()])
+  const [t, o, { who: me }] = await Promise.all([
+    adminToday(),
+    adminOverview(),
+    checkAccess({ aal: 'aal2' }),
+  ])
   if (!t) return <ErrorState>Today’s numbers could not be read.</ErrorState>
   const w = o ?? {}
   const figures: Figure[] = [
@@ -65,7 +71,10 @@ export default async function AdminHome() {
         }))}
         goal={t.goal}
       />
-      <Figures items={figures} className="mt-6 lg:[&>div]:basis-[calc(33.33%-1px)]" />
+      <Figures
+        items={figures}
+        className={figures.length === 6 ? 'mt-6 lg:[&>div]:basis-[calc(33.33%-1px)]' : 'mt-6'}
+      />
 
       {t.stuck.length > 0 && (
         <Section
@@ -132,12 +141,12 @@ export default async function AdminHome() {
                 '/admin/data-requests',
               ),
               need(
-                w.notifications_dead,
+                w.messages_failed,
                 'message that could not be sent',
                 'messages that could not be sent',
                 '/admin/jobs',
               ),
-            ]}
+            ].filter((x) => mayOpen(x.href, me.roles))}
           />
         </Section>
         <Section

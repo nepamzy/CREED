@@ -10,6 +10,7 @@ import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { ADMIN_PAGE_SIZE, listShops, type ShopRow } from '@/server/modules/admin/queries'
 import { pageParam } from '@/server/modules/engagement/queries'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Shops' }
 
@@ -40,7 +41,10 @@ export default async function Shops({
   const q = (sp.q ?? '').trim().slice(0, 60)
   const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? 'all'
   const page = pageParam(sp.page)
-  const found = await listShops(q, tab === 'all' ? null : tab, page)
+  const [found, me] = await Promise.all([
+    listShops(q, tab === 'all' ? null : tab, page),
+    loadPrincipal(),
+  ])
   if (!found) return <ErrorState>The shops could not be read.</ErrorState>
   const { counts, rows } = found
   return (
@@ -49,9 +53,11 @@ export default async function Shops({
         title="Shops"
         subtitle="Sales and orders are of the last 30 days."
         actions={
-          <ButtonLink href="/admin/invites" variant="secondary">
-            Invite a shop
-          </ButtonLink>
+          me.roles.includes('platform_admin') && (
+            <ButtonLink href="/admin/invites" variant="secondary">
+              Invite a shop
+            </ButtonLink>
+          )
         }
       />
       <LinkTabs

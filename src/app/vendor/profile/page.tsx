@@ -17,6 +17,7 @@ import {
 } from '@/components/vendor/shop-settings'
 import { AUTO_READY_CHOICES } from '@/lib/auto-ready'
 import { formatNaira } from '@/lib/money'
+import { withArea } from '@/lib/place-words'
 import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { hoursByDay, WEEKDAYS } from '@/server/modules/vendors-and-catalogue/hours'
 import { shopSettings, shopTeam } from '@/server/modules/vendors-and-catalogue/shop-desk'
@@ -115,7 +116,7 @@ export default async function MyShop() {
             icon="pin"
             title="Where you are"
             value={
-              [shop.pickup_location_text, area].filter(Boolean).join(', ') +
+              (withArea(shop.pickup_location_text, area) ?? '') +
               (shop.lat === null ? '. Not on the map yet.' : '')
             }
           >

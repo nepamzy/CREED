@@ -41,6 +41,7 @@ export function MobileDrawer({
         onClose={() => setOpen(false)}
         onClick={(e) => e.target === ref.current && setOpen(false)}
         aria-label={`${name} menu`}
+        data-menu-scroll
         className={`on-dark m-0 h-dvh max-h-none w-[min(20rem,86vw)] max-w-none overflow-y-auto p-4 ${t.aside}`}
       >
         <div className="mb-4 flex items-center justify-between">

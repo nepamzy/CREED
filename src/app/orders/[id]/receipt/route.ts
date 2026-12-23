@@ -1,5 +1,9 @@
 import { checkAccess } from '@/server/modules/identity-and-access/guard'
-import { getHandoverEvidence, getOrder } from '@/server/modules/orders-and-state-machine/queries'
+import {
+  getHandoverEvidence,
+  getOrder,
+  staffHandoverEvidence,
+} from '@/server/modules/orders-and-state-machine/queries'
 import { paystackIsLive } from '@/lib/env'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { buildReceiptPdf } from '@/server/modules/orders-and-state-machine/receipt'
@@ -10,18 +14,21 @@ export const dynamic = 'force-dynamic'
 
 /** PDF receipt. Route handlers sit outside layouts, so this checks access itself; RLS decides which order is visible. */
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const { decision } = await checkAccess({ aal: 'aal2' })
+  const { decision, who } = await checkAccess({ aal: 'aal2' })
   if (!decision.allow) return new Response('Sign in required', { status: 401 })
   const found = await getOrder((await ctx.params).id)
   if (!found) return new Response('Not found', { status: 404 })
   const { order, items } = found
-  if (order.status === 'PENDING_PAYMENT' || order.status === 'CANCELLED')
-    return new Response('No receipt for this order', { status: 404 })
+  const team = who.roles.some((r) => r === 'platform_admin' || r === 'support_agent')
   const [ev, refunds, pay] = await Promise.all([
-    getHandoverEvidence(order.id),
+    team ? staffHandoverEvidence(order.id) : getHandoverEvidence(order.id),
     getMyOrderRefunds(order.id),
     createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
   ])
+  const paidAt = (pay.data as PaymentView)?.paid_at ?? null
+  // nothing was bought yet, or it was stopped before anybody paid
+  if (order.status === 'PENDING_PAYMENT' || (order.status === 'CANCELLED' && !paidAt))
+    return new Response('No receipt for this order', { status: 404 })
   const evidence = ev
     ? {
         recipient: ev.recipient_name,
@@ -37,7 +44,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const pdf = await buildReceiptPdf({
     order,
     items,
-    paidAt: (pay.data as PaymentView)?.paid_at ?? null,
+    paidAt,
     back: refunds?.refunds.filter((r) => r.status === 'succeeded').reverse(),
     evidence,
     rehearsal: !paystackIsLive(),

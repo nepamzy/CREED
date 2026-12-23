@@ -1,5 +1,5 @@
-// Local-only SMTP sink for development/tests. Receives mail from the local Supabase Auth container
-// and exposes it over HTTP so tests can read confirmation links. Nothing is ever sent to the internet.
+// Local-only mail catcher for development and tests. It takes the emails of the local Supabase Auth container (SMTP) and the
+// ones the app hands to Brevo (HTTP, see BREVO_API_URL), and shows them over HTTP. Nothing is ever sent to the internet.
 import { SMTPServer } from 'smtp-server'
 import { simpleParser } from 'mailparser'
 import http from 'node:http'
@@ -35,6 +35,28 @@ smtp.listen(SMTP_PORT, '0.0.0.0')
 http
   .createServer((req, res) => {
     const u = new URL(req.url, 'http://x')
+    if (req.method === 'POST' && u.pathname === '/v3/smtp/email') {
+      let raw = ''
+      req.on('data', (d) => (raw += d))
+      req.on('end', () => {
+        try {
+          const m = JSON.parse(raw)
+          messages.push({
+            to: m.to.map((a) => a.email),
+            subject: m.subject,
+            text: m.textContent,
+            html: m.htmlContent ?? '',
+            at: new Date().toISOString(),
+          })
+          res.writeHead(201, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ messageId: `<local-${messages.length}>` }))
+        } catch {
+          res.writeHead(400, { 'content-type': 'application/json' })
+          res.end(JSON.stringify({ code: 'invalid_parameter', message: 'not an email' }))
+        }
+      })
+      return
+    }
     if (u.pathname === '/messages') {
       const to = u.searchParams.get('to')
       const out = to ? messages.filter((m) => m.to.includes(to)) : messages

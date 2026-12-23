@@ -10,8 +10,8 @@ import { setProductVisibilityAction } from '@/server/modules/admin/actions'
 import {
   eraseAccountAction,
   moderateReportAction,
-  requeueNotificationAction,
   resolveDataRequestAction,
+  sendMessageAgainAction,
   sendTestEmailAction,
   setContactStatusAction,
   unhideReviewAction,
@@ -223,10 +223,10 @@ export function FlagSolved({ flagId }: { flagId: string }) {
   )
 }
 
-export const TryAgain = ({ outboxId }: { outboxId: string }) => (
+export const TryAgain = ({ messageId }: { messageId: string }) => (
   <ActionButton
-    action={requeueNotificationAction}
-    fields={{ outboxId }}
+    action={sendMessageAgainAction}
+    fields={{ messageId }}
     label="Try again"
     variant="secondary"
   />

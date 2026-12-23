@@ -158,7 +158,7 @@ export default async function GrowthPage({
           { label: 'Orders', value: now.orders, change: changeOf(now.orders, before.orders) },
           {
             label: 'An order, on average',
-            value: formatNaira(now.average_order_kobo),
+            value: formatNaira(Math.round(now.average_order_kobo / 100) * 100),
             change: changeOf(now.average_order_kobo, before.average_order_kobo),
           },
           {

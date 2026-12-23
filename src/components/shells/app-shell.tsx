@@ -41,6 +41,7 @@ export async function AppShell({
   return (
     <div className="on-petal min-h-dvh md:grid md:grid-cols-[16rem_1fr]">
       <aside
+        data-menu-scroll
         className={`on-dark sticky top-0 hidden h-dvh overflow-y-auto p-4 md:flex md:flex-col ${t.aside}`}
       >
         <Logo tone="light" className="mb-4 mt-1 px-2" />

@@ -10,7 +10,12 @@ import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
-import { ADMIN_PAGE_SIZE, listProducts, type AdminProduct } from '@/server/modules/admin/queries'
+import {
+  ADMIN_PAGE_SIZE,
+  listAdminCategories,
+  listProducts,
+  type AdminProduct,
+} from '@/server/modules/admin/queries'
 import { pageParam } from '@/server/modules/engagement/queries'
 
 export const metadata: Metadata = { title: 'Items' }
@@ -44,9 +49,13 @@ export default async function Items({
   const q = (sp.q ?? '').trim().slice(0, 60)
   const tab = TABS.find(([k]) => k === sp.show)?.[0] ?? 'all'
   const page = pageParam(sp.page)
-  const found = await listProducts(q, tab === 'all' ? null : tab, page)
+  const [found, categories] = await Promise.all([
+    listProducts(q, tab === 'all' ? null : tab, page),
+    listAdminCategories(),
+  ])
   if (!found) return <ErrorState>The items could not be read.</ErrorState>
   const { rows, total } = found
+  const named = new Map(categories.map((c) => [c.slug, c.name]))
   const show = tab === 'all' ? undefined : tab
   return (
     <>
@@ -99,7 +108,9 @@ export default async function Items({
                   >
                     {p.name}
                   </Link>
-                  <span className="block text-sm text-muted">{p.category}</span>
+                  <span className="block text-sm text-muted">
+                    {(p.category && named.get(p.category)) ?? 'No category'}
+                  </span>
                 </span>
               </span>
             ),

@@ -41,12 +41,9 @@ export type JobHealth = {
     last_run_at: string | null
     last_ok_at: string | null
     last_run_ok: boolean | null
-    failures_24h: number
-    max_age_minutes: number
   }[]
-  problems: { job: string; kind: string }[]
-  notifications: Record<string, number | null>
-  note: string
+  problems: { job: string; kind: string; count?: number }[]
+  messages: { waiting: number; emailed: number; pushed: number; failed: number }
 }
 
 export const PAGE_SIZE = 20
@@ -76,7 +73,7 @@ export const unreadCount = async () =>
 export const getNotificationPreferences = async () =>
   (await rpc<{ email_enabled: boolean; offers_enabled: boolean }>(
     'get_notification_preferences',
-  )) ?? { email_enabled: false, offers_enabled: true }
+  )) ?? { email_enabled: true, offers_enabled: true }
 
 export const myOrderReview = (order: string) =>
   uuid.safeParse(order).success
@@ -96,30 +93,19 @@ export const listReviewReports = async (status: string | null, page = 1) =>
     p_offset: (page - 1) * PAGE_SIZE,
   })) ?? { total: 0, rows: [] }
 
-export type DeliverySummary = {
-  queued: number
-  delivered_to_test_sink: number
-  failed: number
-  not_requested: number
-}
-export const myDeliverySummary = () => rpc<DeliverySummary>('my_notification_delivery_summary')
-
 export const adminOverview = () => rpc<Record<string, number>>('admin_overview')
 export const jobHealth = () => rpc<JobHealth>('admin_job_health')
 
-export type DeadNotification = {
+export type FailedMessage = {
   id: string
-  kind: string
-  attempts: number
-  last_error: string | null
+  title: string
+  who: string | null
   created_at: string
-  requeues: number
-  eligible: boolean
-  blocked_by: string | null
+  how: 'email' | 'phone' | 'both'
 }
-/** Dead notification items (ids, counts and the system-written error only: never the message text). */
-export const deadNotifications = async () =>
-  (await rpc<DeadNotification[]>('admin_list_dead_notifications', { p_limit: 20 })) ?? []
+/** Messages of the last week that could not be sent: only the title, never the text. */
+export const failedMessages = async () =>
+  (await rpc<FailedMessage[]>('admin_failed_messages')) ?? []
 
 export type SettingRow = {
   key: string

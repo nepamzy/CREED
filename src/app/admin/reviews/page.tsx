@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
 import { ReviewDecision, ShowReview } from '@/components/admin/support-forms'
+import { Stars } from '@/components/shop/reviews'
 import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/ui/card'
-import { Icon } from '@/components/ui/icons'
 import { LinkTabs } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState } from '@/components/ui/states'
@@ -20,12 +20,8 @@ const TABS = [
 const WHY: Record<string, string> = {
   spam: 'It is advertising or spam',
   abusive: 'It insults someone',
-  abuse: 'It insults someone',
-  private_information: 'It shows private details',
-  privacy: 'It shows private details',
-  false: 'It is not true',
-  fake: 'It is not true',
-  not_relevant: 'It is not about the order',
+  personal_info: 'It shows private details',
+  off_topic: 'It is not about the order',
   other: 'Something else',
 }
 
@@ -65,12 +61,7 @@ export default async function ReviewReports({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <p className="font-bold">{r.vendor}</p>
-                  <p className="flex gap-0.5 text-star">
-                    <span className="sr-only">{r.rating} of 5 stars</span>
-                    {Array.from({ length: r.rating }, (_, i) => (
-                      <Icon key={i} name="star" size={18} />
-                    ))}
-                  </p>
+                  <Stars rating={r.rating} />
                 </div>
                 {r.review_status === 'hidden' && <Badge tone="danger">Hidden</Badge>}
               </div>

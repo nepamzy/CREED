@@ -8,7 +8,7 @@ export function LinkList({ title, rows }: { title?: string; rows: LinkRow[] }) {
   return (
     <section aria-label={title}>
       {title && <h2 className="mb-2 text-lg font-bold">{title}</h2>}
-      <ul className="overflow-hidden rounded-[1.35rem] border border-line">
+      <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
         {rows.map((r) => (
           <li key={r.href} className="border-line not-first:border-t">
             <Link

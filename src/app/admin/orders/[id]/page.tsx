@@ -19,6 +19,7 @@ import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { Timeline } from '@/components/ui/timeline'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
 import { SettingRow } from '@/components/vendor/setting-row'
 import { caseStatus, caseTone, caseType, returnStatus } from '@/lib/case-words'
 import { directionsUrl } from '@/lib/directions'
@@ -68,6 +69,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   const admin = me.roles.includes('platform_admin')
   const ops = admin || me.roles.includes('support_agent')
   const { money } = more
+  const phone = readField(more.customer.phone_cipher)
   const paid = more.payments
     ? more.payments.some((p) => p.status === 'succeeded')
     : history.some((h) => h.to_status === 'PAID' && h.reason !== 'pay_on_delivery')
@@ -78,11 +80,14 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
   const openCase = more.cases.find((c) => c.status !== 'closed')
   const where = to
     ? [to.street, to.spot, to.landmark, to.area].filter(Boolean).join(', ')
-    : (more.shop.place ?? 'At the shop')
+    : order.fulfilment === 'delivery'
+      ? 'Only support and administrators see where a customer lives.'
+      : (more.shop.place ?? 'At the shop')
   const left = new Map(more.items.map((i) => [i.id, i]))
   const canBack = money !== null && money.left_kobo > 0
   return (
     <>
+      <OpenFromAddress />
       <PageHeader
         breadcrumbs={[{ label: 'Orders', href: '/admin/orders' }, { label: order.order_number }]}
         title={order.order_number}
@@ -178,16 +183,18 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                   />
                 </SettingRow>
               )}
-              <SettingRow
-                id="receipt"
-                icon="receipt"
-                title="Receipt"
-                value="The same one the customer has"
-              >
-                <ButtonLink href={`/orders/${id}/receipt`} variant="secondary">
-                  Open the receipt
-                </ButtonLink>
-              </SettingRow>
+              {(paid || !['PENDING_PAYMENT', 'CANCELLED'].includes(order.status)) && (
+                <SettingRow
+                  id="receipt"
+                  icon="receipt"
+                  title="Receipt"
+                  value="The same one the customer has"
+                >
+                  <ButtonLink href={`/orders/${id}/receipt`} variant="secondary">
+                    Open the receipt
+                  </ButtonLink>
+                </SettingRow>
+              )}
             </div>
           </Section>
 
@@ -319,15 +326,19 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               rows={[
                 [
                   'Name',
-                  <Link
-                    key="c"
-                    href={`/admin/users/${more.customer.id}`}
-                    className="text-brand-700 hover:underline"
-                  >
-                    {more.customer.name ?? more.customer.email}
-                  </Link>,
+                  admin ? (
+                    <Link
+                      key="c"
+                      href={`/admin/users/${more.customer.id}`}
+                      className="text-brand-700 hover:underline"
+                    >
+                      {more.customer.name ?? more.customer.email}
+                    </Link>
+                  ) : (
+                    (more.customer.name ?? more.customer.email)
+                  ),
                 ],
-                ['Phone', <Phone key="p" n={readField(more.customer.phone_cipher)} />],
+                ['Phone', phone && <Phone key="p" n={phone} />],
                 ['Email', more.customer.email],
                 ['Orders so far', String(more.customer.orders)],
               ]}
@@ -337,7 +348,9 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             <h2 className="mb-3 text-lg font-bold">
               {order.fulfilment === 'delivery' ? 'Goes to' : 'Collected at the shop'}
             </h2>
-            <p className="font-semibold">{where}</p>
+            <p className={to || order.fulfilment !== 'delivery' ? 'font-semibold' : 'text-muted'}>
+              {where}
+            </p>
             {to?.instructions && <p className="text-muted">{to.instructions}</p>}
             {to?.receiver_name && <p className="mt-2">For {to.receiver_name}</p>}
             {to?.receiver_phone && (
