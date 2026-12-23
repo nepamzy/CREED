@@ -2,7 +2,7 @@
 # Start the LOCAL Supabase stack (Docker) plus the local mail sink. Free, local only; never
 # touches a remote project or sends real email.
 #
-# Notes (environment-specific workarounds, see docs/review-log.md "Batch 1 pre-work"):
+# Notes (workarounds for a cloud session):
 #  * The default public ECR image registry rate-limits anonymous pulls in some environments
 #    ("Data limit exceeded"); the same images are published on Docker Hub, hence the override.
 #  * The CLI's own mail catcher image is not available from Docker Hub, so scripts/mail-sink.mjs

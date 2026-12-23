@@ -5,7 +5,7 @@
 #
 # What this proves: the dump is complete enough to rebuild the application schema and data (tables, constraints,
 # functions, triggers, policies, grants, rows). What it does NOT prove: restoring a hosted Supabase project, point-in-time
-# recovery, auth.users/password-hash recovery, storage objects, or any production backup. See docs/operations/recovery.md.
+# recovery, auth.users/password-hash recovery, storage objects, or any production backup.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # Local only: refuse a Docker daemon that is not the local unix socket (for example DOCKER_HOST=tcp://... or ssh://...).

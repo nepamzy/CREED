@@ -30,6 +30,7 @@ import {
   proofBegin,
   rider,
 } from './rider-helpers'
+import { letters } from '../random'
 
 afterAll(async () => {
   await pool.end()
@@ -357,7 +358,7 @@ describe('places', () => {
   it('only administrators add or move an area; it has to be in Nigeria; a name is used once per zone', async () => {
     await withTx(async (c) => {
       const t = await team(c)
-      const name = `Ungwan ${randomUUID().slice(0, 6)}`
+      const name = `Ungwan ${letters(6)}`
       const ok = [null, name, 'Kaduna North', 10.55, 7.44, true, 5]
       await refused(c, [AAL2(t.support), AAL2(t.finance), AAL2(t.stranger), null], SAVE, ok)
       for (const [args, message] of [
@@ -384,7 +385,7 @@ describe('places', () => {
     await withTx(async (c) => {
       const t = await team(c)
       const IMPORT = `select public.areas_import($1::jsonb) r`
-      const name = `Ungwan ${randomUUID().slice(0, 6)}`
+      const name = `Ungwan ${letters(6)}`
       const centre = (
         await c.query(`select name, zone from public.areas where id=$1`, [await areaId(c)])
       ).rows[0]

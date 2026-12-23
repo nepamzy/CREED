@@ -13,6 +13,7 @@ import {
   withTx,
 } from './helpers'
 import type { PoolClient } from 'pg'
+import { letters } from '../random'
 
 afterAll(async () => {
   await pool.end()
@@ -29,7 +30,7 @@ const shops = (c: PoolClient, q: string | null, extra = '') =>
 const items = (c: PoolClient, q: string | null, extra = '') =>
   read<Page>(c, `public.browse_products(p_q => $1${extra})`, [q])
 const names = (p: Page) => p.items.map((x) => x.name)
-const word = (start: string) => `${start}${randomUUID().slice(0, 6)}`
+const word = (start: string) => `${start}${letters(6)}`
 
 const PRIVATE =
   /phone|owner|e-?mail|status|commission|stock_quantity|account|birthday|street|sum\b|due_kobo/i

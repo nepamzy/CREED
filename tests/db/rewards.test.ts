@@ -19,6 +19,7 @@ import {
   withTx,
 } from './helpers'
 import { callFails, callJson } from './rider-helpers'
+import { letters } from '../random'
 
 afterAll(async () => {
   await pool.end()
@@ -354,7 +355,7 @@ describe('the basket and the same order again', () => {
 
   it('searches are kept without the person; a phone number or an address typed by mistake is not kept', async () => {
     await withTx(async (c) => {
-      const word = `zobo ${randomUUID().slice(0, 6).replace(/[0-9]/g, 'x')}`
+      const word = `zobo ${letters(6)}`
       const note = (q: string) =>
         svc(c, () => c.query(`select public.search_note($1, 0, null)`, [q]))
       await note(`  ${word.toUpperCase()} `)

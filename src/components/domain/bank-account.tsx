@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { ActionForm } from '@/components/forms/action-form'
 import { Input, Select } from '@/components/ui/fields'
 import { Icon } from '@/components/ui/icons'
@@ -15,16 +15,24 @@ export function BankForm({ banks, lookup, save }: { banks: Bank[]; lookup: Looku
   const [number, setNumber] = useState('')
   const [found, setFound] = useState<BankLookup | null>(null)
   const [busy, setBusy] = useState(false)
+  // only the answer for the number that is in the box now counts: a slow one for an earlier number would show the wrong name
+  const question = useRef(0)
 
-  function check(nextCode: string, nextNumber: string) {
+  async function check(nextCode: string, nextNumber: string) {
+    const mine = ++question.current
+    const complete = nextCode !== '' && /^[0-9]{10}$/.test(nextNumber)
     setCode(nextCode)
     setNumber(nextNumber)
     setFound(null)
-    if (!nextCode || !/^[0-9]{10}$/.test(nextNumber)) return
-    setBusy(true)
-    lookup(nextCode, nextNumber)
-      .then(setFound)
-      .finally(() => setBusy(false))
+    setBusy(complete)
+    if (!complete) return
+    const answer = await lookup(nextCode, nextNumber).catch((): BankLookup => ({
+      ok: false,
+      message: 'The bank does not answer. Please try again.',
+    }))
+    if (mine !== question.current) return
+    setFound(answer)
+    setBusy(false)
   }
 
   if (banks.length === 0)
@@ -46,7 +54,7 @@ export function BankForm({ banks, lookup, save }: { banks: Bank[]; lookup: Looku
         name="bank_code"
         required
         value={code}
-        onChange={(e) => check(e.target.value, number)}
+        onChange={(e) => void check(e.target.value, number)}
       >
         <option value="">Choose your bank</option>
         {banks.map((b) => (
@@ -64,7 +72,7 @@ export function BankForm({ banks, lookup, save }: { banks: Bank[]; lookup: Looku
         pattern="[0-9]{10}"
         maxLength={10}
         value={number}
-        onChange={(e) => check(code, e.target.value.replace(/\D/g, ''))}
+        onChange={(e) => void check(code, e.target.value.replace(/\D/g, ''))}
         hint="10 digits"
       />
       <div aria-live="polite" className="min-h-8">

@@ -1,5 +1,6 @@
 import { Pool, type PoolClient } from 'pg'
 import { randomUUID } from 'node:crypto'
+import { letters } from '../random'
 
 export const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres'
@@ -125,7 +126,7 @@ export async function mkVendor(
     at?: { lat: number; lng: number }
   } = {},
 ) {
-  const slug = `v-${randomUUID().slice(0, 8)}`
+  const slug = `v-${letters(8)}`
   const cat = await c.query(`select id from public.categories where slug = $1`, [
     o.category ?? 'food',
   ])
@@ -178,7 +179,7 @@ export async function mkProduct(
      values ($1, $2, $3, $4, $5, $6) returning id`,
     [
       vendorId,
-      o.name ?? `Product ${randomUUID().slice(0, 6)}`,
+      o.name ?? `Product ${letters(6)}`,
       o.price ?? 100000,
       o.stock === undefined ? null : o.stock,
       o.available ?? true,
@@ -221,7 +222,7 @@ export async function mkDeliveryPoint(
     `insert into public.approved_delivery_points (label, is_active, lat, lng, geofence_radius_m, area_id)
      values ($1, $2, $3, $4, $5, $6) returning id`,
     [
-      o.label ?? `Sample point ${randomUUID().slice(0, 4)} (placeholder)`,
+      o.label ?? `Sample point ${letters(4)} (placeholder)`,
       o.active ?? true,
       o.lat ?? null,
       o.lng ?? null,

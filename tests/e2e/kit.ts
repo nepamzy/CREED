@@ -13,6 +13,7 @@ import { createClient } from '@supabase/supabase-js'
 import * as OTPAuth from 'otpauth'
 import pg from 'pg'
 import { PNG } from 'pngjs'
+import { letters } from '../random'
 
 /** What every story needs: people, shops and riders in the LOCAL database, and phones that report every error. */
 
@@ -27,7 +28,7 @@ if (!/@(127\.0\.0\.1|localhost):/.test(DATABASE)) throw new Error('only for the 
 
 export { expect }
 export const PASSWORD = 'zobo-Two-9-Nights'
-export const tag = () => randomUUID().slice(0, 6)
+export const tag = () => letters(6)
 
 const pool = new pg.Pool({ connectionString: DATABASE, max: 3 })
 export const q = async (sql: string, args: unknown[] = []) => (await pool.query(sql, args)).rows
@@ -175,6 +176,12 @@ export type Shop = {
 export async function shop(
   o: { category?: string; items?: [string, number][]; name?: string; area?: string } = {},
 ): Promise<Shop> {
+  // Creed offers delivery once it has a rider
+  if (
+    !(await q(`select 1 from public.rider_profiles where status='approved' and in_pool limit 1`))
+      .length
+  )
+    await rider()
   const owner = await person('Hauwa Garba', { role: 'vendor_owner' })
   const name = o.name ?? `Shop ${tag()}`
   const v = await one(
@@ -233,7 +240,7 @@ export async function address(who: Person, area = 'barnawa') {
 export async function order(
   who: Person,
   s: Shop,
-  o: { how?: 'delivery' | 'pickup'; door?: boolean; item?: number } = {},
+  o: { how?: 'delivery' | 'pickup'; door?: boolean; unpaid?: boolean; item?: number } = {},
 ) {
   const how = o.how ?? 'delivery'
   await asPerson(who.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [
@@ -251,7 +258,7 @@ export async function order(
     Boolean(o.door),
   ])
   const { id, order_number: number } = made.orders[0]
-  if (!o.door) {
+  if (!o.door && !o.unpaid) {
     const pay = await asPerson(who.id, `select public.payment_prepare($1) r`, [id])
     await q(`select public.payment_apply_event($1,'charge.success',$2,$3,'NGN','{}'::jsonb)`, [
       `e2e-${randomUUID()}`,
@@ -349,13 +356,17 @@ export async function draw(page: Page, where: Page | Locator = page) {
   await expect(kept).toHaveCount(before + 1)
 }
 
-/** The newest code that was e-mailed to this address (the local mail catcher keeps everything). */
-export async function mailedCode(to: string) {
+/** The newest e-mail to this address, as text (the local mail catcher keeps everything). */
+export async function mailed(to: string) {
   const sink = process.env.MAIL_SINK_URL ?? 'http://127.0.0.1:54326'
+  const r = await (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
+  return JSON.stringify((Array.isArray(r) ? r : r.messages).at(-1) ?? '')
+}
+/** The code in it. */
+export async function mailedCode(to: string) {
   let code = ''
   await expect(async () => {
-    const r = await (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
-    const mail = JSON.stringify((Array.isArray(r) ? r : r.messages).at(-1) ?? '')
+    const mail = await mailed(to)
     code = /\b(\d{6,8})\b/.exec(mail.replace(/https?:[^\s"']+|#[0-9a-f]{6}|\d+px/gi, ''))?.[1] ?? ''
     expect(code).not.toBe('')
   }).toPass({ timeout: 20_000 })

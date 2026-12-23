@@ -9,7 +9,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
  * Keys come ONLY from server environment configuration, never from the database or the repository:
  *   BANK_DATA_KEYS    = "k1:<base64 of 32 random bytes>[,k2:<...>]"   (every key that may still be needed to decrypt)
  *   BANK_DATA_KEY_ID  = "k2"                                          (the key used for NEW encryption)
- * Rotation: add the new key to BANK_DATA_KEYS, point BANK_DATA_KEY_ID at it, run scripts/encrypt-bank-details.mjs --rotate,
+ * Rotation: add the new key to BANK_DATA_KEYS, point BANK_DATA_KEY_ID at it, run scripts/rotate-keys.mjs,
  * and remove the old key only after the script reports nothing left on it.
  * Errors never contain the plaintext, the cipher string or key material.
  */

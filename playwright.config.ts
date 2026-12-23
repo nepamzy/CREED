@@ -26,7 +26,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: 'pnpm build && pnpm start -H 127.0.0.1 -p 3000',
+      // GitHub builds in a step of its own
+      command: `${process.env.CI ? '' : 'pnpm build && '}pnpm start -H 127.0.0.1 -p 3000`,
       url: 'http://127.0.0.1:3000/',
       reuseExistingServer: true,
       timeout: 240_000,

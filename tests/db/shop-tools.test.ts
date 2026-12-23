@@ -25,6 +25,7 @@ import {
   type Principal,
 } from './helpers'
 import { callFails, callJson } from './rider-helpers'
+import { letters } from '../random'
 
 afterAll(async () => {
   await pool.end()
@@ -432,7 +433,7 @@ describe('promo codes', () => {
       await giveRole(c, admin, 'platform_admin')
       const finance = await createUser(c, 'fin')
       await giveRole(c, finance, 'finance_admin')
-      const code = `T${crypto.randomUUID().slice(0, 8)}`.toUpperCase()
+      const code = `T${letters(8)}`.toUpperCase()
       await refused(c, [...outsiders(x), AAL2(x.helper)], SAVE, args({ vendor: x.vendor, code }))
       const id = await callJson(
         c,
@@ -497,7 +498,7 @@ describe('promo codes', () => {
       const cust = await createUser(c, 'cust')
       const second = await createUser(c, 'second')
       const save = (o: Code) => callJson(c, AAL2(x.owner), SAVE, args({ vendor: x.vendor, ...o }))
-      const t = crypto.randomUUID().slice(0, 6).toUpperCase()
+      const t = letters(6).toUpperCase()
       await save({ code: `MIN${t}`, min: 200000, uses: 1 })
       await save({ code: `OLD${t}`, starts: inHours(-48), ends: inHours(-1) })
       await save({ code: `SOON${t}`, starts: inHours(24) })
