@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
-import { PRIV_DENIED, as, createUser, pool, svc, withTx } from './helpers'
+import { PRIV_DENIED, createUser, pool, withTx } from './helpers'
 import { callFails, callJson } from './rider-helpers'
 import { staff } from './refund-helpers'
 import { AAL2 } from './helpers'
@@ -19,20 +19,22 @@ const kinds = (ps: Problem[], job: string) =>
     .filter((p) => p.job === job)
     .map((p) => p.kind)
     .sort()
-/** Isolate from whatever earlier suites left in the job log and the outbox. */
+/** Isolate from whatever earlier suites left in the job log and the messages. */
 async function clean(c: PoolClient) {
   await c.query(`set local session_replication_role = replica`)
   await c.query(`delete from public.job_runs`)
-  await c.query(`delete from public.notification_outbox`)
+  await c.query(`delete from public.notification_dispatch`)
+  await c.query(`delete from public.notifications`)
   await c.query(`delete from public.notification_errors`)
   await c.query(`set local session_replication_role = origin`)
 }
 const JOBS = [
   'expire-orders',
-  'process-notifications',
-  'purge-location',
-  'release-payouts',
+  'dispatch-notifications',
   'settle-refunds',
+  'birthdays',
+  'cart-reminders',
+  'purge-location',
 ]
 const run = (c: PoolClient, job: string, ok: boolean, ageMin = 0) =>
   c.query(
@@ -44,13 +46,9 @@ describe('job health check: a job that stopped, keeps failing or piles up work i
   it('a job that never ran is reported; nothing is reported for a healthy set', async () => {
     await withTx(async (c) => {
       await clean(c)
-      expect((await problems(c)).map((p) => `${p.job}:${p.kind}`).sort()).toEqual([
-        'expire-orders:never_run',
-        'process-notifications:never_run',
-        'purge-location:never_run',
-        'release-payouts:never_run',
-        'settle-refunds:never_run',
-      ])
+      expect((await problems(c)).map((p) => `${p.job}:${p.kind}`).sort()).toEqual(
+        JOBS.map((j) => `${j}:never_run`).sort(),
+      )
       for (const j of JOBS) await run(c, j, true)
       expect(await problems(c)).toEqual([])
       expect((await asService<{ ok: boolean }>(c, `select public.job_health_check() r`)).ok).toBe(
@@ -63,13 +61,10 @@ describe('job health check: a job that stopped, keeps failing or piles up work i
     await withTx(async (c) => {
       await clean(c)
       await run(c, 'expire-orders', true, 1561) // window 1560 minutes (the scheduler runs once a day)
-      await run(c, 'process-notifications', true, 1559)
-      await run(c, 'purge-location', true, 1559)
-      await run(c, 'release-payouts', true, 1559)
-      await run(c, 'settle-refunds', true, 1559)
-      expect(await problems(c)).toEqual([
-        { job: 'expire-orders', kind: 'stale', last_ok_at: expect.any(String) },
-      ])
+      for (const j of JOBS.slice(1)) await run(c, j, true, 1559)
+      const found = await problems(c)
+      expect(found).toHaveLength(1)
+      expect(found[0]).toMatchObject({ job: 'expire-orders', kind: 'stale' })
     })
   })
 
@@ -78,53 +73,48 @@ describe('job health check: a job that stopped, keeps failing or piles up work i
       await clean(c)
       for (const j of JOBS) await run(c, j, true, 20)
       await run(c, 'purge-location', true, 1)
-      await run(c, 'process-notifications', false, 3)
-      await run(c, 'process-notifications', false, 2)
-      await run(c, 'process-notifications', false, 1)
-      await run(c, 'process-notifications', true, 4)
-      expect(kinds(await problems(c), 'process-notifications')).toEqual([
+      await run(c, 'dispatch-notifications', false, 3)
+      await run(c, 'dispatch-notifications', false, 2)
+      await run(c, 'dispatch-notifications', false, 1)
+      await run(c, 'dispatch-notifications', true, 4)
+      expect(kinds(await problems(c), 'dispatch-notifications')).toEqual([
         'last_run_failed',
         'repeated_failures',
       ])
-      await run(c, 'process-notifications', true, 0)
-      expect(kinds(await problems(c), 'process-notifications')).toEqual(['repeated_failures'])
+      await run(c, 'dispatch-notifications', true, 0)
+      expect(kinds(await problems(c), 'dispatch-notifications')).toEqual(['repeated_failures'])
     })
   })
 
-  it('dead, stuck and backlogged notifications and write errors are reported', async () => {
+  it('messages that failed or wait too long, and messages that could not be written, are reported', async () => {
     await withTx(async (c) => {
       await clean(c)
       for (const j of JOBS) await run(c, j, true)
       const u = await createUser(c, 'n')
-      const mk = async (status: string, age: string, locked: string | null = null) => {
-        const n = (
+      const message = async (age: string) =>
+        (
           await c.query(
-            `insert into public.notifications (user_id, kind, title, body, event_key) values ($1, 'order', 'Order update', 'Open your order to see what changed.', $2) returning id`,
-            [u, `k-${Math.random().toString(36).slice(2)}`],
+            `insert into public.notifications (user_id, kind, title, body, event_key, created_at)
+               values ($1, 'order', 'Your order is ready', 'Open your order.', $2, now() - $3::interval) returning id`,
+            [u, `k-${Math.random().toString(36).slice(2)}`, age],
           )
-        ).rows[0].id
-        await c.query(
-          `insert into public.notification_outbox (notification_id, channel, status, created_at, locked_at)
-           values ($1, 'local_sink', $2, now() - $3::interval, case when $4::text is null then null else now() - $4::interval end)`,
-          [n, status, age, locked],
-        )
-      }
-      // outbox rows only exist for opted-in users
+        ).rows[0].id as string
+      await message('10 minutes') // still on its way: no problem
+      expect(await problems(c)).toEqual([])
+      await message('30 hours') // nobody picked it up
+      const failed = await message('5 minutes')
       await c.query(
-        `insert into public.notification_preferences (user_id, email_enabled) values ($1, true)`,
-        [u],
+        `insert into public.notification_dispatch (notification_id, attempts, email_status, push_status, last_error, done_at)
+           values ($1, 3, 'failed', 'skipped', 'the mail service said no', now())`,
+        [failed],
       )
-      await mk('dead', '1 minute')
-      await mk('processing', '1 hour', '10 minutes')
-      await mk('pending', '30 minutes')
       await c.query(
         `insert into public.notification_errors (user_id, event_key, error) values ($1, 'k', 'boom')`,
         [u],
       )
-      expect(kinds(await problems(c), 'process-notifications')).toEqual([
-        'notifications_backlog',
-        'notifications_dead',
-        'notifications_stuck',
+      expect(kinds(await problems(c), 'dispatch-notifications')).toEqual([
+        'messages_failed',
+        'messages_waiting',
         'write_errors',
       ])
     })
@@ -141,12 +131,10 @@ describe('job health check: a job that stopped, keeps failing or piles up work i
         )
       const h = (await callJson(c, AAL2(admin), `select public.admin_job_health() r`)) as {
         problems: Problem[]
-        jobs: { max_age_minutes: number }[]
+        jobs: { job: string }[]
       }
       expect(h.problems.map((p) => p.kind)).toContain('never_run')
-      expect(h.jobs.map((j) => j.max_age_minutes)).toEqual([1560, 1560, 1560, 1560, 1560])
-      void as
-      void svc
+      expect(h.jobs.map((j) => j.job)).toEqual(JOBS)
     })
   })
 })

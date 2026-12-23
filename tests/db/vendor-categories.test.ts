@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { AAL2, as, createUser, failure, giveRole, pool, withTx } from './helpers'
+import { AAL2, areaId, as, createUser, failure, giveRole, pool, withTx } from './helpers'
+import { randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 
 afterAll(async () => {
@@ -14,14 +15,15 @@ const cat = async (c: PoolClient, slug: string, name = slug) => {
   return (await c.query(`select id from public.categories where slug = $1`, [slug])).rows[0]
     .id as string
 }
-const APPLY = `select public.submit_vendor_application('Campus Bundle','08012345678',$1,'Clothes and gadgets for students','Near the main gate',true,$2::uuid[],$3,$4,$5) as id`
+const APPLY = `select public.submit_vendor_application('Kaduna Bundle','08012345678',$1,'Clothes and phones for everyone','Shop 4, near the main gate',true,$2::uuid[],$3,$4,$5) as id`
 
-describe('shops with several categories and a type', () => {
+describe('shops with several categories', () => {
   it('records every chosen category on approval, shows the shop under each, and keeps the main one', async () => {
     await withTx(async (c) => {
       const clothing = await cat(c, 'clothing')
       const gadgets = await cat(c, 'gadgets')
       const other = await cat(c, 'other')
+      const area = await areaId(c)
       const applicant = await createUser(c, 'multi')
       const admin = await createUser(c, 'adm')
       await giveRole(c, admin, 'platform_admin')
@@ -34,14 +36,15 @@ describe('shops with several categories and a type', () => {
               clothing,
               [gadgets, other, gadgets],
               'Hand-made leather keyrings',
-              'afit_shop',
-              'Beside the main gate',
+              area,
+              'shop',
             ])
           ).rows[0].id,
       )
       const row = (await c.query(`select * from public.vendor_applications where id = $1`, [app]))
         .rows[0]
-      expect(row.vendor_type).toBe('afit_shop')
+      expect(row.delivery_by).toBe('shop')
+      expect(row.area_id).toBe(area)
       expect(row.other_category).toBe('Hand-made leather keyrings')
       expect([...row.extra_category_ids].sort()).toEqual([gadgets, other].sort())
       const vendor = await as(
@@ -67,15 +70,21 @@ describe('shops with several categories and a type', () => {
       // browsing by any of its categories finds it
       for (const slug of ['clothing', 'gadgets', 'other']) {
         const r = (
-          await c.query(`select public.browse_vendors(null, $1, false, 50, 0) as r`, [slug])
+          await c.query(
+            `select public.browse_vendors(p_q => 'Kaduna Bundle', p_category => $1) -> 'items' as r`,
+            [slug],
+          )
         ).rows[0].r as { id: string }[]
         expect(
           r.some((x) => x.id === vendor),
           slug,
         ).toBe(true)
       }
-      const none = (await c.query(`select public.browse_vendors(null, 'food', false, 50, 0) as r`))
-        .rows[0].r as { id: string }[]
+      const none = (
+        await c.query(
+          `select public.browse_vendors(p_q => 'Kaduna Bundle', p_category => 'food') -> 'items' as r`,
+        )
+      ).rows[0].r as { id: string }[]
       expect(none.some((x) => x.id === vendor)).toBe(false)
       // my_vendor reports them
       const me = (await as(c, AAL2(applicant), () => c.query(`select public.my_vendor() as m`)))
@@ -85,22 +94,23 @@ describe('shops with several categories and a type', () => {
     })
   })
 
-  it('refuses a made-up type, an AFIT shop with no place, and too many categories', async () => {
+  it('refuses a made-up way to deliver, an unknown area and too many categories', async () => {
     await withTx(async (c) => {
       const clothing = await cat(c, 'clothing')
       const u = await createUser(c, 'bad1')
-      const e1 = await as(c, AAL2(u), () => failure(c, APPLY, [clothing, [], null, 'wizard', null]))
-      expect(e1.message).toMatch(/invalid_vendor_type/)
+      const area = await areaId(c)
+      const e1 = await as(c, AAL2(u), () => failure(c, APPLY, [clothing, [], null, area, 'wizard']))
+      expect(e1.message).toMatch(/invalid_delivery/)
       const e2 = await as(c, AAL2(u), () =>
-        failure(c, APPLY, [clothing, [], null, 'afit_shop', ' ']),
+        failure(c, APPLY, [clothing, [], null, randomUUID(), 'creed']),
       )
-      expect(e2.message).toMatch(/shop_place_required/)
+      expect(e2.message).toMatch(/unknown_area/)
       const many = await Promise.all([...Array(9)].map((_, i) => cat(c, `cat-x${i}`)))
       const e3 = await as(c, AAL2(u), () =>
-        failure(c, APPLY, [clothing, many, null, 'other', null]),
+        failure(c, APPLY, [clothing, many, null, area, 'creed']),
       )
       expect(e3.message).toMatch(/too_many_categories/)
-      // the old six-argument call still works
+      // area, categories and who delivers may be left for later
       const ok = await as(
         c,
         AAL2(u),

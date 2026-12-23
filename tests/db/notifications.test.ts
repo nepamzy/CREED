@@ -12,12 +12,11 @@ import {
   svc,
   withTx,
 } from './helpers'
-import { approve, requestRefund, staff, startFake } from './refund-helpers'
+import { paidOrder, paystackSays, sendBack, staff } from './refund-helpers'
 import { completeDelivery, isoTx, journeyToArrival, proofBegin } from './rider-helpers'
 import {
   FORBIDDEN_IN_NOTIFICATION,
   act,
-  asService,
   callJson,
   countRows,
   notesOf,
@@ -33,15 +32,18 @@ describe('notifications are written with the event, once, and say very little', 
   it('a pickup order produces one short notice per step for the customer (and the shop is told about new orders)', async () => {
     await withTx(async (c) => {
       const o = await paidPickup(c)
-      expect(await titlesOf(c, o.cust)).toEqual(['Order received'])
+      expect(await titlesOf(c, o.cust)).toEqual(['Your order is placed'])
       expect(await titlesOf(c, o.owner)).toEqual(['New order'])
+      expect((await notesOf(c, o.owner))[0]!.body).toMatch(
+        /^CRD-\d{6} for ₦1,500 is waiting for you\. It is paid\./,
+      )
       await act(c, o.owner, o.order, 'accept')
       await act(c, o.owner, o.order, 'start_preparing')
       await act(c, o.owner, o.order, 'mark_ready')
-      expect(await titlesOf(c, o.cust)).toEqual([
-        'Order received',
-        'Order accepted',
-        'Ready for pickup',
+      expect((await titlesOf(c, o.cust)).sort()).toEqual([
+        'Your order is being packed',
+        'Your order is placed',
+        'Your order is ready',
       ])
       for (const n of await notesOf(c, o.cust)) {
         expect(n.link).toBe(`/orders/${o.order}`)
@@ -60,17 +62,14 @@ describe('notifications are written with the event, once, and say very little', 
       const x = await journeyToArrival(c)
       const { token } = await proofBegin(c, AAL2(x.cust), x.order)
       await completeDelivery(c, AAL2(x.cust), x.order, token, PNG())
-      const titles = await titlesOf(c, x.cust)
-      expect(titles).toEqual(
-        expect.arrayContaining([
-          'Order received',
-          'Order accepted',
-          'Rider assigned',
-          'Your rider is on the move',
-          'Your rider has arrived',
-          'Order complete',
-        ]),
-      )
+      expect((await titlesOf(c, x.cust)).sort()).toEqual([
+        'A rider will bring your order',
+        'Delivered and signed for',
+        'Your order is being packed',
+        'Your order is on its way', // once, although collecting and leaving are two steps
+        'Your order is placed',
+        'Your rider is here',
+      ])
       for (const n of await notesOf(c, x.cust))
         expect(`${n.title} ${n.body}`).not.toMatch(FORBIDDEN_IN_NOTIFICATION)
       // the rider has no notifications about the customer's order, and nothing was sent about the proof token
@@ -84,12 +83,12 @@ describe('notifications are written with the event, once, and say very little', 
     })
   })
 
-  it('the same event key never creates a second notification or a second outbox row', async () => {
+  it('the same event never creates a second message', async () => {
     await withTx(async (c) => {
       const u = await createUser(c, 'u')
       const send = () =>
         c.query(
-          `select app_private.notify($1,'order','Order received','Open your order.','/orders/x1','dup-key-1')`,
+          `select app_private.notify($1,'order','Your order is placed','Open your order.','/orders/x1','dup-key-1')`,
           [u],
         )
       await send()
@@ -98,13 +97,6 @@ describe('notifications are written with the event, once, and say very little', 
         await countRows(c, `select count(*)::int n from public.notifications where user_id=$1`, [
           u,
         ]),
-      ).toBe(1)
-      expect(
-        await countRows(
-          c,
-          `select count(*)::int n from public.notification_outbox o join public.notifications n on n.id=o.notification_id where n.user_id=$1`,
-          [u],
-        ),
       ).toBe(1)
     })
   })
@@ -145,35 +137,35 @@ describe('notifications are written with the event, once, and say very little', 
       expect(
         await countRows(c, `select count(*)::int n from public.notification_errors`),
       ).toBeGreaterThan(errs)
-      expect(await titlesOf(c, o.cust)).not.toContain('Order accepted')
+      expect(await titlesOf(c, o.cust)).not.toContain('Your order is being packed')
     })
   })
 })
 
 describe('refund, return and report notices', () => {
-  it('refund steps tell the customer something changed (no amounts); finance is told when one is waiting', async () => {
+  it('the customer hears about their money when it left, with the amount; the team hears when Paystack is unsure', async () => {
     await withTx(async (c) => {
-      const { paidOrder } = await import('./refund-helpers')
       const o = await paidOrder(c)
       const fin = await staff(c, 'finance_admin')
-      const fin2 = await staff(c, 'finance_admin')
-      const r = await requestRefund(c, o.cust, o.order, null)
-      await approve(c, fin, r.id)
-      expect(await titlesOf(c, o.cust)).toContain('Refund update')
-      expect(await titlesOf(c, fin2)).toContain('Refund waiting')
-      await startFake(c, fin2, r.id)
-      for (const n of [...(await notesOf(c, o.cust)), ...(await notesOf(c, fin2))])
+      const colleague = await staff(c, 'finance_admin')
+      const before = (await titlesOf(c, o.cust)).length
+      const r = await sendBack(c, fin, o.order, { amount: 150000 })
+      const lost = await sendBack(c, fin, o.order, { amount: 50000 })
+      expect((await titlesOf(c, o.cust)).length).toBe(before) // nothing until Paystack answers
+      await paystackSays(c, r.id, 'succeeded')
+      const news = (await notesOf(c, o.cust)).filter((n) => n.kind === 'refund')
+      expect(news).toHaveLength(1)
+      expect(news[0]).toMatchObject({ title: 'Your money was sent back' })
+      expect(news[0]!.body).toMatch(/^₦1,500 for order CRD-\d{6} has left us/)
+      await paystackSays(c, lost.id, 'unknown')
+      expect((await notesOf(c, colleague)).length).toBeGreaterThan(0)
+      for (const n of [...(await notesOf(c, o.cust)), ...(await notesOf(c, colleague))])
         expect(`${n.title} ${n.body}`).not.toMatch(FORBIDDEN_IN_NOTIFICATION)
-      const links = (await notesOf(c, o.cust)).map((n) => n.link)
-      expect(
-        links.every((l) => l === `/orders/${o.order}/help` || l === `/orders/${o.order}`),
-      ).toBe(true)
     })
   })
 
   it('a new report alerts support; support actions and PUBLIC messages reach the reporter, internal notes do not', async () => {
     await withTx(async (c) => {
-      const { paidOrder } = await import('./refund-helpers')
       const o = await paidOrder(c)
       const sup = await staff(c, 'support_agent')
       const k = (await callJson(
@@ -204,8 +196,18 @@ describe('refund, return and report notices', () => {
         `select public.case_decide($1,'no_action','No evidence of a problem here') r`,
         [k.id],
       )
-      const t = await titlesOf(c, o.cust)
-      expect(t.filter((x) => x === 'Report update').length).toBeGreaterThanOrEqual(3)
+      expect(await titlesOf(c, o.cust)).toEqual(
+        expect.arrayContaining([
+          'We are looking at your report',
+          'Creed wrote to you',
+          'We have an answer for you',
+        ]),
+      )
+      const answer = (await notesOf(c, o.cust)).find((n) => n.title === 'We have an answer for you')
+      expect(answer).toMatchObject({
+        body: 'No evidence of a problem here',
+        link: `/cases/${k.id}`,
+      })
       for (const n of await notesOf(c, o.cust)) {
         expect(`${n.title} ${n.body}`).not.toMatch(FORBIDDEN_IN_NOTIFICATION)
         expect(`${n.title} ${n.body}`).not.toMatch(/Internal|staff only|drink/i)
@@ -215,7 +217,6 @@ describe('refund, return and report notices', () => {
 
   it('return decisions notify the customer, and the shop when a return is approved', async () => {
     await withTx(async (c) => {
-      const { paidOrder } = await import('./refund-helpers')
       const o = await paidOrder(c)
       const sup = await staff(c, 'support_agent')
       const ret = (await callJson(
@@ -230,8 +231,8 @@ describe('refund, return and report notices', () => {
         `select public.staff_decide_return($1,'approve','Damage reported and accepted') r`,
         [ret.id],
       )
-      expect(await titlesOf(c, o.cust)).toContain('Return update')
-      expect(await titlesOf(c, o.owner)).toContain('Return approved')
+      expect(await titlesOf(c, o.cust)).toContain('You can bring it back')
+      expect(await titlesOf(c, o.owner)).toContain('A customer is bringing something back')
     })
   })
 })
@@ -303,32 +304,57 @@ describe('only the owner can read, mark or manage notifications', () => {
 })
 
 describe('preferences', () => {
-  it('the optional channel is off by default; turning it on queues future notices only; essential in-app notices always arrive', async () => {
+  it('emails are on until somebody turns them off; the message in the app always arrives', async () => {
     await withTx(async (c) => {
+      // park older messages, so that only the ones of this test are in play
+      await c.query(
+        `insert into public.notification_dispatch (notification_id, email_status, push_status, done_at)
+           select id, 'skipped', 'skipped', now() from public.notifications n
+            where not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)`,
+      )
       const u = await createUser(c, 'u')
-      const send = (k: string) =>
+      const send = (key: string, mail: boolean | null) =>
         c.query(
-          `select app_private.notify($1,'order','Order update','Open your order.','/orders/x',$2)`,
-          [u, k],
+          `select app_private.notify($1,'order','Your order is ready','Open your order.','/orders/x',$2,$3)`,
+          [u, key, mail],
         )
-      expect(
-        (await callJson(c, AAL2(u), `select public.get_notification_preferences() r`))
-          .email_enabled,
-      ).toBe(false)
-      await send('key-p1')
-      await callJson(c, AAL2(u), `select public.set_notification_preference(true) r`)
-      await send('key-p2')
-      const st = (
-        await c.query(
-          `select n.event_key, o.status from public.notification_outbox o join public.notifications n on n.id=o.notification_id where n.user_id=$1 order by n.created_at, n.event_key`,
-          [u],
+      const email = async () =>
+        Object.fromEntries(
+          (
+            (
+              await svc(
+                c,
+                async () => (await c.query(`select public.dispatch_claim(50) r`)).rows[0],
+              )
+            ).r as { user_id: string; id: string; email_status: string }[]
+          )
+            .filter((x) => x.user_id === u)
+            .map((x) => [x.id, x.email_status]),
         )
-      ).rows
-      expect(st).toEqual([
-        { event_key: 'key-p1', status: 'suppressed' },
-        { event_key: 'key-p2', status: 'pending' },
-      ])
-      expect((await notesOf(c, u)).length).toBe(2)
+      const id = async (key: string) =>
+        (
+          await c.query(`select id from public.notifications where user_id=$1 and event_key=$2`, [
+            u,
+            key,
+          ])
+        ).rows[0].id as string
+      const prefs = () =>
+        callJson(c, AAL2(u), `select public.get_notification_preferences() r`) as Promise<{
+          email_enabled: boolean
+          saved: boolean
+        }>
+      expect(await prefs()).toMatchObject({ email_enabled: true, saved: false })
+      await send('on-1', true)
+      await send('small-step', null) // small steps of an order are not worth an email
+      const first = await email()
+      expect(first[await id('on-1')]).toBe('pending')
+      expect(first[await id('small-step')]).toBe('skipped')
+
+      await callJson(c, AAL2(u), `select public.set_notification_preference(false) r`)
+      expect(await prefs()).toMatchObject({ email_enabled: false, saved: true })
+      await send('off-1', true)
+      expect((await email())[await id('off-1')]).toBe('skipped')
+      expect(await notesOf(c, u)).toHaveLength(3)
       expect(
         await countRows(
           c,
@@ -336,16 +362,15 @@ describe('preferences', () => {
           [u],
         ),
       ).toBe(1)
-      const e = await as(c, AAL2(u), () =>
-        failure(c, `select public.set_notification_preference(null)`),
-      )
-      expect(e.message).toMatch(/invalid value/)
-      // someone else's preference is untouched
+      expect(
+        (await as(c, AAL2(u), () => failure(c, `select public.set_notification_preference(null)`)))
+          .message,
+      ).toMatch(/invalid value/)
       const other = await createUser(c, 'o')
       expect(
         (await callJson(c, AAL2(other), `select public.get_notification_preferences() r`))
           .email_enabled,
-      ).toBe(false)
+      ).toBe(true)
       expect(
         (await as(c, AAL1(u), () => failure(c, `select public.set_notification_preference(true)`)))
           .code,
@@ -354,199 +379,56 @@ describe('preferences', () => {
   })
 })
 
-describe('the outbox worker: bounded, retrying, dead-lettering, idempotent', () => {
-  const optedIn = async (
-    c: Parameters<typeof withTx>[0] extends (c: infer C) => unknown ? C : never,
-  ) => {
-    const u = await createUser(c, 'u')
-    await c.query(
-      `insert into public.notification_preferences (user_id, email_enabled) values ($1, true)`,
-      [u],
-    )
-    return u
-  }
-  const note = (c: Parameters<typeof optedIn>[0], u: string, k: string) =>
-    c.query(
-      `select app_private.notify($1,'order','Order update','Open your order.','/orders/x',$2)`,
-      [u, k],
-    )
-  const outboxFor = async (c: Parameters<typeof optedIn>[0], u: string) =>
-    (
+describe('messages that could not be sent', () => {
+  it('an administrator sees them, and can send one again; nobody else', async () => {
+    await withTx(async (c) => {
+      const admin = await staff(c, 'platform_admin')
+      const support = await staff(c, 'support_agent')
+      const u = await createUser(c, 'u')
       await c.query(
-        `select o.id, o.status, o.attempts, o.last_error, o.next_attempt_at > now() as later from public.notification_outbox o join public.notifications n on n.id=o.notification_id where n.user_id=$1 order by n.event_key`,
+        `select app_private.notify($1,'order','Your order is ready','Open your order.','/orders/x','lost-1',true)`,
         [u],
       )
-    ).rows
-
-  it('claims only due work, marks it processing, and completing it records exactly one delivery; repeating is harmless', async () => {
-    await isoTx(async (c) => {
+      const id = (await c.query(`select id from public.notifications where user_id=$1`, [u]))
+        .rows[0].id as string
       await c.query(
-        `update public.notification_outbox set status='dead', locked_at=null where status in ('pending','processing')`,
+        `insert into public.notification_dispatch (notification_id, attempts, email_status, push_status, last_error, done_at)
+           values ($1, 3, 'failed', 'sent', 'the mail service said no', now())`,
+        [id],
       )
-      const u = await optedIn(c)
-      await note(c, u, 'key-w1')
-      await note(c, u, 'key-w2')
-      const claimed = await asService<{ id: string; title: string }[]>(
+      const list = () =>
+        callJson(c, AAL2(admin), `select public.admin_failed_messages() r`) as Promise<
+          { id: string; how: string }[]
+        >
+      expect((await list()).find((x) => x.id === id)).toMatchObject({ how: 'email' })
+      for (const who of [AAL2(support), AAL2(u), AAL1(admin), null])
+        for (const sql of [
+          `select public.admin_failed_messages()`,
+          `select public.admin_retry_message('${id}')`,
+        ])
+          expect((await as(c, who, () => failure(c, sql))).code, sql).toBe(PRIV_DENIED)
+      const again = `select public.admin_retry_message($1) r`
+      await callJson(c, AAL2(admin), again, [id])
+      expect((await list()).some((x) => x.id === id)).toBe(false)
+      // only the part that failed goes out again
+      const claimed = (await svc(
         c,
-        `select public.notification_outbox_claim(10) r`,
+        async () => (await c.query(`select public.dispatch_claim(50) r`)).rows[0].r,
+      )) as { id: string; email_status: string; push_status: string }[]
+      expect(claimed.find((x) => x.id === id)).toMatchObject({
+        email_status: 'pending',
+        push_status: 'sent',
+      })
+      expect((await as(c, AAL2(admin), () => failure(c, again, [id]))).message).toMatch(
+        /unknown notification/,
       )
-      expect(claimed).toHaveLength(2)
-      expect(claimed[0]).toMatchObject({ title: 'Order update' })
-      expect(JSON.stringify(claimed)).not.toMatch(/user_id|email/i)
-      // a second claim finds nothing while they are processing
-      expect(
-        await asService<unknown[]>(c, `select public.notification_outbox_claim(10) r`),
-      ).toHaveLength(0)
-      expect(
-        await asService(c, `select public.notification_outbox_complete($1,true) r`, [
-          claimed[0]!.id,
-        ]),
-      ).toBe('sent')
-      expect(
-        await asService(c, `select public.notification_outbox_complete($1,true) r`, [
-          claimed[0]!.id,
-        ]),
-      ).toBe('sent') // repeated
       expect(
         await countRows(
           c,
-          `select count(*)::int n from public.notification_deliveries where outbox_id=$1`,
-          [claimed[0]!.id],
+          `select count(*)::int n from public.audit_events where action='message.sent_again' and entity_id=$1`,
+          [id],
         ),
       ).toBe(1)
-    })
-  })
-
-  it('failures retry with growing delay, and the fifth failure is dead-lettered; nothing runs forever', async () => {
-    await isoTx(async (c) => {
-      await c.query(
-        `update public.notification_outbox set status='dead', locked_at=null where status in ('pending','processing')`,
-      )
-      const u = await optedIn(c)
-      await note(c, u, 'key-f1')
-      const id = (await outboxFor(c, u))[0]!.id as string
-      const statuses: string[] = []
-      for (let i = 0; i < 5; i++) {
-        await c.query(
-          `update public.notification_outbox set next_attempt_at = now() - interval '1 second' where id=$1 and status='pending'`,
-          [id],
-        )
-        const got = await asService<unknown[]>(c, `select public.notification_outbox_claim(5) r`)
-        expect(got).toHaveLength(1)
-        statuses.push(
-          await asService<string>(
-            c,
-            `select public.notification_outbox_complete($1,false,'sink unavailable') r`,
-            [id],
-          ),
-        )
-      }
-      expect(statuses).toEqual(['pending', 'pending', 'pending', 'pending', 'dead'])
-      const row = (await outboxFor(c, u))[0]!
-      expect(row).toMatchObject({ status: 'dead', attempts: 5, last_error: 'sink unavailable' })
-      expect(
-        await asService<unknown[]>(c, `select public.notification_outbox_claim(5) r`),
-      ).toHaveLength(0)
-      expect(
-        await countRows(
-          c,
-          `select count(*)::int n from public.notification_deliveries where outbox_id=$1`,
-          [id],
-        ),
-      ).toBe(0)
-    })
-  })
-
-  it('a worker that died is recovered: stale "processing" work is reclaimed, and dead after its attempts are used up', async () => {
-    await isoTx(async (c) => {
-      await c.query(
-        `update public.notification_outbox set status='dead', locked_at=null where status in ('pending','processing')`,
-      )
-      const u = await optedIn(c)
-      await note(c, u, 'key-s1')
-      await note(c, u, 'key-s2')
-      const rows = await outboxFor(c, u)
-      await asService(c, `select public.notification_outbox_claim(10) r`)
-      // pretend both workers crashed 10 minutes ago; one has already used all its attempts
-      await c.query(
-        `update public.notification_outbox set locked_at = now() - interval '10 minutes' where id = any($1::uuid[])`,
-        [rows.map((r) => r.id)],
-      )
-      await c.query(`update public.notification_outbox set attempts = 5 where id=$1`, [rows[1]!.id])
-      const again = await asService<{ id: string }[]>(
-        c,
-        `select public.notification_outbox_claim(10) r`,
-      )
-      expect(again.map((x) => x.id)).toEqual([rows[0]!.id])
-      expect((await outboxFor(c, u)).map((r) => r.status)).toEqual(['processing', 'dead'])
-    })
-  })
-
-  it('the worker functions are not callable by customers, staff or anonymous callers; claim size is clamped', async () => {
-    await withTx(async (c) => {
-      const u = await createUser(c, 'u')
-      const admin = await staff(c, 'platform_admin')
-      for (const who of [AAL2(u), AAL2(admin), null]) {
-        for (const sql of [
-          `select public.notification_outbox_claim(5)`,
-          `select public.notification_outbox_complete(gen_random_uuid(), true)`,
-          `select public.record_job_run('process-notifications', true)`,
-        ]) {
-          const e = await as(c, who, () => failure(c, sql))
-          expect(['42501', '28000']).toContain(e.code)
-        }
-      }
-      await c.query(
-        `update public.notification_outbox set status='dead', locked_at=null where status in ('pending','processing')`,
-      )
-      const optin = await optedIn(c)
-      for (let i = 0; i < 60; i++) await note(c, optin, `c-${i}`)
-      expect(
-        await asService<unknown[]>(c, `select public.notification_outbox_claim(100000) r`),
-      ).toHaveLength(50)
-      expect(
-        await asService<unknown[]>(c, `select public.notification_outbox_claim(0) r`),
-      ).toHaveLength(1)
-    })
-  })
-
-  it('health shows pending, retrying, stuck, dead and suppressed work, and the last job runs; platform admin only', async () => {
-    await withTx(async (c) => {
-      await c.query(
-        `update public.notification_outbox set status='dead', locked_at=null where status in ('pending','processing')`,
-      )
-      const u = await optedIn(c)
-      const other = await createUser(c, 'o')
-      await note(c, u, 'key-h1')
-      await note(c, other, 'key-h2') // suppressed
-      await asService(
-        c,
-        `select public.record_job_run('process-notifications', true, '{"claimed":1}'::jsonb) r`,
-      )
-      await asService(
-        c,
-        `select public.record_job_run('purge-location', false, '{"error":"x"}'::jsonb) r`,
-      )
-      const admin = await staff(c, 'platform_admin')
-      const h = await callJson(c, AAL2(admin), `select public.admin_job_health() r`)
-      expect(h.notifications.pending).toBe(1)
-      expect(h.notifications.suppressed).toBeGreaterThanOrEqual(1)
-      const byJob = Object.fromEntries(
-        (h.jobs as { job: string; last_run_ok: boolean | null }[]).map((j) => [j.job, j]),
-      )
-      expect(byJob['process-notifications']).toMatchObject({ last_run_ok: true })
-      expect(byJob['purge-location']).toMatchObject({ last_run_ok: false, failures_24h: 1 })
-      expect(
-        (byJob['expire-orders']! as unknown as { last_run_at: string | null }).last_run_at,
-      ).toBeNull()
-      expect(h.note).toMatch(/does not schedule/)
-      const sup = await staff(c, 'support_agent')
-      const fin = await staff(c, 'finance_admin')
-      for (const who of [AAL2(sup), AAL2(fin), AAL2(u), AAL1(admin)]) {
-        expect((await as(c, who, () => failure(c, `select public.admin_job_health()`))).code).toBe(
-          PRIV_DENIED,
-        )
-      }
     })
   })
 })

@@ -5326,7 +5326,7 @@ begin
     raise exception 'invalid_bank_details' using errcode = '22023';
   end if;
   insert into public.rider_bank_accounts (rider_id, bank_name, account_cipher, account_last4, account_name)
-    values (v_actor, v_bank, null, p_cipher, p_last4, v_name)
+    values (v_actor, v_bank, p_cipher, p_last4, v_name)
     on conflict (rider_id) do update set bank_name = excluded.bank_name, account_cipher = excluded.account_cipher,
       account_last4 = excluded.account_last4, account_name = excluded.account_name, updated_at = now();
   perform app_private.audit_write(v_actor, 'rider.bank_details_set', 'rider', v_actor::text, jsonb_build_object('bank', v_bank, 'account_ending', p_last4));

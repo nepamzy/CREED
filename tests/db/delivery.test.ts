@@ -217,12 +217,11 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
         Buffer.alloc(600, 1),
         Buffer.alloc(401_000, 1),
       ]) {
-        const e = await callFails(
-          c,
-          cust,
-          `select public.complete_delivery($1,$2,'Ada Student',$3)`,
-          [x.order, x.token, sig],
-        )
+        const e = await callFails(c, cust, `select public.complete_delivery($1,$2,'Ada Obi',$3)`, [
+          x.order,
+          x.token,
+          sig,
+        ])
         expect(e.message).toMatch(/signature_required/)
       }
       await expectUnchanged(c, x.order)
@@ -239,7 +238,7 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
         callFails(
           c,
           cust,
-          `select public.complete_delivery($1,$2,'Ada Student',null,'typed_acknowledgement')`,
+          `select public.complete_delivery($1,$2,'Ada Obi',null,'typed_acknowledgement')`,
           [x.order, x.token],
         )
       expect((await typed()).message).toMatch(/typed_signature_disabled/)
@@ -251,7 +250,7 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
       const e = await callFails(
         c,
         cust,
-        `select public.complete_delivery($1,$2,'Ada Student',$3,'scribble')`,
+        `select public.complete_delivery($1,$2,'Ada Obi',$3,'scribble')`,
         [x.order, x.token, PNG()],
       )
       expect(e.message).toMatch(/signature_required/)
@@ -387,7 +386,7 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
           await callFails(
             c,
             cust,
-            `select public.complete_delivery($1,'ABCDEF123456','Ada Student',$2)`,
+            `select public.complete_delivery($1,'ABCDEF123456','Ada Obi',$2)`,
             [x.order, PNG()],
           )
         ).message,
@@ -432,7 +431,7 @@ describe('Phase 9: what is refused (and the order stays put)', () => {
       const e = await callFails(
         c,
         AAL2(x.cust),
-        `select public.complete_delivery($1,$2,'Ada Student',$3)`,
+        `select public.complete_delivery($1,$2,'Ada Obi',$3)`,
         [x.order, x.token, PNG()],
       )
       expect(e.message).toMatch(/boom/)
@@ -479,7 +478,7 @@ describe('Phase 9: who may and may not complete a delivery', () => {
       ]
       for (const [label, who] of callers) {
         const e1 = await as(c, who, () =>
-          failure(c, `select public.complete_delivery($1,$2,'Ada Student',$3)`, [
+          failure(c, `select public.complete_delivery($1,$2,'Ada Obi',$3)`, [
             x.order,
             x.token,
             PNG(),
@@ -596,34 +595,37 @@ describe('Phase 9: who may and may not complete a delivery', () => {
         where n.nspname = 'public' and p.prosrc ~ '''(DELIVERED|COMPLETED|AWAITING_RECIPIENT_PROOF)'''
         order by 1`,
     )
-    // any new function reaching these states must be added here deliberately, after review
-    // (Phase 10 added the customer/staff case, refund-adjacent and return functions that move finished orders to
-    // DISPUTED / RETURN_*; none is granted to riders, which the next test proves from the grants.)
-    // Batch 6 additions are read-only users of these states: admin_overview (counts), create_review/my_order_review (eligibility)
+    // any new function that names these states must be added here deliberately, after review
     expect(defs.rows.map((r) => r.proname as string)).toEqual([
-      'admin_dashboard', // redesign: read-only counts
-      'admin_overview',
-      'admin_report', // redesign: read-only counts and sums
+      'admin_order', // read-only: one order for the staff page
+      'admin_overview', // read-only counts
+      'admin_today', // read-only: what is on the way, what is stuck
+      'admin_user_detail', // read-only: what this person bought
+      'buy_again', // read-only: items of finished orders
       'case_close',
-      'complete_delivery',
+      'complete_delivery', // the customer signs on their own phone after opening a session (signed in, aal2)
       'complete_pickup',
       'complete_pickup_qr', // the shop scans or types the customer's pickup code: no signature
+      'create_orders', // counts unpaid orders for pay at the door
       'create_review',
-      'customer_choose_pay_on_delivery', // the customer chooses to pay at the door (it counts unpaid orders in these states)
       'customer_pickup_qr_confirm', // the customer scans the shop's QR code
       'customer_qr_confirm', // the customer scans the rider's QR code (signed in, aal2, must be the customer)
       'customer_qr_open', // the customer opens their own code for the rider to scan; completes nothing
-      'customer_request_refund',
       'customer_request_return',
       'delivery_proof_begin',
+      'get_shop', // read-only: how many orders a shop has finished
       'my_order_review',
       'open_support_case',
       'ops_handle_delivery_exception',
+      'order_destination', // read-only: who may still see the address
       'report_window_end', // read-only: when the customer's window to report a problem closes (end of the completion day)
       'rider_delivery_complete', // service role only: the app compares the customer's signature first (see riders.test.ts)
       'rider_qr_open', // opens a ten-minute code for an ARRIVED delivery; completes nothing
       'rider_qr_scan', // the assigned rider scans the customer's code and the delivery is confirmed
+      'shop_orders', // read-only: the shop's own list
       'staff_decide_return',
+      'staff_finish_order', // staff, with a reason, on the record: the parcel arrived but nobody could sign
+      'vendor_settlement_summary', // read-only sums
     ])
   })
 })

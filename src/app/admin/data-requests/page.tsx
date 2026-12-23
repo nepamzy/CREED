@@ -33,6 +33,7 @@ const STILL: Record<string, string> = {
   active_deliveries: 'they have a delivery',
   open_rider_issues: 'a problem on the road is open',
   owns_active_shop: 'they have an open shop',
+  money_owed: 'Creed still owes them money',
 }
 
 export default async function DataRequests() {

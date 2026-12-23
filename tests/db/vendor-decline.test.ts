@@ -77,7 +77,7 @@ describe('automatic refund of a declined order', () => {
       const a = await start(c, o.order)
       expect(a.status).toBe('processing')
       expect(Number(a.amount_kobo)).toBe(o.received)
-      expect(a.reference).toMatch(/^AFM-/)
+      expect(a.reference).toMatch(/^CRG-/)
       const row = (
         await c.query(
           `select source, status, provider_mode, decided_at from public.refunds where id=$1`,

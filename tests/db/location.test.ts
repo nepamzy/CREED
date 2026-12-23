@@ -4,10 +4,12 @@ import {
   AAL1,
   AAL2,
   PRIV_DENIED,
+  addToCart,
   as,
   createUser,
   giveRole,
-  mkDeliveryPoint,
+  mkAddress,
+  payOrder,
   pool,
   svc,
 } from './helpers'
@@ -22,6 +24,7 @@ import {
   orderStatus,
   rider,
   isoTx,
+  vendorAct,
 } from './rider-helpers'
 
 afterAll(async () => {
@@ -238,26 +241,58 @@ describe('server-side arrival (geofence + freshness + accuracy + en-route only)'
     })
   })
 
-  it('a delivery point without coordinates never produces an arrival; geofence radius is respected at the boundary', async () => {
+  it('an address with no pin on the map: the middle of the area shows the way, but nobody "arrives" by reaching it', async () => {
     await isoTx(async (c) => {
       const shop = await mkShop(c)
-      const noGeo = await mkDeliveryPoint(c)
-      await c.query(`update public.approved_delivery_points set lat=null,lng=null where id=$1`, [
-        noGeo,
+      const area = (
+        await c.query(`select area_id, lat, lng from public.vendors where id=$1`, [shop.vendor])
+      ).rows[0]
+      const centre = (
+        await c.query(`select lat, lng from public.areas where id=$1`, [area.area_id])
+      ).rows[0]
+      await c.query(`update public.vendors set lat=$2, lng=$3 where id=$1`, [
+        shop.vendor,
+        centre.lat,
+        centre.lng,
       ])
-      const x = await deliveryOrder(c, { shop: { ...shop, point: noGeo } })
+      const cust = await createUser(c, 'cust')
+      await addToCart(c, AAL2(cust), shop.product, 1)
+      const address = await mkAddress(c, cust, { spot: null, at: null })
+      const order = await as(
+        c,
+        AAL2(cust),
+        async () =>
+          (
+            await c.query(`select public.create_orders($1::jsonb,$2,'no-pin-order-1') r`, [
+              JSON.stringify({ [shop.vendor]: 'delivery' }),
+              address,
+            ])
+          ).rows[0].r.orders[0].id as string,
+      )
+      await payOrder(c, AAL2(cust), order)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(shop.owner), order, step)
       const r = await mkRider(c)
-      const a = await accept(c, r.id, x.order)
+      const a = await accept(c, r.id, order)
       const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
         a.assignment_id,
       ])) as { token: string }
-      await callJson(c, AAL2(x.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-        x.order,
+      await callJson(c, AAL2(shop.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
+        order,
         t.token,
       ])
       await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
-      expect((await post(c, r.id, INSIDE)).arrivals_detected).toBe(0)
-      // boundary: distances computed by the same function the database uses
+      expect((await post(c, r.id, { lat: centre.lat, lng: centre.lng })).arrivals_detected).toBe(0)
+      expect(await orderStatus(c, order)).toBe('EN_ROUTE')
+      // the rider says it themself: "I am here"
+      await callJson(c, rider(r.id), `select public.rider_tap_arrived($1) r`, [a.assignment_id])
+      expect(await orderStatus(c, order)).toBe('ARRIVAL_DETECTED')
+    })
+  })
+
+  it('the radius of a named place is respected at its edge', async () => {
+    await isoTx(async (c) => {
+      // distances computed by the same function the database uses
       const d = async (p: { lat: number; lng: number }) =>
         Number(
           (
@@ -280,12 +315,12 @@ describe('privacy of live location', () => {
     await isoTx(async (c) => {
       const s = await scenario(c)
       const before = await scenario(c, { state: 'assigned' })
-      // tracking opens as soon as a rider has accepted: there is no position yet, but the customer is told so
+      // the customer follows the parcel, not the rider on their way to the shop
       expect(
         await callJson(c, AAL2(before.cust), `select public.get_order_tracking($1) r`, [
           before.order,
         ]),
-      ).toMatchObject({ tracking: false, reason: 'no_location_yet' })
+      ).toMatchObject({ tracking: false, reason: 'not_in_transit' })
       expect(
         await callJson(c, AAL2(s.cust), `select public.get_order_tracking($1) r`, [s.order]),
       ).toMatchObject({ tracking: false, reason: 'no_location_yet' })
@@ -293,7 +328,7 @@ describe('privacy of live location', () => {
       const t = await callJson(c, AAL2(s.cust), `select public.get_order_tracking($1) r`, [s.order])
       expect(t.tracking).toBe(true)
       expect(t.rider).toMatchObject({ lat: OUTSIDE.lat, lng: OUTSIDE.lng, stale: false })
-      expect(t.destination).toMatchObject({ synthetic: true })
+      expect(t.destination).toMatchObject({ lat: POINT.lat, lng: POINT.lng })
       expect(Object.keys(t.rider).sort()).toEqual([
         'accuracy_m',
         'age_seconds',

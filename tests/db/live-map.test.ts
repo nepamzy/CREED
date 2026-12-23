@@ -9,14 +9,32 @@ afterAll(async () => {
 const share = (c: Parameters<typeof callJson>[0], who: string, order: string) =>
   callJson(c, AAL2(who), `select public.customer_post_location($1, 0.0103, 0.01, 12) r`, [order])
 
+/** The shop hands the parcel over: from here on the rider carries it. */
+async function collect(
+  c: Parameters<typeof callJson>[0],
+  o: { owner: string; order: string },
+  rid: string,
+  assignment: string,
+) {
+  const t = await callJson(c, rider(rid), `select public.rider_issue_handover_token($1) r`, [
+    assignment,
+  ])
+  await callJson(c, AAL2(o.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
+    o.order,
+    t.token,
+  ])
+}
+
 describe('live map in both directions', () => {
-  it('the customer shares only on their own order, only while a rider is on it, and the rider sees it', async () => {
+  it('the customer shares only on their own order, only while the rider carries it, and the rider sees it', async () => {
     await isoTx(async (c) => {
       const o = await deliveryOrder(c)
       // no rider yet: nothing is stored
       expect((await share(c, o.cust, o.order)).reason).toBe('no_active_delivery')
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
+      expect((await share(c, o.cust, o.order)).reason).toBe('no_active_delivery') // still on the way to the shop
+      await collect(c, o, r.id, a.assignment_id)
       expect((await share(c, o.cust, o.order)).accepted).toBe(true)
 
       const map = await callJson(c, rider(r.id), `select public.rider_job_map($1) r`, [
@@ -57,11 +75,17 @@ describe('live map in both directions', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
-      await share(c, o.cust, o.order)
-      await c.query(`select app_private.release_assignment($1, 'rider_suspended', $2)`, [
-        a.assignment_id,
-        r.id,
-      ])
+      await collect(c, o, r.id, a.assignment_id)
+      expect((await share(c, o.cust, o.order)).accepted).toBe(true)
+      // the delivery is stopped by a person of the support team: the parcel is not with this rider any more
+      const support = await createUser(c, 'support')
+      await giveRole(c, support, 'support_agent')
+      await callJson(
+        c,
+        AAL2(support),
+        `select public.ops_handle_delivery_exception($1,'The rider had an accident on the way') r`,
+        [o.order],
+      )
       expect(
         (
           await c.query(`select 1 from public.customer_location_current where order_id = $1`, [
@@ -78,6 +102,7 @@ describe('live map in both directions', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
+      await collect(c, o, r.id, a.assignment_id)
       expect(
         (
           await callJson(
@@ -166,35 +191,22 @@ describe('delivery points on the real map', () => {
   })
 })
 
-describe('identity details are closed to every API role', () => {
-  it('a signed-in person cannot read signatures or ID details directly, and a student record needs its matric number', async () => {
+describe('signatures are closed to every API role', () => {
+  it('a signed-in person cannot read or write any signature directly', async () => {
     await isoTx(async (c) => {
       const u = await createUser(c, 'ident')
       await c.query(
         `insert into public.user_signatures (user_id, png) values ($1, decode(repeat('ab', 400), 'hex'))`,
         [u],
       )
-      await c.query(
-        `insert into public.account_identity (user_id, person_type, student_id_cipher, id_card_jpeg) values ($1, 'student', 'cipher', decode(repeat('cd', 3000), 'hex'))`,
-        [u],
-      )
-      for (const table of ['user_signatures', 'account_identity'])
-        for (const role of ['authenticated', 'anon'])
-          for (const priv of ['select', 'insert', 'update', 'delete']) {
-            const r = await c.query(`select has_table_privilege($1, $2, $3) as ok`, [
-              role,
-              `public.${table}`,
-              priv,
-            ])
-            expect(r.rows[0].ok, `${role} ${priv} ${table}`).toBe(false)
-          }
-      // a student record without the matric number is refused
-      await expect(
-        c.query(
-          `insert into public.account_identity (user_id, person_type) values ($1, 'student') on conflict (user_id) do update set person_type = 'student', student_id_cipher = null`,
-          [u],
-        ),
-      ).rejects.toThrow()
+      for (const role of ['authenticated', 'anon'])
+        for (const priv of ['select', 'insert', 'update', 'delete']) {
+          const r = await c.query(
+            `select has_table_privilege($1, 'public.user_signatures', $2) as ok`,
+            [role, priv],
+          )
+          expect(r.rows[0].ok, `${role} ${priv}`).toBe(false)
+        }
     })
   })
 })

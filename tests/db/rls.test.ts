@@ -379,7 +379,7 @@ describe('vendor / rider isolation', () => {
 })
 
 describe('platform settings', () => {
-  it('settlement_policy is locked to DISABLED; other settings are admin+aal2 and audited', async () => {
+  it('unknown settings are refused; known ones are admin+aal2 and audited', async () => {
     await withTx(async (c) => {
       const admin = await createUser(c)
       await giveRole(c, admin, 'platform_admin')
@@ -390,7 +390,7 @@ describe('platform settings', () => {
           `select public.set_platform_setting('settlement_policy','"PROVIDER_SPLIT_IMMEDIATE"', 'Fixture reason for this test')`,
         ),
       )
-      expect(e1.message).toMatch(/locked to DISABLED/)
+      expect(e1.message).toMatch(/unknown_setting/)
       const e2 = await as(c, { id: cust, aal: 'aal2' }, () =>
         failure(
           c,
@@ -417,10 +417,6 @@ describe('platform settings', () => {
           )
         ).rowCount,
       ).toBe(1)
-      const seeded = await c.query(
-        `select value from public.platform_settings where key='settlement_policy'`,
-      )
-      expect(seeded.rows[0].value).toBe('DISABLED')
     })
   })
 })

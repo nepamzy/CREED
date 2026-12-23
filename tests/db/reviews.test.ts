@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { AAL1, AAL2, PRIV_DENIED, as, createUser, failure, giveRole, pool, withTx } from './helpers'
-import { approve, callFails, callJson, orderStatusOf, paidOrder, staff } from './refund-helpers'
+import { callFails, callJson, orderStatusOf, paidOrder, staff } from './refund-helpers'
 import { countRows } from './notif-helpers'
 
 afterAll(async () => {
@@ -88,7 +88,11 @@ describe('who can review, and when', () => {
         (await callFails(c, AAL2(o.cust), `select public.create_review($1,5,'Nice')`, [o.order]))
           .message,
       ).toMatch(/review_own_shop/)
-      expect(await countRows(c, `select count(*)::int n from public.reviews`)).toBe(0)
+      expect(
+        await countRows(c, `select count(*)::int n from public.reviews where order_id=$1`, [
+          o.order,
+        ]),
+      ).toBe(0)
     })
   })
 
@@ -197,7 +201,7 @@ describe('what the public sees', () => {
           `insert into public.orders (order_number, customer_id, vendor_id, vendor_name, fulfilment, status, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, total_kobo, idempotency_key, pickup_location_snapshot)
                        values ($1,$2,$3,'x','pickup','COMPLETED',100000,0,0,100000,$4,'Counter')`,
           [
-            `AFM-R${Math.random().toString(36).slice(2, 8)}`,
+            `CRG-R${Math.random().toString(36).slice(2, 8)}`,
             cust,
             a.vendor,
             `idem-${Math.random().toString(36).slice(2)}-${r}`,
@@ -253,7 +257,12 @@ describe('what the public sees', () => {
       const sup = await staff(c, 'support_agent')
       const fin = await staff(c, 'finance_admin')
       const n = (who: Parameters<typeof as>[1]) =>
-        as(c, who, async () => (await c.query(`select 1 from public.reviews`)).rowCount)
+        as(
+          c,
+          who,
+          async () =>
+            (await c.query(`select 1 from public.reviews where order_id=$1`, [a.order])).rowCount,
+        )
       expect(await n(AAL2(a.cust))).toBe(1)
       expect(await n(AAL2(sup))).toBe(1)
       expect(await n(AAL2(a.owner))).toBe(0)
@@ -486,8 +495,6 @@ describe('reports and moderation', () => {
       )
       expect(r.rows.length).toBeLessThanOrEqual(100)
       expect(typeof r.total).toBe('number')
-      expect(giveRole).toBeDefined()
-      void approve
     })
   })
 })

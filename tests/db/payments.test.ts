@@ -24,6 +24,9 @@ import {
   withTx,
 } from './helpers'
 
+import { payChargeKobo } from '../../src/lib/pay-charge'
+import { SEND_BACK, sendBackArgs } from './refund-helpers'
+
 afterAll(async () => {
   await pool.end()
 })
@@ -44,16 +47,20 @@ const count = async (c: PoolClient, sql: string, args: unknown[] = []) =>
   Number((await c.query(sql, args)).rows[0].n)
 
 describe('payment_prepare', () => {
-  it('only the order owner at aal2 can prepare; the amount is the order total; repeat returns the same reference', async () => {
+  it('only the order owner at aal2 can prepare; the amount is the order plus the Paystack charge; each try gets its own reference', async () => {
     await withTx(async (c) => {
       const { cust, order } = await unpaidOrder(c)
       const stranger = await createUser(c, 'stranger')
       const a = await prepare(c, AAL2(cust), order)
       const total = (await c.query(`select total_kobo t from public.orders where id=$1`, [order]))
         .rows[0].t
-      expect(Number(a.amount_kobo)).toBe(Number(total))
+      expect(Number(a.amount_kobo)).toBe(Number(total) + payChargeKobo(Number(total)))
+      expect(a.reference).toMatch(/^CRG-/)
       expect(a.currency).toBe('NGN')
-      expect((await prepare(c, AAL2(cust), order)).reference).toBe(a.reference)
+      // Paystack refuses to start one reference twice, so a second try gets a new one for the same amount
+      const again = await prepare(c, AAL2(cust), order)
+      expect(again.reference).not.toBe(a.reference)
+      expect(again.amount_kobo).toBe(a.amount_kobo)
       for (const who of [AAL2(stranger), AAL1(cust), null]) {
         const e = await as(c, who, () => failure(c, `select public.payment_prepare($1)`, [order]))
         expect(e.code).toBe(PRIV_DENIED)
@@ -146,13 +153,13 @@ describe('payment_apply_event', () => {
 
   it('unknown references are recorded and flagged, never applied', async () => {
     await withTx(async (c) => {
-      expect(await applyEvent(c, 'u1', 'charge.success', 'AFM-NOPE-000000', 100)).toBe(
+      expect(await applyEvent(c, 'u1', 'charge.success', 'CRG-NOPE-000000', 100)).toBe(
         'unknown_reference',
       )
       expect(
         await count(
           c,
-          `select count(*) n from public.reconciliation_flags where reason='unknown_reference' and details->>'reference'='AFM-NOPE-000000'`,
+          `select count(*) n from public.reconciliation_flags where reason='unknown_reference' and details->>'reference'='CRG-NOPE-000000'`,
         ),
       ).toBe(1)
     })
@@ -297,23 +304,19 @@ describe('finance tools and refund primitives', () => {
           (await as(c, who, () => failure(c, `select public.list_reconciliation_flags()`))).code,
         ).toBe(PRIV_DENIED)
         expect(
-          (
-            await as(c, who, () =>
-              failure(c, `select public.refund_request($1, 100, 'reason')`, [order]),
-            )
-          ).code,
+          (await as(c, who, () => failure(c, SEND_BACK, sendBackArgs(order, { amount: 100 }))))
+            .code,
         ).toBe(PRIV_DENIED)
       }
-      const total = Number(t.amount_kobo)
-      await as(c, AAL2(fin), () =>
-        c.query(`select public.refund_request($1, $2, 'partial goodwill')`, [order, 1000]),
-      )
+      expect(Number(t.amount_kobo)).toBe(517767) // 500000 for the order + the Paystack charge
+      const total = 500000 // only the order goes back, never the charge
+      await as(c, AAL2(fin), () => c.query(SEND_BACK, sendBackArgs(order, { amount: 1000 })))
       const e = await as(c, AAL2(fin), () =>
-        failure(c, `select public.refund_request($1, $2, 'too much')`, [order, total]),
+        failure(c, SEND_BACK, sendBackArgs(order, { amount: total })),
       )
       expect(e.message).toMatch(/refund_exceeds_received/)
       await as(c, AAL2(fin), () =>
-        c.query(`select public.refund_request($1, $2, 'the rest')`, [order, total - 1000]),
+        c.query(SEND_BACK, sendBackArgs(order, { amount: total - 1000 })),
       )
       expect(
         await count(c, `select count(*) n from public.refunds where order_id=$1`, [order]),
@@ -323,7 +326,7 @@ describe('finance tools and refund primitives', () => {
 
   it('flags can be resolved once, with a note', async () => {
     await withTx(async (c) => {
-      await applyEvent(c, 'r1', 'charge.success', 'AFM-NOPE-111111', 5)
+      await applyEvent(c, 'r1', 'charge.success', 'CRG-NOPE-111111', 5)
       const fin = await createUser(c, 'fin')
       await giveRole(c, fin, 'platform_admin')
       const flags = await as(

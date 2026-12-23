@@ -42,6 +42,6 @@ export const countRows = async (c: PoolClient, sql: string, params: unknown[] = 
 export const asService = <T>(c: PoolClient, sql: string, params: unknown[] = []) =>
   svc(c, async () => (await c.query(sql, params)).rows[0].r as T)
 
-/** Text that must never appear in a notification: money, codes, tokens, coordinates, signatures. */
+/** Never in a message: codes, tokens, places on the map, phone numbers and long numbers (only the order number may show). */
 export const FORBIDDEN_IN_NOTIFICATION =
-  /₦|NGN|\bkobo\b|token|pickup code|signature|latitude|longitude|\blat\b|\blng\b|password|secret|\d{5,}/i
+  /NGN|\bkobo\b|token|pickup code|signature|latitude|longitude|\blat\b|\blng\b|password|secret|(?<!CRD-)\b\d{5,}/i

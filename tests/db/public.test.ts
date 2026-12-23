@@ -1,6 +1,8 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import {
+  PRIV_DENIED,
+  areaId,
   as,
   createUser,
   failure,
@@ -9,7 +11,6 @@ import {
   mkVendor,
   pool,
   withTx,
-  PRIV_DENIED,
 } from './helpers'
 import type { PoolClient } from 'pg'
 
@@ -17,104 +18,141 @@ afterAll(async () => {
   await pool.end()
 })
 
-const anon = <T>(c: PoolClient, fn: () => Promise<T>) => as(c, null, fn)
-const browse = (c: PoolClient, q: string | null, extra = '') =>
-  anon(
-    c,
-    async () =>
-      (await c.query(`select public.browse_vendors($1${extra}) as r`, [q])).rows[0].r as Record<
-        string,
-        unknown
-      >[],
-  )
+type Row = Record<string, unknown> & { id: string; name: string }
+type Page = { items: Row[]; more: boolean; close?: boolean }
 
-describe('public read model (anonymous visitors)', () => {
-  it('shows only approved vendors and active products; hides pending, suspended and archived', async () => {
+/** Everything here is read as a visitor who is not signed in. */
+const read = <T>(c: PoolClient, sql: string, params: unknown[] = []) =>
+  as(c, null, async () => (await c.query(`select ${sql} as r`, params)).rows[0].r as T)
+const shops = (c: PoolClient, q: string | null, extra = '') =>
+  read<Page>(c, `public.browse_vendors(p_q => $1${extra})`, [q])
+const items = (c: PoolClient, q: string | null, extra = '') =>
+  read<Page>(c, `public.browse_products(p_q => $1${extra})`, [q])
+const names = (p: Page) => p.items.map((x) => x.name)
+const word = (start: string) => `${start}${randomUUID().slice(0, 6)}`
+
+const PRIVATE =
+  /phone|owner|e-?mail|status|commission|stock_quantity|account|birthday|street|sum\b|due_kobo/i
+
+describe('what a visitor sees', () => {
+  it('only approved shops and active items: pending, suspended and archived ones are nowhere', async () => {
     await withTx(async (c) => {
-      const tok = `Tk${randomUUID().slice(0, 6)}`
-      const o1 = await createUser(c)
-      const ok = await mkVendor(c, { owner: o1, name: `${tok} Good` })
+      const tok = word('Tk')
+      const ok = await mkVendor(c, { owner: await createUser(c), name: `${tok} Good` })
       const pend = await mkVendor(c, { name: `${tok} Pending`, status: 'pending' })
       const susp = await mkVendor(c, { name: `${tok} Suspended`, status: 'suspended' })
-      await mkProduct(c, ok.id, { name: `${tok} Rice` })
-      await mkProduct(c, ok.id, { name: `${tok} Gone`, status: 'archived' })
-      await mkProduct(c, pend.id, { name: `${tok} PendProduct` })
-      await mkProduct(c, susp.id, { name: `${tok} SuspProduct` })
-      const names = (await browse(c, tok)).map((v) => v.name)
-      expect(names).toEqual([`${tok} Good`])
-      const menu = await anon(
-        c,
-        async () => (await c.query(`select public.get_vendor_menu($1) as m`, [ok.slug])).rows[0].m,
-      )
-      expect(menu.products.map((p: { name: string }) => p.name)).toEqual([`${tok} Rice`])
-      for (const v of [pend, susp]) {
-        expect(
-          await anon(
-            c,
-            async () =>
-              (await c.query(`select public.get_vendor_menu($1) as m`, [v.slug])).rows[0].m,
-          ),
-        ).toBeNull()
-      }
-      const found = await anon(
-        c,
-        async () => (await c.query(`select public.search_products($1) as r`, [tok])).rows[0].r,
-      )
-      expect(found.map((p: { name: string }) => p.name)).toEqual([`${tok} Rice`])
+      const rice = await mkProduct(c, ok.id, { name: `${tok} Rice` })
+      const gone = await mkProduct(c, ok.id, { name: `${tok} Gone`, status: 'archived' })
+      const p1 = await mkProduct(c, pend.id, { name: `${tok} PendProduct` })
+      const p2 = await mkProduct(c, susp.id, { name: `${tok} SuspProduct` })
+      expect(names(await shops(c, tok))).toEqual([`${tok} Good`])
+      expect(names(await items(c, tok))).toEqual([`${tok} Rice`])
+      const shop = await read<{ products: Row[] }>(c, `public.get_shop($1)`, [ok.slug])
+      expect(shop.products.map((p) => p.name)).toEqual([`${tok} Rice`])
+      for (const v of [pend, susp])
+        expect(await read(c, `public.get_shop($1)`, [v.slug])).toBeNull()
+      for (const id of [gone, p1, p2, randomUUID()])
+        expect(await read(c, `public.get_product($1)`, [id])).toBeNull()
+      const cards = await read<Row[]>(c, `public.product_cards($1::uuid[])`, [[rice, gone, p1, p2]])
+      expect(cards.map((x) => x.id)).toEqual([rice])
+      const found = await read<{ products: Row[]; shops: Row[] }>(c, `public.search_suggest($1)`, [
+        tok,
+      ])
+      expect(found.products.map((p) => p.name)).toEqual([`${tok} Rice`])
+      expect(found.shops.map((p) => p.name)).toEqual([`${tok} Good`])
+      const map = JSON.stringify(await read(c, `public.sitemap_entries()`))
+      expect(map).toContain(ok.slug)
+      expect(map).not.toContain(pend.slug)
+      expect(map).not.toContain(susp.slug)
     })
   })
 
-  it('exposes only public-safe fields (no phone, owner, status, stock quantities)', async () => {
+  it('no phone number, owner, status, commission or stock figure leaves the shop; the fields are pinned', async () => {
     await withTx(async (c) => {
-      const o = await createUser(c)
-      const v = await mkVendor(c, { owner: o })
-      const p = await mkProduct(c, v.id, { stock: 7 })
-      await c.query(`update public.vendors set contact_phone='08012345678' where id=$1`, [v.id])
-      const menu = await anon(
-        c,
-        async () => (await c.query(`select public.get_vendor_menu($1) as m`, [v.slug])).rows[0].m,
+      const v = await mkVendor(c, { owner: await createUser(c) })
+      const p = await mkProduct(c, v.id, { stock: 700 })
+      await c.query(
+        `update public.vendors set contact_phone='08012345678', commission_bps=777 where id=$1`,
+        [v.id],
       )
-      expect(Object.keys(menu.vendor).sort()).toEqual([
+      const shop = await read<{ shop: Row; products: Row[] }>(c, `public.get_shop($1)`, [v.slug])
+      const one = await read<{ product: Row }>(c, `public.get_product($1)`, [p])
+      for (const part of [shop.shop, shop.products[0]!, one.product]) {
+        for (const key of Object.keys(part)) expect(key, key).not.toMatch(PRIVATE)
+        expect(JSON.stringify(part)).not.toMatch(/08012345678|777\b/)
+      }
+      expect(Object.keys(shop.shop).sort()).toEqual([
+        'address',
+        'area',
+        'away',
+        'banner',
+        'categories',
         'category',
+        'category_name',
+        'delivery_by',
+        'delivery_kobo',
         'description',
+        'distance_m',
+        'door',
+        'food',
+        'free_over_kobo',
         'id',
+        'max_delivery_km',
         'name',
         'open_now',
-        'pickup_location_text',
+        'opens_at',
+        'orders_done',
+        'photos',
         'prep_minutes',
+        'products',
+        'rating_count',
+        'rating_tenths',
+        'since',
         'slug',
-        'temporarily_closed',
+        'too_far',
       ])
-      expect(Object.keys(menu.products[0]).sort()).toEqual([
+      expect(Object.keys(shop.products[0]!).sort()).toEqual([
         'available',
-        'description',
+        'bulk',
+        'category',
+        'condition',
+        'deal_ends_at',
+        'delivery_kobo',
+        'distance_m',
+        'food',
+        'free_over_kobo',
         'id',
         'name',
-        'options',
+        'needs_choice',
+        'open_now',
+        'photo',
         'price_kobo',
+        'rating_count',
+        'rating_tenths',
+        'regular_kobo',
         'section',
+        'shop',
+        'shop_area',
+        'shop_slug',
+        'sold',
+        'stock_left', // only a number when a handful are left, so a shop's stock is not on show
+        'too_far',
+        'unit',
       ])
-      expect(JSON.stringify(menu)).not.toMatch(/08012345678|owner_id|stock_quantity|contact_phone/)
-      const prod = await anon(
-        c,
-        async () => (await c.query(`select public.get_product($1) as r`, [p])).rows[0].r,
-      )
-      expect(prod.product.id).toBe(p)
-      const list = await browse(c, v.slug.slice(0, 4))
-      for (const row of list)
-        expect(Object.keys(row)).not.toEqual(
-          expect.arrayContaining(['contact_phone', 'owner_id', 'status']),
-        )
+      expect(shop.products[0]!.stock_left).toBeNull()
+      await c.query(`update public.products set stock_quantity = 2 where id=$1`, [p])
+      expect(
+        (await read<{ product: Row }>(c, `public.get_product($1)`, [p])).product.stock_left,
+      ).toBe(2)
     })
   })
 
-  it('flags unavailable / sold-out products; option availability is reported', async () => {
+  it('says what is sold out, for items and for choices', async () => {
     await withTx(async (c) => {
-      const o = await createUser(c)
-      const v = await mkVendor(c, { owner: o })
+      const v = await mkVendor(c, { owner: await createUser(c) })
       const a = await mkProduct(c, v.id, { name: 'Alpha item' })
-      const b = await mkProduct(c, v.id, { name: 'Beta item', available: false })
-      const d = await mkProduct(c, v.id, { name: 'Delta item', stock: 0 })
+      await mkProduct(c, v.id, { name: 'Beta item', available: false })
+      await mkProduct(c, v.id, { name: 'Delta item', stock: 0 })
       await mkOptionGroup(c, a, {
         name: 'Extras',
         options: [
@@ -122,166 +160,176 @@ describe('public read model (anonymous visitors)', () => {
           { name: 'Fish', delta: 90000, available: false },
         ],
       })
-      const menu = await anon(
-        c,
-        async () => (await c.query(`select public.get_vendor_menu($1) as m`, [v.slug])).rows[0].m,
-      )
-      const by = Object.fromEntries(menu.products.map((p: { name: string }) => [p.name, p]))
-      expect(by['Alpha item'].available).toBe(true)
-      expect(by['Beta item'].available).toBe(false)
-      expect(by['Delta item'].available).toBe(false)
-      expect(
-        by['Alpha item'].options[0].options.map((x: { name: string; available: boolean }) => [
-          x.name,
-          x.available,
-        ]),
-      ).toEqual([
+      const shop = await read<{ products: Row[] }>(c, `public.get_shop($1)`, [v.slug])
+      const by = Object.fromEntries(shop.products.map((p) => [p.name, p.available]))
+      expect(by).toEqual({ 'Alpha item': true, 'Beta item': false, 'Delta item': false })
+      const one = await read<{
+        product: { options: { options: { name: string; available: boolean }[] }[] }
+      }>(c, `public.get_product($1)`, [a])
+      expect(one.product.options[0]!.options.map((x) => [x.name, x.available])).toEqual([
         ['Egg', true],
         ['Fish', false],
       ])
-      void b
-      void d
     })
   })
+})
 
-  it('search treats % and _ as plain characters, survives hostile input, caps limits and paginates', async () => {
+describe('search', () => {
+  it('survives anything typed into it and never treats signs as "show me everything"', async () => {
     await withTx(async (c) => {
-      const tok = `Pg${randomUUID().slice(0, 6)}`
-      const o = await createUser(c)
-      const base = await mkVendor(c, { owner: o, name: `${tok} 00` })
-      for (let i = 1; i < 55; i++)
-        await mkVendor(c, { name: `${tok} ${String(i).padStart(2, '0')}` })
-      await mkProduct(c, base.id, { name: `${tok} 100% cotton` })
+      const tok = word('Pg')
+      const v = await mkVendor(c, { owner: await createUser(c), name: `${tok} shop` })
+      await mkProduct(c, v.id, { name: `${tok} 100% cotton` })
       for (const q of [
         '%',
         '_',
         '%%',
-        'a_c',
         '\\',
+        '.*',
+        '^',
+        '(((',
+        '[a-',
         "'; drop table public.products; --",
         '"',
-        '\u0000'.replace('\u0000', 'x'),
+        '🧺',
+        'x'.repeat(5000),
       ]) {
-        const r = await browse(c, q)
-        expect(Array.isArray(r), q).toBe(true)
-        if (['_', '%%', '\\'].includes(q))
-          expect(r, `wildcard ${q} must not match everything`).toHaveLength(0)
-        // '%' appears literally in exactly one product name ("100% cotton"), so exactly that vendor matches
-        if (q === '%') expect(r.map((v) => v.name)).toEqual([`${tok} 00`])
+        const a = await items(c, q)
+        const b = await shops(c, q)
+        expect(Array.isArray(a.items), q.slice(0, 20)).toBe(true)
+        expect(Array.isArray(b.items), q.slice(0, 20)).toBe(true)
+        if (/^[^a-z0-9]+$/i.test(q)) {
+          expect(a.items, `items for ${q}`).toHaveLength(0)
+          expect(b.items, `shops for ${q}`).toHaveLength(0)
+        }
       }
-      const pct = await anon(
-        c,
-        async () => (await c.query(`select public.search_products('%') as r`)).rows[0].r,
-      )
-      expect(pct.map((p: { name: string }) => p.name)).toEqual([`${tok} 100% cotton`]) // literal match only, not "everything"
-      expect(
-        await anon(
-          c,
-          async () => (await c.query(`select public.search_products('_') as r`)).rows[0].r,
-        ),
-      ).toEqual([])
-      const literal = await anon(
-        c,
-        async () => (await c.query(`select public.search_products('100%') as r`)).rows[0].r,
-      )
-      expect(literal).toHaveLength(1)
-      const capped = await browse(c, tok, ', null, false, 1000, 0')
-      expect(capped).toHaveLength(50)
-      const page2 = await browse(c, tok, ', null, false, 1000, 50')
-      expect(page2).toHaveLength(5)
-      const names = new Set([...capped, ...page2].map((v) => v.name))
-      expect(names.size).toBe(55)
-      expect(await browse(c, tok, ', null, false, 0, 0')).toHaveLength(1) // limit floor is 1
-      expect(await browse(c, tok, ', null, false, 5, -10')).toHaveLength(5) // negative offset treated as 0
-      expect(
-        await anon(
-          c,
-          async () => (await c.query(`select public.search_products(null) as r`)).rows[0].r,
-        ),
-      ).toEqual([])
-      expect(
-        await anon(
-          c,
-          async () => (await c.query(`select public.search_products('   ') as r`)).rows[0].r,
-        ),
-      ).toEqual([])
+      expect(names(await items(c, `${tok} 100% cotton`))).toEqual([`${tok} 100% cotton`])
+      // nothing typed = the whole shop window
+      expect((await items(c, '   ')).items.length).toBeGreaterThan(0)
+      expect((await items(c, null)).items.length).toBeGreaterThan(0)
     })
   })
 
-  it('filters by category, open now and price; open vendors sort first', async () => {
+  it('finds a word with a small mistake in it, and says so', async () => {
     await withTx(async (c) => {
-      const tok = `Ft${randomUUID().slice(0, 6)}`
+      const v = await mkVendor(c, { owner: await createUser(c) })
+      await mkProduct(c, v.id, { name: 'Zimbabwean kettledrum' })
+      const r = await items(c, 'ketledrum')
+      expect(names(r)).toContain('Zimbabwean kettledrum')
+      expect(r.close).toBe(true)
+      expect((await items(c, 'kettledrum')).close).toBe(false)
+    })
+  })
+
+  it('gives pages, with a limit the caller cannot lift', async () => {
+    await withTx(async (c) => {
+      const tok = word('Pp')
+      const v = await mkVendor(c, { name: `${tok} 00` })
+      for (let i = 0; i < 65; i++)
+        await mkProduct(c, v.id, { name: `${tok} n${String(i).padStart(2, '0')}` })
+      const first = await items(c, tok, `, p_limit => 1000`)
+      expect(first.items).toHaveLength(60)
+      expect(first.more).toBe(true)
+      const second = await items(c, tok, `, p_limit => 1000, p_offset => 60`)
+      expect(second.items).toHaveLength(5)
+      expect(second.more).toBe(false)
+      expect(new Set([...names(first), ...names(second)]).size).toBe(65)
+      expect((await items(c, tok, `, p_limit => 0`)).items).toHaveLength(1)
+      expect((await items(c, tok, `, p_limit => 5, p_offset => -10`)).items).toHaveLength(5)
+      expect((await shops(c, tok, `, p_limit => 0`)).items).toHaveLength(1)
+    })
+  })
+
+  it('filters by category, price, open now and deals; open shops come first', async () => {
+    await withTx(async (c) => {
+      const tok = word('Ft')
       const closed = await mkVendor(c, { name: `${tok} A closed`, hours: false, category: 'food' })
       const open = await mkVendor(c, { name: `${tok} B open`, category: 'food' })
-      const print = await mkVendor(c, { name: `${tok} C print`, category: 'printing' })
+      await mkVendor(c, { name: `${tok} C print`, category: 'printing' })
       await mkProduct(c, closed.id, { name: `${tok} cheap`, price: 50000 })
-      await mkProduct(c, open.id, { name: `${tok} pricey`, price: 500000 })
-      expect((await browse(c, tok)).map((v) => v.name)).toEqual([
-        `${tok} B open`,
-        `${tok} C print`,
+      const dear = await mkProduct(c, open.id, { name: `${tok} pricey`, price: 500000 })
+      expect(names(await shops(c, tok, `, p_sort => 'name'`))).toEqual([
         `${tok} A closed`,
-      ])
-      expect((await browse(c, tok, ", 'printing'")).map((v) => v.name)).toEqual([`${tok} C print`])
-      expect((await browse(c, tok, ', null, true')).map((v) => v.name)).toEqual([
         `${tok} B open`,
         `${tok} C print`,
       ])
-      const cheap = await anon(
-        c,
-        async () =>
-          (await c.query(`select public.search_products($1, 100000) as r`, [tok])).rows[0].r,
+      expect(names(await shops(c, tok)).at(-1)).toBe(`${tok} A closed`)
+      expect(names(await shops(c, tok, `, p_category => 'printing'`))).toEqual([`${tok} C print`])
+      expect(names(await shops(c, tok, `, p_open_only => true`))).not.toContain(`${tok} A closed`)
+      expect(names(await items(c, tok, `, p_max => 100000`))).toEqual([`${tok} cheap`])
+      expect(names(await items(c, tok, `, p_min => 100000`))).toEqual([`${tok} pricey`])
+      expect(names(await items(c, tok, `, p_open_only => true`))).toEqual([`${tok} pricey`])
+      expect(names(await items(c, tok, `, p_sort => 'price_asc'`))).toEqual([
+        `${tok} cheap`,
+        `${tok} pricey`,
+      ])
+      expect(names(await items(c, tok, `, p_deals => true`))).toEqual([])
+      await c.query(
+        `update public.products set deal_price_kobo = 300000, deal_starts_at = now() - interval '1 hour', deal_ends_at = now() + interval '1 day' where id=$1`,
+        [dear],
       )
-      expect(cheap.map((p: { name: string }) => p.name)).toEqual([`${tok} cheap`])
-      const openOnly = await anon(
-        c,
-        async () =>
-          (await c.query(`select public.search_products($1, null, true) as r`, [tok])).rows[0].r,
-      )
-      expect(openOnly.map((p: { name: string }) => p.name)).toEqual([`${tok} pricey`])
-      void print
+      const deal = await items(c, tok, `, p_deals => true`)
+      expect(deal.items[0]).toMatchObject({ price_kobo: 300000, regular_kobo: 500000 })
+      // a deal price is what the price filter looks at
+      expect(names(await items(c, tok, `, p_max => 300000, p_min => 200000`))).toEqual([
+        `${tok} pricey`,
+      ])
+      expect((await items(c, tok, `, p_category => 'no-such-category'`)).items).toEqual([])
+      expect((await items(c, tok, `, p_shop => 'no-such-shop'`)).items).toEqual([])
     })
   })
 
-  it('get_product returns null for archived, suspended and unknown products', async () => {
+  it('shows the delivery price to the area that was picked, and marks what is too far', async () => {
     await withTx(async (c) => {
-      const v = await mkVendor(c)
-      const s = await mkVendor(c, { status: 'suspended' })
-      const arch = await mkProduct(c, v.id, { status: 'archived' })
-      const sp = await mkProduct(c, s.id)
-      for (const id of [arch, sp, randomUUID()]) {
-        expect(
-          await anon(
-            c,
-            async () => (await c.query(`select public.get_product($1) as r`, [id])).rows[0].r,
-          ),
-        ).toBeNull()
-      }
+      const tok = word('Ar')
+      const area = await areaId(c)
+      const at = (await c.query(`select lat, lng from public.areas where id=$1`, [area])).rows[0]
+      const near = await mkVendor(c, { name: `${tok} near`, at })
+      const far = await mkVendor(c, { name: `${tok} far`, at: { lat: at.lat + 2, lng: at.lng } })
+      await mkProduct(c, near.id, { name: `${tok} close by` })
+      await mkProduct(c, far.id, { name: `${tok} long way` })
+      const r = await items(c, tok, `, p_area => '${area}'`)
+      const by = Object.fromEntries(r.items.map((x) => [x.name, x]))
+      expect(by[`${tok} close by`]).toMatchObject({ too_far: false })
+      expect(Number(by[`${tok} close by`]!.delivery_kobo)).toBeGreaterThan(0)
+      expect(by[`${tok} long way`]).toMatchObject({ too_far: true })
+      expect(names(r)[0]).toBe(`${tok} close by`)
+      // without an area nothing is guessed
+      expect((await items(c, tok)).items[0]!.distance_m).toBeNull()
     })
   })
+})
 
-  it('anonymous visitors still cannot read any table or call any non-public function', async () => {
+describe('everything else stays shut', () => {
+  it('a visitor cannot read a table or call a function that is not public', async () => {
     await withTx(async (c) => {
       for (const t of [
         'vendors',
         'products',
         'store_hours',
         'categories',
+        'areas',
         'orders',
         'carts',
+        'customer_addresses',
         'approved_delivery_points',
-      ]) {
-        expect((await anon(c, () => failure(c, `select * from public.${t}`))).code, t).toBe(
+        'platform_settings',
+        'search_log',
+        'analytics_events',
+      ])
+        expect((await as(c, null, () => failure(c, `select * from public.${t}`))).code, t).toBe(
           PRIV_DENIED,
         )
-      }
       for (const fn of [
         'public.my_vendor()',
-        'public.cart_clear()',
-        `public.cart_quote('pickup', null)`,
-        'public.list_delivery_points()',
-      ]) {
-        expect((await anon(c, () => failure(c, `select ${fn}`))).code, fn).toBe(PRIV_DENIED)
-      }
+        'public.address_list()',
+        `public.checkout_preview('{}'::jsonb)`,
+        `public.create_orders('{}'::jsonb, null, 'long-enough-key')`,
+        `public.list_area_spots(gen_random_uuid())`,
+        'public.wishlist_ids()',
+        'public.admin_today()',
+      ])
+        expect((await as(c, null, () => failure(c, `select ${fn}`))).code, fn).toBe(PRIV_DENIED)
     })
   })
 })

@@ -99,7 +99,7 @@ const complete = (
   who: ReturnType<typeof AAL2>,
   order: string,
   code: string,
-  name = 'Ada Student',
+  name = 'Ada Obi',
   sig: Buffer = PNG(),
 ) =>
   as(
@@ -260,10 +260,10 @@ describe('pickup code and handover', () => {
           [o.order],
         )
       ).rows[0]
-      expect(ev.recipient_name).toBe('Ada Student')
+      expect(ev.recipient_name).toBe('Ada Obi')
       expect(ev.n).toBeGreaterThan(300)
       const again = await as(c, AAL2(o.owner), () =>
-        failure(c, `select public.complete_pickup($1,$2,'Ada Student',$3)`, [o.order, code, PNG()]),
+        failure(c, `select public.complete_pickup($1,$2,'Ada Obi',$3)`, [o.order, code, PNG()]),
       )
       expect(again.message).toMatch(/invalid_transition/)
       expect((await getCode(c, AAL2(o.cust), o.order)).available).toBe(false)
@@ -275,7 +275,7 @@ describe('pickup code and handover', () => {
       const o = await paidOrder(c)
       await toHandover(c, o)
       const { code } = await getCode(c, AAL2(o.cust), o.order)
-      const bad = (sig: Buffer | null, name = 'Ada Student') =>
+      const bad = (sig: Buffer | null, name = 'Ada Obi') =>
         as(c, AAL2(o.owner), () =>
           failure(c, `select public.complete_pickup($1,$2,$3,$4)`, [o.order, code, name, sig]),
         )
@@ -303,11 +303,7 @@ describe('pickup code and handover', () => {
       expect(await status(c, b.order)).toBe('PICKUP_AWAITING_HANDOVER')
       for (const who of [AAL2(b.owner), AAL2(a.cust), AAL1(a.owner)]) {
         const e = await as(c, who, () =>
-          failure(c, `select public.complete_pickup($1,$2,'Ada Student',$3)`, [
-            a.order,
-            codeA,
-            PNG(),
-          ]),
+          failure(c, `select public.complete_pickup($1,$2,'Ada Obi',$3)`, [a.order, codeA, PNG()]),
         )
         expect(e.code).toBe(PRIV_DENIED)
       }
@@ -420,11 +416,12 @@ describe('signature capture method (Batch 4 correction)', () => {
     sig: Buffer | null = null,
   ) =>
     as(c, who, () =>
-      failure(
-        c,
-        `select public.complete_pickup($1,$2,'Ada Student',$3,'typed_acknowledgement',$4)`,
-        [order, code, sig, text],
-      ),
+      failure(c, `select public.complete_pickup($1,$2,'Ada Obi',$3,'typed_acknowledgement',$4)`, [
+        order,
+        code,
+        sig,
+        text,
+      ]),
     )
 
   it('a typed acknowledgement is refused unless the owner has enabled it (default off)', async () => {
@@ -432,7 +429,7 @@ describe('signature capture method (Batch 4 correction)', () => {
       const o = await paidOrder(c)
       await toHandover(c, o)
       const { code } = await getCode(c, AAL2(o.cust), o.order)
-      expect((await typed(c, AAL2(o.owner), o.order, code!, 'Ada Student')).message).toMatch(
+      expect((await typed(c, AAL2(o.owner), o.order, code!, 'Ada Obi')).message).toMatch(
         /typed_signature_disabled/,
       )
       expect(await status(c, o.order)).toBe('PICKUP_AWAITING_HANDOVER')
@@ -450,7 +447,7 @@ describe('signature capture method (Batch 4 correction)', () => {
       expect((await typed(c, AAL2(o.owner), o.order, code!, null)).message).toMatch(
         /signature_required/,
       )
-      expect((await typed(c, AAL2(o.owner), o.order, code!, 'Ada Student', PNG())).message).toMatch(
+      expect((await typed(c, AAL2(o.owner), o.order, code!, 'Ada Obi', PNG())).message).toMatch(
         /signature_required/,
       )
       const wrong = await as(
@@ -459,7 +456,7 @@ describe('signature capture method (Batch 4 correction)', () => {
         async () =>
           (
             await c.query(
-              `select public.complete_pickup($1,'WRONG123','Ada',null,'typed_acknowledgement','Ada Student') r`,
+              `select public.complete_pickup($1,'WRONG123','Ada',null,'typed_acknowledgement','Ada Obi') r`,
               [o.order],
             )
           ).rows[0].r,
@@ -471,7 +468,7 @@ describe('signature capture method (Batch 4 correction)', () => {
         async () =>
           (
             await c.query(
-              `select public.complete_pickup($1,$2,'Ada',null,'typed_acknowledgement','Ada Student') r`,
+              `select public.complete_pickup($1,$2,'Ada',null,'typed_acknowledgement','Ada Obi') r`,
               [o.order, code],
             )
           ).rows[0].r,
@@ -485,7 +482,7 @@ describe('signature capture method (Batch 4 correction)', () => {
       ).rows[0]
       expect(ev).toEqual({
         capture_method: 'typed_acknowledgement',
-        typed_text: 'Ada Student',
+        typed_text: 'Ada Obi',
         signature_png: null,
       })
     })

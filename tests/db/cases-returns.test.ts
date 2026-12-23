@@ -13,15 +13,7 @@ import {
   withTx,
 } from './helpers'
 import { completeDelivery, isoTx, journeyToArrival, proofBegin, rider } from './rider-helpers'
-import {
-  approve,
-  callFails,
-  callJson,
-  orderStatusOf,
-  paidOrder,
-  requestRefund,
-  staff,
-} from './refund-helpers'
+import { callFails, callJson, orderStatusOf, paidOrder, sendBack, staff } from './refund-helpers'
 
 afterAll(async () => {
   await pool.end()
@@ -130,11 +122,11 @@ describe('returns: a separate record, with policy and quantity limits, and no si
         ).rows[0].n,
       ).toBe(0)
       expect(await stock(c, o.products[0]!)).toBe(before)
-      // ...and a refund can still be requested afterwards, through its own workflow
-      const refund = await requestRefund(c, o.cust, o.order, [
-        { order_item_id: a!.id, quantity: 1 },
-      ])
-      expect(refund.status).toBe('requested')
+      // ...the money team sends it back separately
+      const refund = await sendBack(c, await staff(c, 'finance_admin'), o.order, {
+        items: [{ order_item_id: a!.id, quantity: 1 }],
+      })
+      expect(refund).toMatchObject({ status: 'processing', amount_kobo: 50000 })
       const view = await callJson(c, AAL2(o.cust), `select public.list_returns($1) r`, [o.order])
       expect(view[0]).toMatchObject({
         status: 'received_by_vendor',
@@ -444,102 +436,38 @@ describe('support cases: scoped, audited, never automatic', () => {
     })
   })
 
-  it('decisions need a reason and a different person; a refund decision only CREATES a refund request that finance must approve', async () => {
+  it('an answer needs a reason and somebody of the support team; it never sends money by itself', async () => {
     await withTx(async (c) => {
       const o = await paidOrder(c)
       const k = await openCase(c, o.cust, o.order, 'missing_item')
       const sup = await staff(c, 'support_agent')
       const fin = await staff(c, 'finance_admin')
-      const mid = o.items.find((i) => i.unit_price_kobo === 150000)!
-      for (const who of [AAL2(o.cust), AAL2(o.owner), AAL2(fin), AAL1(sup)]) {
+      const decide = (who: Parameters<typeof callFails>[1], what: string, why: string) =>
+        callFails(c, who, `select public.case_decide($1,$2,$3)`, [k.id, what, why])
+      for (const who of [AAL2(o.cust), AAL2(o.owner), AAL2(fin), AAL1(sup)])
+        expect((await decide(who, 'no_action', 'this is a long enough reason')).code).toBe(
+          PRIV_DENIED,
+        )
+      expect((await decide(AAL2(sup), 'no_action', 'short')).message).toMatch(/reason/)
+      // money goes back through the refund button of the money team, never through an answer
+      for (const what of ['full_refund', 'partial_refund', 'bogus'])
         expect(
-          (
-            await callFails(
-              c,
-              who,
-              `select public.case_decide($1,'no_action','this is a long enough reason')`,
-              [k.id],
-            )
-          ).code,
-        ).toBe(PRIV_DENIED)
-      }
-      expect(
-        (
-          await callFails(c, AAL2(sup), `select public.case_decide($1,'full_refund','short')`, [
-            k.id,
-          ])
-        ).message,
-      ).toMatch(/reason/)
-      expect(
-        (
-          await callFails(
-            c,
-            AAL2(sup),
-            `select public.case_decide($1,'partial_refund','item was never in the bag')`,
-            [k.id],
-          )
-        ).message,
-      ).toMatch(/refund_invalid_item/)
-      expect(
-        (
-          await callFails(
-            c,
-            AAL2(sup),
-            `select public.case_decide($1,'bogus','item was never in the bag')`,
-            [k.id],
-          )
-        ).message,
-      ).toMatch(/invalid decision/)
-      const d = await callJson(
+          (await decide(AAL2(sup), what, 'the item was never in the bag')).message,
+          what,
+        ).toMatch(/invalid decision/)
+      await callJson(
         c,
         AAL2(sup),
-        `select public.case_decide($1,'partial_refund','item was never in the bag',$2::jsonb) r`,
-        [k.id, JSON.stringify([{ order_item_id: mid.id, quantity: 1 }])],
+        `select public.case_decide($1,'replacement','The shop brings the missing item today') r`,
+        [k.id],
       )
-      expect(d.refund).toMatchObject({ status: 'requested', amount_kobo: 150000, replayed: false })
-      const refund = (
-        await c.query(
-          `select source, case_id, requested_by, provider_mode from public.refunds where id=$1`,
-          [d.refund.id],
-        )
-      ).rows[0]
-      expect(refund).toMatchObject({
-        source: 'case',
-        case_id: k.id,
-        requested_by: sup,
-        provider_mode: 'none',
-      })
-      // the support agent who created it cannot approve it; finance can; nothing has been paid
       expect(
-        (
-          await callFails(
-            c,
-            AAL2(sup),
-            `select public.refund_decide($1,'approve','approving my own')`,
-            [d.refund.id],
-          )
-        ).code,
-      ).toBe(PRIV_DENIED)
-      await approve(c, fin, d.refund.id)
-      expect(
-        (
-          await c.query(
-            `select count(*)::int n from public.ledger_entries where order_id=$1 and entry_type='refund_paid'`,
-            [o.order],
-          )
-        ).rows[0].n,
+        (await c.query(`select 1 from public.refunds where order_id=$1`, [o.order])).rowCount,
       ).toBe(0)
-      // deciding twice, or closing before deciding, is refused; closing restores the order
-      expect(
-        (
-          await callFails(
-            c,
-            AAL2(sup),
-            `select public.case_decide($1,'no_action','a second decision here')`,
-            [k.id],
-          )
-        ).message,
-      ).toMatch(/case_invalid_transition/)
+      // answering twice is refused; closing puts the order back
+      expect((await decide(AAL2(sup), 'no_action', 'a second decision here')).message).toMatch(
+        /case_invalid_transition/,
+      )
       await callJson(c, AAL2(sup), `select public.case_close($1,'all done') r`, [k.id])
       expect(await orderStatusOf(c, o.order)).toBe('COMPLETED')
       expect(
@@ -581,7 +509,7 @@ describe('support cases: scoped, audited, never automatic', () => {
         `select public.case_decide($1,'reject','Evidence does not support the claim') r`,
         [k2.id],
       )
-      expect(d2).toMatchObject({ decision: 'reject', refund: null, return: null })
+      expect(d2).toEqual({ decision: 'reject', return: null })
       expect(
         (await c.query(`select count(*)::int n from public.refunds where order_id=$1`, [o.order]))
           .rows[0].n,
@@ -611,12 +539,12 @@ describe('support cases: scoped, audited, never automatic', () => {
     })
   })
 
-  it('only case_decide can set a decision: nothing is decided automatically', async () => {
+  it('only a person can set a decision (an answer, or money sent back): nothing is decided automatically', async () => {
     const r = await pool.query(
       `select p.proname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
         where n.nspname in ('public','app_private') and p.prosrc ~* 'update public\\.support_cases[^;]*set[^;]*decision'`,
     )
-    expect(r.rows.map((x) => x.proname)).toEqual(['case_decide'])
+    expect(r.rows.map((x) => x.proname).sort()).toEqual(['case_decide', 'staff_refund'])
   })
 })
 
@@ -680,7 +608,7 @@ describe('supervised delivery exceptions (support only; never marks anything del
       const e = await callFails(
         c,
         AAL2(x.cust),
-        `select public.complete_delivery($1,$2,'Ada Student',$3)`,
+        `select public.complete_delivery($1,$2,'Ada Test',$3)`,
         [x.order, token, PNG()],
       )
       expect(e.message).toMatch(/invalid_transition/)

@@ -47,6 +47,7 @@
   --color-ink: #2a0f1c;
   --color-muted: #6a5460;
   --color-surface: #fbf6f8;
+  --color-field: #f8f0f4; /* behind a search box */
   --color-card: #ffffff;
   --color-line: #ecdfe5;
   --color-line-strong: #947b88;

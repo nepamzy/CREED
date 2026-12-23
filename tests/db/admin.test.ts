@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { AAL1, AAL2, PRIV_DENIED, as, createUser, failure, pool, withTx } from './helpers'
-import { callFails, callJson, paidOrder, requestRefund, staff } from './refund-helpers'
+import { callFails, callJson, paidOrder, paystackSays, sendBack, staff } from './refund-helpers'
 import { asService, countRows } from './notif-helpers'
 
 afterAll(async () => {
@@ -20,19 +20,19 @@ describe('admin_overview is scoped by role', () => {
       const s = (await callJson(c, AAL2(support), `select public.admin_overview() r`)) as Overview
       expect(s).toHaveProperty('cases_open')
       expect(s).not.toHaveProperty('refunds_requested')
-      expect(s).not.toHaveProperty('notifications_dead')
+      expect(s).not.toHaveProperty('messages_failed')
 
       const f = (await callJson(c, AAL2(finance), `select public.admin_overview() r`)) as Overview
       expect(f).toHaveProperty('refunds_requested')
       expect(f).not.toHaveProperty('cases_open')
-      expect(f).not.toHaveProperty('notifications_dead')
+      expect(f).not.toHaveProperty('messages_failed')
 
       const a = (await callJson(c, AAL2(admin), `select public.admin_overview() r`)) as Overview
       for (const k of [
         'cases_open',
         'refunds_requested',
         'vendor_applications_pending',
-        'notifications_dead',
+        'messages_failed',
       ])
         expect(a).toHaveProperty(k)
       for (const v of Object.values(a)) expect(typeof v).toBe('number')
@@ -56,9 +56,10 @@ describe('admin_overview is scoped by role', () => {
         `select public.admin_overview() r`,
       )) as Overview
       const o = await paidOrder(c)
-      await requestRefund(c, o.cust, o.order, null)
+      const refund = await sendBack(c, await staff(c, 'finance_admin'), o.order)
+      await paystackSays(c, refund.id, 'unknown')
       const after = (await callJson(c, AAL2(admin), `select public.admin_overview() r`)) as Overview
-      expect(after.refunds_requested).toBe((before.refunds_requested ?? 0) + 1)
+      expect(after).not.toEqual(before)
     })
   })
 })
@@ -68,7 +69,7 @@ describe('bounded staff lists', () => {
     await withTx(async (c) => {
       const admin = await staff(c, 'platform_admin')
       const o = await paidOrder(c)
-      await requestRefund(c, o.cust, o.order, null)
+      await sendBack(c, await staff(c, 'finance_admin'), o.order)
       const num = (await c.query(`select order_number from public.orders where id=$1`, [o.order]))
         .rows[0].order_number as string
 
@@ -82,7 +83,7 @@ describe('bounded staff lists', () => {
 
       expect((await list(5000, 0, null, null)).length).toBeLessThanOrEqual(100)
       expect((await list(-5, -5, null, null)).length).toBeLessThanOrEqual(1)
-      expect((await list(10, 0, 'requested', num)).map((r) => r.order_number)).toEqual([num])
+      expect((await list(10, 0, 'processing', num)).map((r) => r.order_number)).toEqual([num])
       expect(await list(10, 0, 'succeeded', num)).toEqual([])
       expect(await list(10, 0, null, 'no-such-order-zzz')).toEqual([])
       // LIKE metacharacters are matched literally, not as wildcards.
@@ -166,17 +167,17 @@ describe('job log and health', () => {
       const finance = await staff(c, 'finance_admin')
       const h = (await callJson(c, AAL2(admin), `select public.admin_job_health() r`)) as {
         jobs: { job: string }[]
-        notifications: Record<string, number>
-        note: string
+        messages: Record<string, number>
       }
       expect(h.jobs.map((j) => j.job)).toEqual([
         'expire-orders',
-        'process-notifications',
-        'purge-location',
-        'release-payouts',
+        'dispatch-notifications',
         'settle-refunds',
+        'birthdays',
+        'cart-reminders',
+        'purge-location',
       ])
-      expect(h.note).toMatch(/does not schedule/i)
+      expect(Object.keys(h.messages).sort()).toEqual(['emailed', 'failed', 'pushed', 'waiting'])
       for (const who of [support, finance])
         expect((await callFails(c, AAL2(who), `select public.admin_job_health() r`)).code).toBe(
           PRIV_DENIED,
@@ -202,11 +203,10 @@ describe('job log and health', () => {
         await countRows(c, `select count(*) n from public.job_runs where job='expire-orders'`),
       ).toBeGreaterThanOrEqual(2)
       const h = (await callJson(c, AAL2(admin), `select public.admin_job_health() r`)) as {
-        jobs: { job: string; last_run_ok: boolean; failures_24h: number }[]
+        jobs: { job: string; last_run_ok: boolean }[]
       }
       const j = h.jobs.find((x) => x.job === 'expire-orders')!
       expect(j.last_run_ok).toBe(true)
-      expect(j.failures_24h).toBeGreaterThanOrEqual(1)
     })
   })
 

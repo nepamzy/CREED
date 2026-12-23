@@ -13,7 +13,15 @@ import {
   withTx,
 } from './helpers'
 import { staff } from './refund-helpers'
-import { callFails, callJson, mkRider } from './rider-helpers'
+import {
+  callFails,
+  callJson,
+  completeDelivery,
+  journeyToArrival,
+  mkRider,
+  mkShop,
+  proofBegin,
+} from './rider-helpers'
 import { paidOrder } from './refund-helpers'
 
 afterAll(async () => {
@@ -193,110 +201,130 @@ describe('account erasure: customers', () => {
   })
 })
 
-describe('account erasure: riders, receipts and bank details', () => {
-  it('removes bank details and personal data, scrubs the payment snapshot, keeps the receipt verifiable with anonymised names', async () => {
+describe('account erasure: what a person leaves behind', () => {
+  it('a customer: address book, follows, wishes, birthday, live position and the note for the rider are gone; the shop keeps its order', async () => {
     await withTx(async (c) => {
       const admin = await staff(c, 'platform_admin')
-      const { directPaidDelivery } = await import('./delivery-fee-fixture')
-      const x = await directPaidDelivery(c)
+      const x = await journeyToArrival(c)
+      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
+      await completeDelivery(c, AAL2(x.cust), x.order, token)
+      await c.query(
+        `insert into public.profile_details (user_id, full_name, phone_cipher, birthday) values ($1,'Ada Obi',$2,'1999-04-02')
+         on conflict (user_id) do update set full_name = excluded.full_name, phone_cipher = excluded.phone_cipher, birthday = excluded.birthday`,
+        [x.cust, cipher],
+      )
+      await c.query(`update public.orders set rider_note='Call my sister Ngozi' where id=$1`, [
+        x.order,
+      ])
+      await callJson(c, AAL2(x.cust), `select public.wishlist_toggle($1) r`, [x.product])
+      await callJson(c, AAL2(x.cust), `select public.shop_follow_toggle($1) r`, [x.vendor])
+      await c.query(
+        `insert into public.customer_location_current (order_id, customer_id, lat, lng, accuracy_m, observed_at)
+         values ($1,$2,0.01,0.01,10,now()) on conflict do nothing`,
+        [x.order, x.cust],
+      )
+      expect(await erase(c, admin, x.cust)).toMatchObject({ erased: true })
+      for (const [table, column] of [
+        ['customer_addresses', 'user_id'],
+        ['shop_follows', 'user_id'],
+        ['wishlist_items', 'user_id'],
+        ['profile_details', 'user_id'],
+        ['customer_location_current', 'customer_id'],
+        ['user_signatures', 'user_id'],
+        ['push_subscriptions', 'user_id'],
+      ])
+        expect(
+          await n(c, `select count(*) n from public.${table} where ${column}=$1`, [x.cust]),
+          table,
+        ).toBe(0)
+      const o = (
+        await c.query(
+          `select o.rider_note, o.status, o.total_kobo, d.street, d.receiver_name, d.receiver_phone_cipher, d.lat
+             from public.orders o join public.order_destinations d on d.order_id = o.id where o.id=$1`,
+          [x.order],
+        )
+      ).rows[0]
+      expect(o).toMatchObject({
+        rider_note: null,
+        status: 'COMPLETED',
+        street: '(erased)',
+        receiver_name: null,
+        receiver_phone_cipher: null,
+        lat: null,
+      })
+      expect(Number(o.total_kobo)).toBeGreaterThan(0)
+    })
+  })
+
+  it('a rider: paid first, then bank details, name, phone, plate and link to the shop are gone; the earnings stay', async () => {
+    await withTx(async (c) => {
+      const admin = await staff(c, 'platform_admin')
+      const shop = await mkShop(c)
+      const x = await journeyToArrival(c, { shop })
+      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
+      await completeDelivery(c, AAL2(x.cust), x.order, token)
       await callJson(
         c,
-        AAL2(x.rider),
+        AAL2(x.r.id),
         `select public.rider_set_bank_details('Zenith Bank',$1,'6789','Test Rider') r`,
         [cipher],
       )
-      const p = (await callJson(c, AAL2(x.cust), `select public.open_delivery_fee_payment($1) r`, [
-        x.order,
-      ])) as { id: string }
+      await c.query(
+        `update public.rider_profiles set plate='KAD 123 XY', vehicle_type='motorcycle' where user_id=$1`,
+        [x.r.id],
+      )
+      await c.query(
+        `insert into public.vendor_riders (vendor_id, name, phone, email, rider_user_id, claimed_at)
+         values ($1,'Test Rider','08031234567','rider@example.test',$2, now())`,
+        [shop.vendor, x.r.id],
+      )
+      // Creed still owes them for that trip
+      const owed = await n(c, `select app_private.rider_balance($1) n`, [x.r.id])
+      expect(owed).toBeGreaterThan(0)
+      expect(await erase(c, admin, x.r.id)).toMatchObject({
+        erased: false,
+        blockers: ['money_owed'],
+      })
       await callJson(
         c,
-        AAL2(x.cust),
-        `select public.report_delivery_fee_transfer($1,'sent at 3pm') r`,
-        [p.id],
+        AAL2(admin),
+        `select public.admin_pay_rider($1,$2,'Last pay by transfer') r`,
+        [x.r.id, owed],
       )
-      // unresolved payment blocks both parties
-      expect(await erase(c, admin, x.rider)).toMatchObject({
-        erased: false,
-        blockers: expect.arrayContaining(['open_delivery_fee_payments']),
-      })
-      const resp = await callJson(
-        c,
-        AAL2(x.rider),
-        `select public.respond_delivery_fee_transfer($1,'confirm','') r`,
-        [p.id],
-      )
-      const token = (
-        (await callJson(c, AAL2(x.cust), `select public.delivery_fee_payment_for_order($1) r`, [
-          x.order,
-        ])) as { receipt: { token: string } }
-      ).receipt.token
-      void resp
-      expect(await erase(c, admin, x.rider)).toMatchObject({ erased: true })
-
+      expect(await erase(c, admin, x.r.id)).toMatchObject({ erased: true })
       expect(
-        await n(c, `select count(*) n from public.rider_bank_accounts where rider_id=$1`, [
-          x.rider,
-        ]),
+        await n(c, `select count(*) n from public.rider_bank_accounts where rider_id=$1`, [x.r.id]),
       ).toBe(0)
-      const snap = (
-        await c.query(
-          `select bank_name, account_name, account_number, account_cipher, account_last4, details_erased from public.delivery_fee_payments where id=$1`,
-          [p.id],
-        )
-      ).rows[0]
-      expect(snap).toEqual({
-        bank_name: '(erased)',
-        account_name: '(erased)',
-        account_number: null,
-        account_cipher: null,
-        account_last4: null,
-        details_erased: true,
+      expect(
+        (
+          await c.query(
+            `select full_name, contact_phone, status, plate, vehicle_type, area_id from public.rider_profiles where user_id=$1`,
+            [x.r.id],
+          )
+        ).rows[0],
+      ).toEqual({
+        full_name: 'Former rider',
+        contact_phone: '0000000000',
+        status: 'suspended',
+        plate: null,
+        vehicle_type: null,
+        area_id: null,
       })
       expect(
         (
           await c.query(
-            `select full_name, contact_phone, status from public.rider_profiles where user_id=$1`,
-            [x.rider],
+            `select name, phone, email, code, revoked_at is not null as gone from public.vendor_riders where rider_user_id=$1`,
+            [x.r.id],
           )
         ).rows[0],
-      ).toEqual({ full_name: 'Former rider', contact_phone: '0000000000', status: 'suspended' })
-      const rc = (
-        await c.query(
-          `select rider_name, customer_name, amount_kobo, status from public.delivery_fee_receipts where payment_id=$1`,
-          [p.id],
-        )
-      ).rows[0]
-      expect(rc.rider_name).toBe('Former rider')
-      expect(rc.customer_name).not.toBe('Former rider')
-      // the public check still works and still shows nothing personal
-      const v = (await as(
-        c,
-        null,
-        async () =>
-          (await c.query(`select public.verify_delivery_fee_receipt($1) r`, [token])).rows[0].r,
-      )) as { valid: boolean; status: string }
-      expect(v).toMatchObject({ valid: true, status: 'issued' })
-      // a receipt still cannot be edited in any other way
+      ).toEqual({ name: 'Former rider', phone: null, email: null, code: null, gone: true })
       expect(
-        (await svc(c, () => failure(c, `update public.delivery_fee_receipts set amount_kobo=1`)))
-          .message,
-      ).toMatch(/receipt/i)
-      expect(
-        (
-          await svc(c, () =>
-            failure(c, `update public.delivery_fee_receipts set rider_name='Somebody'`),
-          )
-        ).message,
-      ).toMatch(/receipt/i)
-      // staff views of the erased payment show no details
-      const staffView = (await callJson(
-        c,
-        AAL2(admin),
-        `select public.delivery_fee_payment_for_order($1) r`,
-        [x.order],
-      )) as Record<string, unknown>
-      expect(staffView).toMatchObject({ details_erased: true })
-      expect(JSON.stringify(staffView)).not.toContain('Zenith')
+        await n(
+          c,
+          `select coalesce(sum(amount_kobo),0) n from public.rider_earnings where rider_id=$1`,
+          [x.r.id],
+        ),
+      ).toBe(owed)
     })
   })
 

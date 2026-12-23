@@ -7,7 +7,7 @@ const body = JSON.stringify({
   event: 'charge.success',
   data: {
     id: 99,
-    reference: 'AFM-001000-abc',
+    reference: 'CRG-001000-abc',
     amount: 378000,
     currency: 'NGN',
     status: 'success',

@@ -1,16 +1,22 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
-import { directPaidDelivery } from './delivery-fee-fixture'
-import { callFails, callJson, mkRider } from './rider-helpers'
+import {
+  callFails,
+  callJson,
+  completeDelivery,
+  journeyToArrival,
+  mkRider,
+  proofBegin,
+} from './rider-helpers'
 import {
   AAL1,
   AAL2,
   PRIV_DENIED,
+  areaId,
   as,
   createUser,
   failure,
   giveRole,
-  mkDeliveryPoint,
   mkProduct,
   mkVendor,
   pool,
@@ -25,37 +31,6 @@ afterAll(async () => {
 
 const json = async (c: PoolClient, who: Principal, sql: string, params: unknown[] = []) =>
   as(c, who, async () => (await c.query(sql, params)).rows[0].r)
-
-describe('public item browsing (browse_products)', () => {
-  it('returns only active items of approved shops, sorts by price, filters by category, and pages', async () => {
-    await withTx(async (c) => {
-      const food = await mkVendor(c, { name: 'Sortville Food', category: 'food' })
-      const hidden = await mkVendor(c, {
-        name: 'Sortville Suspended',
-        status: 'suspended',
-        category: 'food',
-      })
-      const cheap = await mkProduct(c, food.id, { name: 'Sortville cheap', price: 50000 })
-      const dear = await mkProduct(c, food.id, { name: 'Sortville dear', price: 900000 })
-      await mkProduct(c, food.id, { name: 'Sortville archived', price: 100, status: 'archived' })
-      await mkProduct(c, hidden.id, { name: 'Sortville from suspended', price: 100 })
-      const call = (args: string) => json(c, null, `select public.browse_products(${args}) r`)
-      const asc = await call(`'Sortville', null, false, null, 'price_asc'`)
-      expect(asc.map((p: { id: string }) => p.id)).toEqual([cheap, dear])
-      const desc = await call(`'Sortville', null, false, null, 'price_desc'`)
-      expect(desc.map((p: { id: string }) => p.id)).toEqual([dear, cheap])
-      const capped = await call(`'Sortville', null, false, 100000, 'price_asc'`)
-      expect(capped.map((p: { id: string }) => p.id)).toEqual([cheap])
-      const none = await call(`'Sortville', 'printing', false, null, 'price_asc'`)
-      expect(none).toEqual([])
-      const page2 = await call(`'Sortville', null, false, null, 'price_asc', 1, 1`)
-      expect(page2.map((p: { id: string }) => p.id)).toEqual([dear])
-      expect(asc[0].vendor_name).toBe('Sortville Food')
-      // an unknown sort falls back instead of failing
-      expect((await call(`'Sortville', null, false, null, 'nonsense'`)).length).toBe(2)
-    })
-  })
-})
 
 describe('catalogue moderation', () => {
   it('only platform administrators at aal2 can hide or show an item; a reason is required; hidden items vanish and the shop cannot undo it', async () => {
@@ -82,7 +57,11 @@ describe('catalogue moderation', () => {
       expect(
         (await c.query(`select status from public.products where id = $1`, [item])).rows[0].status,
       ).toBe('hidden')
-      const found = await json(c, null, `select public.browse_products('Moderated thing') r`)
+      const found = await json(
+        c,
+        null,
+        `select public.browse_products('Moderated thing') -> 'items' r`,
+      )
       expect(found).toEqual([])
       // the shop cannot archive it or toggle it back
       expect(
@@ -109,7 +88,8 @@ describe('catalogue moderation', () => {
         ]),
       )
       expect(
-        (await json(c, null, `select public.browse_products('Moderated thing') r`)).length,
+        (await json(c, null, `select public.browse_products('Moderated thing') -> 'items' r`))
+          .length,
       ).toBe(1)
       // an archived item is the shop's decision and cannot be hidden
       const archived = await mkProduct(c, shop.id, { status: 'archived' })
@@ -208,8 +188,8 @@ describe('user directory and suspension', () => {
   })
 })
 
-describe('dashboard and reports', () => {
-  it('dashboard is staff only; only finance and administrators see money; reports are finance and administrators only', async () => {
+describe('the pages Today and Growth', () => {
+  it('Today is for staff, with money only for finance and administrators; Growth is for finance and administrators', async () => {
     await withTx(async (c) => {
       const admin = await createUser(c, 'dash-admin')
       await giveRole(c, admin, 'platform_admin')
@@ -218,37 +198,44 @@ describe('dashboard and reports', () => {
       const finance = await createUser(c, 'dash-fin')
       await giveRole(c, finance, 'finance_admin')
       const customer = await createUser(c, 'dash-cust')
+      for (const fn of ['admin_today', 'admin_growth'])
+        for (const who of [AAL2(customer), AAL1(admin), null] as Principal[])
+          expect(
+            (await as(c, who, () => failure(c, `select public.${fn}()`))).code,
+            `${fn} ${JSON.stringify(who)}`,
+          ).toBe(PRIV_DENIED)
+      const sup = await json(c, AAL2(support), `select public.admin_today() r`)
+      expect(sup.goal).toBeNull()
+      expect(sup.owed_shops_kobo).toBeNull()
+      expect(sup.owed_riders_kobo).toBeNull()
+      expect(sup.days).toHaveLength(14)
+      expect(sup.days.every((d: { sales_kobo: unknown }) => d.sales_kobo === null)).toBe(true)
+      const fin = await json(c, AAL2(finance), `select public.admin_today() r`)
+      expect(typeof fin.goal.month_sales_kobo).toBe('number')
+      expect(typeof fin.owed_shops_kobo).toBe('number')
       expect(
-        (await as(c, AAL2(customer), () => failure(c, `select public.admin_dashboard()`))).code,
+        (await as(c, AAL2(support), () => failure(c, `select public.admin_growth(30)`))).code,
       ).toBe(PRIV_DENIED)
-      const sup = await json(c, AAL2(support), `select public.admin_dashboard() r`)
-      expect(sup.payments_received_kobo).toBeNull()
-      expect(typeof sup.orders_total).toBe('number')
-      expect(sup.orders_by_day.length).toBe(14)
-      const fin = await json(c, AAL2(finance), `select public.admin_dashboard() r`)
-      expect(typeof fin.payments_received_kobo).toBe('number')
-      expect(
-        (await as(c, AAL2(support), () => failure(c, `select public.admin_report(30)`))).code,
-      ).toBe(PRIV_DENIED)
-      const rep = await json(c, AAL2(admin), `select public.admin_report(30) r`)
+      const rep = await json(c, AAL2(admin), `select public.admin_growth(30) r`)
       expect(rep.days).toBe(30)
-      expect(Array.isArray(rep.top_vendors)).toBe(true)
-      expect((await json(c, AAL2(admin), `select public.admin_report(1) r`)).days).toBe(7)
-      expect((await json(c, AAL2(admin), `select public.admin_report(500) r`)).days).toBe(90)
+      expect(rep.by_day).toHaveLength(30)
+      expect(Array.isArray(rep.top_shops)).toBe(true)
+      expect((await json(c, AAL2(admin), `select public.admin_growth(1) r`)).days).toBe(7)
+      expect((await json(c, AAL2(admin), `select public.admin_growth(5000) r`)).days).toBe(365)
     })
   })
 })
 
-describe('wishlist and saved places', () => {
-  it('belong to the signed-in customer only, are limited, and respect approved delivery points', async () => {
+describe('saved items and the address book', () => {
+  it('saved items belong to the signed-in customer only', async () => {
     await withTx(async (c) => {
       const u = await createUser(c, 'wish-u')
       const other = await createUser(c, 'wish-o')
       const shop = await mkVendor(c)
       const p1 = await mkProduct(c, shop.id)
       expect(await json(c, AAL2(u), `select public.wishlist_toggle($1) r`, [p1])).toBe(true)
-      expect(await json(c, AAL2(u), `select public.wishlist_contains($1) r`, [p1])).toBe(true)
-      expect(await json(c, AAL2(other), `select public.wishlist_contains($1) r`, [p1])).toBe(false)
+      expect(await json(c, AAL2(u), `select public.wishlist_ids() r`)).toEqual([p1])
+      expect(await json(c, AAL2(other), `select public.wishlist_ids() r`)).toEqual([])
       expect(
         (await json(c, AAL2(u), `select public.wishlist_list() r`)).map(
           (x: { id: string }) => x.id,
@@ -259,58 +246,69 @@ describe('wishlist and saved places', () => {
         (await as(c, AAL2(u), () => failure(c, `select public.wishlist_toggle(gen_random_uuid())`)))
           .message,
       ).toMatch(/unknown product/)
-      // direct table access is closed
       expect(
         (await as(c, AAL2(u), () => failure(c, `select * from public.wishlist_items`))).code,
       ).toBe(PRIV_DENIED)
-      expect((await as(c, null, () => failure(c, `select public.wishlist_list()`))).code).toMatch(
-        /42501|28000/,
+      expect((await as(c, null, () => failure(c, `select public.wishlist_list()`))).code).toBe(
+        PRIV_DENIED,
       )
+    })
+  })
 
-      const pt = await mkDeliveryPoint(c, { label: 'Saved point' })
-      const closed = await mkDeliveryPoint(c, { label: 'Closed point', active: false })
+  it('addresses: the first is the usual one, one usual one at a time, ten at most, nobody else’s, and only where Creed delivers', async () => {
+    await withTx(async (c) => {
+      const u = await createUser(c, 'addr-u')
+      const other = await createUser(c, 'addr-o')
+      const area = await areaId(c)
+      const middle = (await c.query(`select lat, lng from public.areas where id=$1`, [area]))
+        .rows[0]
+      type A = { id: string; is_default: boolean; label: string }
+      const SAVE = `select public.address_save($1,$2,$3,null,$4,null,'Ada',null,$5,$6,$7) r`
       const save = (
         id: string | null,
         label: string,
-        point: string,
-        def: boolean,
-        who: Principal = AAL2(u),
-      ) => json(c, who, `select public.saved_place_save($1, $2, $3, $4) r`, [id, label, point, def])
-      const a = await save(null, 'My hostel', pt, true)
-      const b = await save(null, 'Library', pt, true)
-      const places = await json(c, AAL2(u), `select public.saved_places_list() r`)
+        o: { street?: string; def?: boolean; area?: string; lat?: number; lng?: number } = {},
+      ) => [
+        id,
+        label,
+        o.area ?? area,
+        o.street ?? '12 Test Close',
+        o.lat ?? null,
+        o.lng ?? null,
+        o.def ?? false,
+      ]
+      const ok = (args: unknown[]) => json(c, AAL2(u), SAVE, args) as Promise<string>
+      const no = async (args: unknown[], who = u) =>
+        (await as(c, AAL2(who), () => failure(c, SAVE, args))).message
+      const list = async () => (await json(c, AAL2(u), `select public.address_list() r`)) as A[]
+      const usual = async () => (await list()).filter((x) => x.is_default).map((x) => x.label)
+
+      const home = await ok(save(null, 'Home'))
+      expect(await usual()).toEqual(['Home']) // the first one, asked for or not
+      const work = await ok(save(null, 'Work', { def: true, lat: middle.lat, lng: middle.lng }))
+      expect(await usual()).toEqual(['Work'])
+
+      expect(await no(save(null, 'X'))).toMatch(/invalid_label/)
+      expect(await no(save(null, 'Gate', { street: ' ' }))).toMatch(/invalid_street/)
+      expect(await no(save(null, 'Mars', { area: crypto.randomUUID() }))).toMatch(/unknown_area/)
+      expect(await no(save(null, 'Half', { lat: middle.lat }))).toMatch(/invalid_pin/)
+      // a pin far from the chosen area would make the delivery price wrong
+      expect(await no(save(null, 'Far', { lat: middle.lat + 1, lng: middle.lng }))).toMatch(
+        /pin_outside_area/,
+      )
+      // somebody else's address can be neither changed nor removed
+      expect(await no(save(home, 'Mine now'), other)).toMatch(/unknown address/)
       expect(
-        places
-          .filter((x: { is_default: boolean }) => x.is_default)
-          .map((x: { id: string }) => x.id),
-      ).toEqual([b])
-      expect(
-        (
-          await as(c, AAL2(u), () =>
-            failure(c, `select public.saved_place_save(null, 'Bad', $1, false)`, [closed]),
-          )
-        ).message,
-      ).toMatch(/delivery point/)
-      expect(
-        (
-          await as(c, AAL2(other), () =>
-            failure(c, `select public.saved_place_save($1, 'Steal', $2, false)`, [a, pt]),
-          )
-        ).message,
-      ).toMatch(/unknown place/)
-      for (const l of ['One', 'Two', 'Three']) await save(null, l, pt, false)
-      expect(
-        (
-          await as(c, AAL2(u), () =>
-            failure(c, `select public.saved_place_save(null, 'Sixth', $1, false)`, [pt]),
-          )
-        ).message,
-      ).toMatch(/too_many_places/)
-      await as(c, AAL2(u), () => c.query(`select public.saved_place_delete($1)`, [a]))
-      expect(
-        (await as(c, AAL2(other), () => failure(c, `select public.saved_place_delete($1)`, [b])))
+        (await as(c, AAL2(other), () => failure(c, `select public.address_delete($1)`, [home])))
           .message,
-      ).toMatch(/unknown place/)
+      ).toMatch(/unknown address/)
+      expect(await json(c, AAL2(other), `select public.address_list() r`)).toEqual([])
+
+      for (let i = 3; i <= 10; i++) await ok(save(null, `Place ${i}`))
+      expect(await no(save(null, 'Eleventh'))).toMatch(/too_many_addresses/)
+      // removing the usual one makes another one the usual one
+      await as(c, AAL2(u), () => c.query(`select public.address_delete($1)`, [work]))
+      expect(await usual()).toEqual(['Home'])
     })
   })
 })
@@ -380,19 +378,21 @@ describe('contact messages', () => {
   })
 })
 
-describe('account erasure also clears what the redesign added', () => {
-  it('removes wishlist and saved places and anonymises the account holder’s contact messages without breaking the erasure', async () => {
+describe('account erasure also clears wishes, addresses and messages', () => {
+  it('removes them and anonymises the account holder’s contact messages without breaking the erasure', async () => {
     await withTx(async (c) => {
       const admin = await createUser(c, 'er-admin')
       await giveRole(c, admin, 'platform_admin')
       const victim = await createUser(c, 'er-victim')
       const shop = await mkVendor(c)
       const item = await mkProduct(c, shop.id)
-      const point = await mkDeliveryPoint(c, { label: 'Erasure point' })
       await json(c, AAL2(victim), `select public.wishlist_toggle($1) r`, [item])
-      await json(c, AAL2(victim), `select public.saved_place_save(null, 'Hostel', $1, true) r`, [
-        point,
-      ])
+      await json(
+        c,
+        AAL2(victim),
+        `select public.address_save(null, 'Home', $1, null, '12 Erasure Close', null, null, null, null, null, true) r`,
+        [await areaId(c)],
+      )
       await svc(c, () =>
         c.query(
           `insert into public.contact_messages (user_id, name, email, subject, message)
@@ -409,7 +409,9 @@ describe('account erasure also clears what the redesign added', () => {
       expect(r.erased).toBe(true)
       const count = async (sql: string) => Number((await c.query(sql, [victim])).rows[0].n)
       expect(await count(`select count(*) n from public.wishlist_items where user_id = $1`)).toBe(0)
-      expect(await count(`select count(*) n from public.saved_places where user_id = $1`)).toBe(0)
+      expect(
+        await count(`select count(*) n from public.customer_addresses where user_id = $1`),
+      ).toBe(0)
       const m = await c.query(
         `select name, email, subject, message, user_id from public.contact_messages where email like 'erased@%'`,
       )
@@ -424,13 +426,16 @@ describe('account erasure also clears what the redesign added', () => {
 describe('rider delivery history', () => {
   it('shows a rider only their own finished assignments, and nobody else can call it', async () => {
     await withTx(async (c) => {
-      const d = await directPaidDelivery(c)
+      const d = await journeyToArrival(c)
+      const { token } = await proofBegin(c, AAL2(d.cust), d.order)
+      await completeDelivery(c, AAL2(d.cust), d.order, token)
       const other = await mkRider(c)
-      const mine = await callJson(c, AAL2(d.rider), `select public.rider_delivery_history() as r`)
+      const mine = await callJson(c, AAL2(d.r.id), `select public.rider_delivery_history() as r`)
       expect(mine.completed).toBe(1)
       expect(mine.rows).toHaveLength(1)
       expect(mine.rows[0].status).toBe('completed')
       expect(mine.rows[0].order_number).toBeTruthy()
+      expect(mine.rows[0].earned_kobo).toBeGreaterThan(0)
       expect(JSON.stringify(mine)).not.toMatch(/account_number|bank_name|email/)
       const theirs = await callJson(
         c,

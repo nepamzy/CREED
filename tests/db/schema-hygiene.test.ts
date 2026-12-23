@@ -20,18 +20,25 @@ describe('schema hygiene (asserted from the catalog)', () => {
       ).toBe(true)
     }
   })
-  // The ONLY functions anonymous visitors may execute: read-only public browsing. Adding to this list
-  // needs a conscious review (each returns public-safe columns of approved vendors / active products).
+  // The ONLY functions anonymous visitors may execute: the shop window (approved shops, active items, no personal data).
+  // Adding to this list needs a conscious review; security-regression.test.ts says why each one is there.
   const ANON_ALLOWLIST = [
-    'public.list_categories',
-    'public.browse_vendors',
-    'public.browse_products', // redesign: public item browsing; active items of approved shops, no personal data
-    'public.get_vendor_menu',
-    'public.get_product',
-    'public.search_products',
-    'public.get_vendor_reviews', // Batch 6: published reviews only, no customer identity or order data
-    'public.verify_delivery_fee_receipt', // FIC: unguessable-token receipt check; minimal non-personal result
-  ]
+    'browse_products',
+    'browse_vendors',
+    'creed_facts',
+    'get_product',
+    'get_shop',
+    'get_vendor_reviews',
+    'home_feed',
+    'list_areas',
+    'list_categories',
+    'price_guest_cart',
+    'product_cards',
+    'referral_check',
+    'search_suggest',
+    'shop_follow_state',
+    'sitemap_entries',
+  ].map((name) => `public.${name}`)
   it('no function in public/app_private is executable by PUBLIC or anon, except the public read allowlist', async () => {
     const r = await pool.query(`
       select n.nspname || '.' || p.proname as fn,
@@ -54,7 +61,8 @@ describe('schema hygiene (asserted from the catalog)', () => {
       'app_private.audit_write(uuid,text,text,text,jsonb)',
       'app_private.handle_new_user()',
       'public.expire_unpaid_orders()',
-      'app_private.price_cart(uuid,text,uuid)',
+      'app_private.payment_group_for(uuid,uuid[])',
+      'app_private.price_lines(uuid,jsonb)',
     ]) {
       const r = await pool.query(
         `select has_function_privilege('authenticated', $1::regprocedure, 'execute') as x`,

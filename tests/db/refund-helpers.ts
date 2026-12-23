@@ -9,12 +9,15 @@ import {
   mkProduct,
   mkVendor,
   payOrder,
+  svc,
 } from './helpers'
 import { callFails, callJson } from './rider-helpers'
 
 export { callFails, callJson }
 
-/** A paid PICKUP order with three lines (1000, 1500 and 500 naira) forced to the given finished status. */
+export type Piece = { order_item_id: string; quantity: number }
+
+/** A paid PICKUP order with three lines (1000, 1500 and 500 naira) forced to the given status. */
 export async function paidOrder(c: PoolClient, o: { status?: string; discountKobo?: number } = {}) {
   await fixPricing(c, { delivery: 0 })
   const owner = await createUser(c, 'owner')
@@ -63,48 +66,67 @@ export async function staff(
   return id
 }
 
-export const requestRefund = (
+export type Back = {
+  /** Which items; nothing = everything that is left. */
+  items?: Piece[] | null
+  /** An amount instead of items. */
+  amount?: number | null
+  /** Who carries it: the shop (usual) or Creed. */
+  by?: string
+  reason?: string
+  key?: string
+  mode?: string
+  report?: string | null
+}
+export const SEND_BACK = `select public.staff_refund($1,$2::jsonb,$3,$4,$5,$6,$7,$8) r`
+export const sendBackArgs = (order: string, o: Back = {}) => [
+  order,
+  o.items ? JSON.stringify(o.items) : null,
+  o.amount ?? null,
+  o.by ?? 'shop',
+  o.reason ?? 'The item was missing from the order',
+  o.key ?? `key-${Math.random().toString(36).slice(2)}-${Date.now()}`,
+  o.mode ?? 'paystack_test',
+  o.report ?? null,
+]
+/** Somebody of the money team sends money back; Paystack has not answered yet. */
+export const sendBack = (c: PoolClient, fin: string, order: string, o: Back = {}) =>
+  callJson(c, AAL2(fin), SEND_BACK, sendBackArgs(order, o)) as Promise<{
+    id: string
+    status: string
+    amount_kobo: number
+    reference: string
+    replayed: boolean
+  }>
+
+/** What Paystack says about it. Only the app's own server can pass it on. */
+export const paystackSays = (
   c: PoolClient,
-  cust: string,
-  order: string,
-  items: { order_item_id: string; quantity: number }[] | null,
-  reason = 'The item was missing from my order',
-  key = `key-${Math.random().toString(36).slice(2)}-${Date.now()}`,
+  refund: string,
+  o: 'succeeded' | 'failed' | 'unknown',
+  ref: string | null = `RF-${refund.slice(0, 8)}`,
 ) =>
-  callJson(c, AAL2(cust), `select public.customer_request_refund($1,$2::jsonb,$3,$4) r`, [
-    order,
-    items ? JSON.stringify(items) : null,
-    reason,
-    key,
-  ]) as Promise<{ id: string; status: string; amount_kobo: number; replayed: boolean }>
+  svc(
+    c,
+    async () =>
+      (
+        await c.query(`select public.refund_provider_outcome($1,$2,$3,'Paystack') r`, [
+          refund,
+          o,
+          ref,
+        ])
+      ).rows[0].r as { ok: boolean; status?: string; replayed?: boolean; conflict?: boolean },
+  )
+
+/** Sent back, and Paystack says it arrived. */
+export async function refunded(c: PoolClient, order: string, o: Back = {}) {
+  const r = await sendBack(c, await staff(c, 'finance_admin'), order, o)
+  await paystackSays(c, r.id, 'succeeded')
+  return r.id
+}
 
 export const refundRow = async (c: PoolClient, id: string) =>
   (await c.query(`select * from public.refunds where id=$1`, [id])).rows[0]
 
 export const orderStatusOf = async (c: PoolClient, id: string) =>
   (await c.query(`select status from public.orders where id=$1`, [id])).rows[0].status as string
-
-/** requested -> approved (by finance) -> processing (fake) for tests that need to start from there. */
-export async function approve(
-  c: PoolClient,
-  fin: string,
-  refund: string,
-  reason = 'Approved after review',
-) {
-  await callJson(c, AAL2(fin), `select public.refund_decide($1,'approve',$2) r`, [refund, reason])
-}
-export async function startFake(c: PoolClient, fin: string, refund: string) {
-  await callJson(c, AAL2(fin), `select public.refund_begin_execution($1,'fake') r`, [refund])
-}
-export const outcome = (
-  c: PoolClient,
-  fin: string,
-  refund: string,
-  o: 'succeeded' | 'failed' | 'unknown',
-  ref: string | null = 'fake_re_1',
-) =>
-  callJson(c, AAL2(fin), `select public.refund_record_outcome($1,$2,$3,'fake provider') r`, [
-    refund,
-    o,
-    ref,
-  ]) as Promise<{ ok: boolean; status?: string; replayed?: boolean; conflict?: boolean }>

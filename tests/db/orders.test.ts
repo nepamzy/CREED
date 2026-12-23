@@ -12,14 +12,17 @@ import {
   failure,
   fixPricing,
   giveRole,
+  mkAddress,
   mkDeliveryPoint,
   mkOptionGroup,
   mkProduct,
   mkVendor,
   pool,
+  quoteAs,
   removeCustomerRole,
   setSetting,
   withTx,
+  type Principal,
 } from './helpers'
 
 afterAll(async () => {
@@ -41,15 +44,11 @@ async function shop(c: PoolClient, o: { stock?: number | null; price?: number } 
 }
 const quote = (
   c: PoolClient,
-  who: ReturnType<typeof AAL2>,
+  who: NonNullable<Principal>,
   f: 'pickup' | 'delivery',
   point: string | null = null,
-) =>
-  as(
-    c,
-    who,
-    async () => (await c.query(`select public.cart_quote($1, $2) as q`, [f, point])).rows[0].q,
-  )
+) => quoteAs(c, who, f, point)
+const codes = (q: { problems: { code: string }[] }) => q.problems.map((p) => p.code)
 const stock = async (c: PoolClient, p: string) =>
   (await c.query(`select stock_quantity s from public.products where id=$1`, [p])).rows[0].s as
     number | null
@@ -123,20 +122,17 @@ describe('cart and quote', () => {
       ])
       const del = await quote(c, AAL2(s.cust), 'delivery', s.point)
       expect(del).toMatchObject({ delivery_fee_kobo: 50000, total_kobo: 940000, problems: [] })
-      const noPoint = await quote(c, AAL2(s.cust), 'delivery', null)
-      expect(noPoint.problems.map((p: { code: string }) => p.code)).toContain(
-        'delivery_point_invalid',
+      const nowhere = await as(
+        c,
+        AAL2(s.cust),
+        async () =>
+          (
+            await c.query(`select public.checkout_preview($1::jsonb) q`, [
+              JSON.stringify({ [s.v.id]: 'delivery' }),
+            ])
+          ).rows[0].q,
       )
-      const inactive = await mkDeliveryPoint(c, { active: false })
-      expect(
-        (await quote(c, AAL2(s.cust), 'delivery', inactive)).problems.map(
-          (p: { code: string }) => p.code,
-        ),
-      ).toContain('delivery_point_invalid')
-      expect(
-        (await as(c, AAL2(s.cust), () => failure(c, `select public.cart_quote('teleport', null)`)))
-          .message,
-      ).toMatch(/invalid_fulfilment/)
+      expect(codes(nowhere)).toContain('address_missing')
     })
   })
 
@@ -155,7 +151,7 @@ describe('cart and quote', () => {
       expect(
         (
           await as(c, AAL1(s.cust), () =>
-            failure(c, `select public.create_order('pickup', null, 'abcdefgh-1')`),
+            failure(c, `select public.create_orders('{}'::jsonb, null, 'abcdefgh-1')`),
           )
         ).message,
       ).toMatch(/aal2/)
@@ -177,12 +173,7 @@ describe('cart and quote', () => {
           )
         ).rows[0].n,
       ).toBe(2)
-      const q = await as(
-        c,
-        AAL2(s.cust),
-        async () =>
-          (await c.query(`select public.cart_quote_multi('{}'::jsonb, null, false) q`)).rows[0].q,
-      )
+      const q = await quote(c, AAL2(s.cust), 'pickup')
       expect(q.groups).toHaveLength(2)
       expect(new Set(q.groups.map((g: { vendor_id: string }) => g.vendor_id))).toEqual(
         new Set([s.v.id, other.id]),
@@ -196,7 +187,7 @@ describe('cart and quote', () => {
       await addToCart(c, AAL2(s.cust), s.p, 1)
       await setSetting(c, 'ordering_open', false)
       const e = await as(c, AAL2(s.cust), () =>
-        failure(c, `select public.create_order('pickup', null, 'closed-key-1')`),
+        failure(c, `select public.create_orders('{}'::jsonb, null, 'closed-key-1')`),
       )
       expect(e.message).toMatch(/ordering_closed/)
       await setSetting(c, 'ordering_open', true)
@@ -207,6 +198,7 @@ describe('cart and quote', () => {
   it('merges identical lines (option order irrelevant), caps quantities, validates options and products', async () => {
     await withTx(async (c) => {
       const s = await shop(c)
+      await setSetting(c, 'max_cart_item_quantity', 20)
       const p2 = await mkProduct(c, s.v.id, { price: 100000 })
       const g = await mkOptionGroup(c, p2, {
         name: 'Extras',
@@ -284,6 +276,7 @@ describe('cart and quote', () => {
   it('set_quantity: only your own items; 0 removes and resets the vendor; bounds enforced', async () => {
     await withTx(async (c) => {
       const s = await shop(c)
+      await setSetting(c, 'max_cart_item_quantity', 20)
       const other = await createUser(c)
       await addToCart(c, AAL2(s.cust), s.p, 2)
       const item = (
@@ -384,7 +377,7 @@ describe('cart and quote', () => {
   })
 })
 
-describe('create_order', () => {
+describe('create_orders', () => {
   it('creates an immutable snapshot order, decrements stock, records history and audit, and clears the cart', async () => {
     await withTx(async (c) => {
       const s = await shop(c, { stock: 10 })
@@ -415,9 +408,9 @@ describe('create_order', () => {
         vendor_id: s.v.id,
         vendor_name: expect.any(String),
       })
-      expect(o.order_number).toMatch(/^AFM-\d{6}$/)
+      expect(o.order_number).toMatch(/^CRD-\d{6}$/)
       expect(new Date(o.expires_at).getTime()).toBeGreaterThan(Date.now() + 25 * 60000)
-      expect(o.delivery_point_label).toMatch(/Sample point/)
+      expect(o.delivery_point_label).toBe('City Centre and Central Market') // the shop and the rider see the area first
       const items = (await c.query(`select * from public.order_items where order_id=$1`, [id])).rows
       expect(items).toHaveLength(1)
       expect(items[0]).toMatchObject({
@@ -499,31 +492,33 @@ describe('create_order', () => {
         (await c.query(`select unit_price_kobo u from public.order_items where order_id=$1`, [id]))
           .rows[0].u,
       ).toBe('300000')
-      // there is no way to pass a price: the function signature only takes fulfilment, point and key
+      // there is no way to pass a price: choices, address, key, pay at the door, note, promo code, use credit
       const sig = await c.query(
-        `select pg_get_function_arguments('public.create_order(text,uuid,text)'::regprocedure) a`,
+        `select pg_get_function_identity_arguments('public.create_orders(jsonb,uuid,text,boolean,text,text,boolean)'::regprocedure) a`,
       )
-      expect(sig.rows[0].a).toBe('p_fulfilment text, p_delivery_point uuid, p_idempotency_key text')
+      expect(sig.rows[0].a).toBe(
+        'p_choices jsonb, p_address uuid, p_key text, p_pod boolean, p_note text, p_promo text, p_credit boolean',
+      )
     })
   })
 
-  it('refuses: aal1, anon, non-customers, empty cart, bad key, unknown fulfilment', async () => {
+  it('refuses: aal1, anon, non-customers, empty cart, bad key', async () => {
     await withTx(async (c) => {
       const s = await shop(c)
       const noCust = await createUser(c)
       await removeCustomerRole(c, noCust)
       await addToCart(c, AAL2(s.cust), s.p, 1)
-      const call = (who: ReturnType<typeof AAL2> | null, f = 'pickup', key = 'long-enough-key') =>
-        as(c, who, () => failure(c, `select public.create_order($1, null, $2)`, [f, key]))
+      const call = (who: Principal, key = 'long-enough-key') =>
+        as(c, who, () => failure(c, `select public.create_orders('{}'::jsonb, null, $1)`, [key]))
       expect((await call(AAL1(s.cust))).message).toMatch(/aal2/)
       expect((await call(null)).code).toBe(PRIV_DENIED)
       expect((await call(AAL2(noCust))).message).toMatch(/forbidden/)
-      expect((await call(AAL2(s.cust), 'pickup', 'short')).message).toMatch(/idempotency/)
-      expect((await call(AAL2(s.cust), 'teleport')).message).toMatch(/invalid_fulfilment/)
+      for (const key of ['short', 'x'.repeat(80), null as unknown as string])
+        expect((await call(AAL2(s.cust), key)).message).toMatch(/idempotency/)
       expect(
         (
           await as(c, AAL2(await createUser(c)), () =>
-            failure(c, `select public.create_order('pickup', null, 'long-enough-key')`),
+            failure(c, `select public.create_orders('{}'::jsonb, null, 'long-enough-key')`),
           )
         ).message,
       ).toMatch(/cart_empty/)
@@ -573,7 +568,7 @@ describe('create_order', () => {
       await addToCart(c, AAL2(s.cust), s.p, 2)
       await mutate(c, s)
       const e = await as(c, AAL2(s.cust), () =>
-        failure(c, `select public.create_order('pickup', null, 'long-enough-key')`),
+        failure(c, `select public.create_orders('{}'::jsonb, null, 'long-enough-key')`),
       )
       expect(e.message).toBe('checkout_blocked')
       expect(JSON.parse(e.detail!).map((p: { code: string }) => p.code)).toContain(code)
@@ -591,7 +586,7 @@ describe('create_order', () => {
     })
   })
 
-  it('blocks checkout for delivery without a valid point, and for options that became unavailable', async () => {
+  it('blocks checkout for delivery without an address of their own, outside the areas we serve, and for options that ran out', async () => {
     await withTx(async (c) => {
       const s = await shop(c)
       const g = await mkOptionGroup(c, s.p, {
@@ -603,38 +598,30 @@ describe('create_order', () => {
         ],
       })
       await addToCart(c, AAL2(s.cust), s.p, 1, [g.optionIds[0]!])
-      const noPoint = await as(c, AAL2(s.cust), () =>
-        failure(c, `select public.create_order('delivery', null, 'long-enough-key')`),
+      const place = (address: string | null) =>
+        as(c, AAL2(s.cust), () =>
+          failure(c, `select public.create_orders($1::jsonb, $2, 'long-enough-key')`, [
+            JSON.stringify({ [s.v.id]: 'delivery' }),
+            address,
+          ]),
+        )
+      const why = async (address: string | null) =>
+        JSON.parse((await place(address)).detail!).map((p: { code: string }) => p.code)
+      expect(await why(null)).toContain('address_missing')
+      expect(await why(randomUUID())).toContain('address_missing')
+      const theirs = await mkAddress(c, await createUser(c, 'neighbour'))
+      expect(await why(theirs)).toContain('address_missing') // somebody else's address is no address
+      const mine = await mkAddress(c, s.cust)
+      await c.query(
+        `update public.areas set is_active = false where id = (select area_id from public.customer_addresses where id=$1)`,
+        [mine],
       )
-      expect(JSON.parse(noPoint.detail!)[0].code).toBe('delivery_point_invalid')
-      const inactive = await mkDeliveryPoint(c, { active: false })
-      expect(
-        JSON.parse(
-          (
-            await as(c, AAL2(s.cust), () =>
-              failure(c, `select public.create_order('delivery', $1, 'long-enough-key')`, [
-                inactive,
-              ]),
-            )
-          ).detail!,
-        )[0].code,
-      ).toBe('delivery_point_invalid')
-      expect(
-        JSON.parse(
-          (
-            await as(c, AAL2(s.cust), () =>
-              failure(c, `select public.create_order('delivery', $1, 'long-enough-key')`, [
-                randomUUID(),
-              ]),
-            )
-          ).detail!,
-        )[0].code,
-      ).toBe('delivery_point_invalid')
+      expect(await why(mine)).toContain('area_not_served')
       await c.query(`update public.product_options set is_available=false where id=$1`, [
         g.optionIds[0]!,
       ])
       const e = await as(c, AAL2(s.cust), () =>
-        failure(c, `select public.create_order('pickup', null, 'long-enough-key')`),
+        failure(c, `select public.create_orders('{}'::jsonb, null, 'long-enough-key')`),
       )
       expect(JSON.parse(e.detail!).map((p: { code: string }) => p.code)).toContain(
         'option_unavailable',
@@ -755,7 +742,7 @@ describe('orders: access control and immutability', () => {
       await giveRole(c, admin, 'platform_admin')
       for (const who of [AAL2(s.cust), AAL2(admin), null]) {
         for (const sql of [
-          `insert into public.orders (order_number, customer_id, vendor_id, vendor_name, fulfilment, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, total_kobo, idempotency_key) values ('AFM-1','${s.cust}','${s.v.id}','x','pickup',1,0,0,1,'abcdefgh')`,
+          `insert into public.orders (order_number, customer_id, vendor_id, vendor_name, fulfilment, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, total_kobo, idempotency_key) values ('CRD-1','${s.cust}','${s.v.id}','x','pickup',1,0,0,1,'abcdefgh')`,
           `update public.orders set status='COMPLETED'`,
           `delete from public.orders`,
           `insert into public.payment_attempts (order_id, provider, amount_kobo, status, idempotency_key) values ('${s.id}','mock',1,'succeeded','forged-1')`,
@@ -798,12 +785,15 @@ describe('orders: access control and immutability', () => {
 })
 
 describe('mock payment (fails closed) and cancellation', () => {
-  it('the shipped migrations seed mock_payments_enabled = false (only the LOCAL seed file turns it on)', async () => {
-    const { readFileSync } = await import('node:fs')
-    const migration = readFileSync('supabase/migrations/20261011000002_cart_orders.sql', 'utf8')
-    expect(migration).toMatch(/\('mock_payments_enabled', 'false'::jsonb/)
-    expect(migration).not.toMatch(/'mock_payments_enabled', 'true'/)
-    expect(readFileSync('supabase/seed.sql', 'utf8')).toMatch(/LOCAL ONLY/)
+  it('no migration switches make-believe payments on (only the local seed file does)', async () => {
+    const { readFileSync, readdirSync } = await import('node:fs')
+    const dir = 'supabase/migrations'
+    const all = readdirSync(dir)
+      .map((f) => readFileSync(`${dir}/${f}`, 'utf8'))
+      .join('\n')
+    expect(all).toMatch(/\('mock_payments_enabled', 'false'/)
+    expect(all).not.toMatch(/'mock_payments_enabled',\s*'true'/)
+    expect(readFileSync('supabase/seed.sql', 'utf8')).toMatch(/LOCAL DEVELOPMENT ONLY/)
   })
 
   it('is refused while mock_payments_enabled is false', async () => {
@@ -1014,12 +1004,12 @@ describe('configuration', () => {
           ),
         )
       expect((await set('platform_fee_bps', 1)).message).toMatch(/out of range/) // retired: pinned to 0
-      expect((await set('vendor_commission_bps', 2001)).message).toMatch(/out of range/)
-      expect((await set('commission_afit_bps', 2001)).message).toMatch(/out of range/)
+      expect((await set('vendor_commission_bps', 3001)).message).toMatch(/out of range/)
       expect((await set('platform_fee_bps', -1)).message).toMatch(/invalid value/)
       expect((await set('platform_fee_bps', 5.5)).message).toMatch(/invalid value/)
       expect((await set('platform_fee_bps', '500')).message).toMatch(/invalid value/)
-      expect((await set('delivery_fee_kobo', 1000001)).message).toMatch(/out of range/)
+      expect((await set('delivery_base_kobo', -100)).message).toMatch(/invalid value|out of range/)
+      expect((await set('made_up_setting', 1)).message).toMatch(/unknown_setting/)
       expect((await set('unpaid_order_expiry_minutes', 1)).message).toMatch(/out of range/)
       expect((await set('max_cart_item_quantity', 0)).message).toMatch(/out of range/)
       await as(c, AAL2(admin), () =>

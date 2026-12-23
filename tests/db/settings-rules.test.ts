@@ -12,12 +12,14 @@ describe('administrator settings', () => {
     )
     expect(r.rows.map((x) => x.key)).toEqual([])
   })
-  it('the delivery-fee mode and the location interval are among the editable ones', async () => {
+  it('the delivery price, the answer time and the goal are among the editable ones', async () => {
     for (const key of [
-      'delivery_fee_collection_mode',
+      'delivery_base_kobo',
+      'delivery_per_km_kobo',
+      'rider_share_bps',
       'location_send_interval_seconds',
       'vendor_response_hours',
-      'payout_hold_hours',
+      'monthly_goal_kobo',
     ]) {
       const r = await pool.query(`select kind from app_private.setting_rule($1)`, [key])
       expect(r.rowCount, key).toBe(1)

@@ -29,13 +29,12 @@ export const APPROVED_FIXTURE_TERMS = 'test-approved-fixture-1'
 
 /**
  * TEST-ONLY fixture (Batch 5, A8): installs a clearly synthetic NON-placeholder terms version and makes it current, so
- * rider operations can be exercised. It is never AFIT-approved wording; the seeded `dev-placeholder-1` stays the default
- * outside tests. Use inside a rolled-back transaction (or restore the setting afterwards).
+ * rider operations can be exercised. The shipped version stays the default outside tests. Use inside a rolled-back transaction (or restore the setting afterwards).
  */
 export async function installApprovedTerms(c: PoolClient) {
   await c.query(
     `insert into public.rider_terms_versions (version, title, body, is_placeholder)
-       values ($1, 'TEST FIXTURE - not real terms', 'Synthetic test fixture. Not approved by AFIT.', false)
+       values ($1, 'TEST FIXTURE - not real terms', 'Synthetic test fixture.', false)
      on conflict (version) do nothing`,
     [APPROVED_FIXTURE_TERMS],
   )
@@ -70,7 +69,7 @@ export async function mkRider(
   const id = await createUser(c, 'rider')
   if (o.role !== false) await giveRole(c, id, 'rider')
   await c.query(
-    `insert into public.rider_profiles (user_id, full_name, contact_phone, status) values ($1,'Test Rider','08000000000',$2)`,
+    `insert into public.rider_profiles (user_id, full_name, contact_phone, status, in_pool) values ($1,'Test Rider','08000000000',$2,true)`,
     [id, o.status ?? 'approved'],
   )
   if (o.terms ?? true)
@@ -134,7 +133,7 @@ export async function deliveryOrder(
 export async function mkShop(c: PoolClient) {
   await fixPricing(c, { delivery: 50000 })
   const owner = await createUser(c, 'owner')
-  const v = await mkVendor(c, { owner })
+  const v = await mkVendor(c, { owner, at: SYNTH })
   const product = await mkProduct(c, v.id, { price: 150000, stock: 100 })
   const point = await mkDeliveryPoint(c, { lat: POINT.lat, lng: POINT.lng, radius: POINT.radius })
   return { owner, vendor: v.id, product, point }
@@ -225,7 +224,7 @@ export const completeDelivery = (
   order: string,
   token: string,
   sig: Buffer | null = PNG(),
-  name = 'Ada Student',
+  name = 'Ada Test',
   method = 'drawn',
 ) =>
   callJson(c, who, `select public.complete_delivery($1,$2,$3,$4,$5) r`, [

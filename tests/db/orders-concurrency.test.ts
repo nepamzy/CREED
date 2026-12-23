@@ -90,9 +90,11 @@ describe('stock under contention', () => {
     try {
       const results = await Promise.allSettled(
         fx.users.map((u) =>
-          runAs<string>(u, `select public.create_order('pickup', null, $1) as r`, [
-            `race-${randomUUID()}`,
-          ]),
+          runAs<string>(
+            u,
+            `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+            [`race-${randomUUID()}`],
+          ),
         ),
       )
       const ok = results.filter((r) => r.status === 'fulfilled')
@@ -113,9 +115,11 @@ describe('stock under contention', () => {
     try {
       const results = await Promise.allSettled(
         fx.users.map((u) =>
-          runAs<string>(u, `select public.create_order('pickup', null, $1) as r`, [
-            `race-${randomUUID()}`,
-          ]),
+          runAs<string>(
+            u,
+            `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+            [`race-${randomUUID()}`],
+          ),
         ),
       )
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3)
@@ -133,9 +137,11 @@ describe('stock under contention', () => {
     try {
       const results = await Promise.allSettled(
         fx.users.map((u) =>
-          runAs<string>(u, `select public.create_order('pickup', null, $1) as r`, [
-            `race-${randomUUID()}`,
-          ]),
+          runAs<string>(
+            u,
+            `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+            [`race-${randomUUID()}`],
+          ),
         ),
       )
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
@@ -153,7 +159,11 @@ describe('idempotency under contention', () => {
     try {
       const results = await Promise.allSettled(
         Array.from({ length: 6 }, () =>
-          runAs<string>(fx.users[0]!, `select public.create_order('pickup', null, $1) as r`, [key]),
+          runAs<string>(
+            fx.users[0]!,
+            `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+            [key],
+          ),
         ),
       )
       const ids = results
@@ -182,7 +192,7 @@ describe('cancellation and payment under contention', () => {
     try {
       const id = await runAs<string>(
         fx.users[0]!,
-        `select public.create_order('pickup', null, $1) as r`,
+        `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
         [`k-${randomUUID()}`],
       )
       expect(await stockOf(fx.product)).toBe(3)
@@ -209,9 +219,11 @@ describe('cancellation and payment under contention', () => {
       ).rows[0].value
       await setSetting(c, 'mock_payments_enabled', true)
       const [a, b] = fx.users as [string, string]
-      const o1 = await runAs<string>(a, `select public.create_order('pickup', null, $1) as r`, [
-        `k-${randomUUID()}`,
-      ])
+      const o1 = await runAs<string>(
+        a,
+        `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+        [`k-${randomUUID()}`],
+      )
       await Promise.allSettled(
         [1, 2, 3].map(() => runAs(a, `select public.mock_pay_order($1)::text as r`, [o1])),
       )
@@ -227,9 +239,11 @@ describe('cancellation and payment under contention', () => {
         (await pool.query(`select status from public.orders where id=$1`, [o1])).rows[0].status,
       ).toBe('PAID')
 
-      const o2 = await runAs<string>(b, `select public.create_order('pickup', null, $1) as r`, [
-        `k-${randomUUID()}`,
-      ])
+      const o2 = await runAs<string>(
+        b,
+        `select public.create_orders('{}'::jsonb, null, $1) -> 'orders' -> 0 ->> 'id' as r`,
+        [`k-${randomUUID()}`],
+      )
       const before = await stockOf(fx.product)
       await Promise.allSettled([
         runAs(b, `select public.mock_pay_order($1)::text as r`, [o2]),

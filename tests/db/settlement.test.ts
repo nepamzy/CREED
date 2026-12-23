@@ -13,14 +13,13 @@ import {
   withTx,
 } from './helpers'
 import {
-  approve,
   callFails,
   callJson,
-  outcome,
   paidOrder,
-  requestRefund,
+  refunded,
+  sendBack,
   staff,
-  startFake,
+  type Piece,
 } from './refund-helpers'
 
 afterAll(async () => {
@@ -28,9 +27,9 @@ afterAll(async () => {
 })
 
 /**
- * Money model under test (owner-approved 2026-10-15): the customer pays no platform fee; the vendor commission is 4.5% of the
- * eligible product subtotal (delivery excluded) = 3.0% Creed allocation + 1.5% Paystack-cost BUDGET; integer kobo, half up.
- * paidOrder() has three lines: 100000 + 150000 + 50000 = 300000 kobo.
+ * How a shop's money is worked out: the customer pays no platform fee; Creed takes its commission from the goods (after the
+ * shop's own discount, never from delivery), in whole kobo rounded half up. The rate is written on the order when it is placed.
+ * The tests use 4.5%; paidOrder() has three lines: 100000 + 150000 + 50000 = 300000 kobo.
  */
 const complete = async (c: PoolClient, order: string) => {
   await c.query(
@@ -49,19 +48,8 @@ const adjustments = async (c: PoolClient, order: string) =>
       [order],
     )
   ).rows
-async function refundSucceeded(
-  c: PoolClient,
-  o: { cust: string; order: string },
-  items: { order_item_id: string; quantity: number }[] | null,
-) {
-  const fin = await staff(c, 'finance_admin')
-  const fin2 = await staff(c, 'finance_admin')
-  const r = await requestRefund(c, o.cust, o.order, items)
-  await approve(c, fin, r.id)
-  await startFake(c, fin2, r.id)
-  await outcome(c, fin2, r.id, 'succeeded', `fake_re_${r.id.slice(0, 8)}`)
-  return r.id
-}
+const refundSucceeded = (c: PoolClient, o: { order: string }, items: Piece[] | null) =>
+  refunded(c, o.order, { items })
 
 describe('the customer pays no platform fee', () => {
   it('a new order has platform_fee_kobo 0 and total = items + delivery - discount', async () => {
@@ -85,7 +73,7 @@ describe('the customer pays no platform fee', () => {
 })
 
 describe('settlement line: created once, when the order completes', () => {
-  it('records base, rates, commission, AFIT allocation, Paystack-cost budget and payable; delivery is excluded', async () => {
+  it('records the goods, the rate, the commission and what the shop is owed; delivery is excluded', async () => {
     await withTx(async (c) => {
       const o = await openOrder(c)
       expect(await line(c, o.order)).toBeUndefined() // paid is not completed
@@ -95,16 +83,11 @@ describe('settlement line: created once, when the order completes', () => {
         vendor_id: o.vendor,
         base_kobo: '300000',
         commission_bps: 450,
-        afit_bps: 300,
-        paystack_budget_bps: 150,
         commission_kobo: '13500',
-        afit_allocation_kobo: '9000',
-        paystack_allowance_kobo: '4500',
+        due_kobo: '286500',
+        sent_kobo: '0',
         delivery_fee_kobo: '0',
       })
-      expect(BigInt(l.commission_kobo)).toBe(
-        BigInt(l.afit_allocation_kobo) + BigInt(l.paystack_allowance_kobo),
-      )
     })
   })
 
@@ -129,42 +112,29 @@ describe('settlement line: created once, when the order completes', () => {
     })
   })
 
-  it('the rate used is stored with the line; a later rate change never recalculates it', async () => {
+  it('the rate is fixed when the order is placed: a later change touches neither old lines nor open orders', async () => {
     await withTx(async (c) => {
       const a = await openOrder(c)
       await complete(c, a.order)
-      const b = await openOrder(c) // creating an order resets the fixture rates, so change them afterwards
+      const b = await openOrder(c)
       await setSetting(c, 'vendor_commission_bps', 600)
-      await setSetting(c, 'commission_afit_bps', 400)
       await complete(c, b.order)
-      expect(await line(c, a.order)).toMatchObject({
-        commission_bps: 450,
-        commission_kobo: '13500',
-      })
-      expect(await line(c, b.order)).toMatchObject({
-        commission_bps: 600,
-        afit_bps: 400,
-        paystack_budget_bps: 200,
-        commission_kobo: '18000',
-        afit_allocation_kobo: '12000',
-        paystack_allowance_kobo: '6000',
-      })
+      for (const x of [a, b])
+        expect(await line(c, x.order)).toMatchObject({
+          commission_bps: 450,
+          commission_kobo: '13500',
+        })
     })
   })
 
-  it('rounds half up in whole kobo and keeps afit + paystack = commission', async () => {
+  it('rounds half up in whole kobo', async () => {
     await withTx(async (c) => {
-      const o = await openOrder(c)
-      await c
-        .query(`update public.orders set items_total_kobo = 333, total_kobo = 333 where id=$1`, [
-          o.order,
-        ])
-        .catch(() => undefined)
       const r = (
-        await c.query(`select app_private.round_bps(333,450) c, app_private.round_bps(333,300) a`)
+        await c.query(
+          `select app_private.round_bps(333,450) a, app_private.round_bps(10,450) b, app_private.round_bps(100,450) c`,
+        )
       ).rows[0]
-      expect([r.c, r.a]).toEqual(['15', '10']) // 14.985 -> 15 ; 9.99 -> 10
-      expect(Number(r.c) - Number(r.a)).toBe(5)
+      expect([r.a, r.b, r.c]).toEqual(['15', '0', '5']) // 14.985, 0.45 and 4.5
     })
   })
 
@@ -199,8 +169,6 @@ describe('refunds reverse commission proportionally and exactly once', () => {
       expect(adj[0]).toMatchObject({
         base_reversed_kobo: '150000',
         commission_reversed_kobo: '6750',
-        afit_reversed_kobo: '4500',
-        paystack_reversed_kobo: '2250',
         reason: 'refund_succeeded',
       })
     })
@@ -220,8 +188,6 @@ describe('refunds reverse commission proportionally and exactly once', () => {
       const sum = (k: string) => adj.reduce((s, r) => s + BigInt(r[k]), 0n)
       expect(sum('base_reversed_kobo')).toBe(300000n)
       expect(sum('commission_reversed_kobo')).toBe(13500n)
-      expect(sum('afit_reversed_kobo')).toBe(9000n)
-      expect(sum('paystack_reversed_kobo')).toBe(4500n)
     })
   })
 
@@ -257,8 +223,22 @@ describe('refunds reverse commission proportionally and exactly once', () => {
   })
 })
 
+describe('a refund that Creed carries itself', () => {
+  it('leaves the earnings of the shop alone', async () => {
+    await withTx(async (c) => {
+      const o = await openOrder(c)
+      await complete(c, o.order)
+      await refunded(c, o.order, { amount: 100000, by: 'creed' })
+      expect(await adjustments(c, o.order)).toHaveLength(0)
+      // the rest, carried by the shop, comes off the goods as usual
+      const fin = await staff(c, 'finance_admin')
+      expect((await sendBack(c, fin, o.order)).amount_kobo).toBe(200000)
+    })
+  })
+})
+
 describe('who can read settlement data, and what they see', () => {
-  it('a vendor sees only its own shop: finalised, pending estimate, refunds, payable; payouts are reported as automatic after 24 hours', async () => {
+  it('a shop sees only its own money: finished orders, orders on their way, refunds, and what is still owed', async () => {
     await withTx(async (c) => {
       const done = await openOrder(c)
       await complete(c, done.order)
@@ -272,7 +252,9 @@ describe('who can read settlement data, and what they see', () => {
       )) as {
         finalised: Record<string, number>
         pending: Record<string, number>
-        payout: { status: string }
+        balance_kobo: number
+        paid_kobo: number
+        payments: { amount_kobo: number }[]
         recent: { payable_kobo: number }[]
       }
       expect(s.finalised).toMatchObject({
@@ -284,9 +266,24 @@ describe('who can read settlement data, and what they see', () => {
         payable_kobo: 143250,
       })
       expect(s.pending).toMatchObject({ orders: 0, gross_sales_kobo: 0 })
-      expect(s.payout.status).toBe('automatic')
-      expect((s.payout as unknown as { hold_hours: number }).hold_hours).toBe(24)
       expect(s.recent[0]!.payable_kobo).toBe(143250)
+      expect(s).toMatchObject({ balance_kobo: 143250, paid_kobo: 0, payments: [] })
+      // the money team pays part of it: the shop sees the payment, and the rest stays owed
+      const fin = await staff(c, 'finance_admin')
+      await callJson(c, AAL2(fin), `select public.admin_pay_shop($1,$2,$3) r`, [
+        done.vendor,
+        100000,
+        'Sent to the bank',
+      ])
+      expect(
+        await callJson(c, AAL2(done.owner), `select public.vendor_settlement_summary($1) r`, [
+          done.vendor,
+        ]),
+      ).toMatchObject({
+        balance_kobo: 43250,
+        paid_kobo: 100000,
+        payments: [{ amount_kobo: 100000 }],
+      })
     })
   })
 
@@ -321,10 +318,8 @@ describe('who can read settlement data, and what they see', () => {
       for (const who of [fin, adm]) {
         const r = (await callJson(c, AAL2(who), `select public.admin_settlement_overview() r`)) as {
           totals: { commission_kobo: number }
-          note: string
         }
         expect(r.totals.commission_kobo).toBeGreaterThanOrEqual(13500)
-        expect(r.note).toMatch(/paid automatically/i)
       }
       for (const who of [AAL2(support), AAL2(o.owner), AAL2(o.cust), AAL1(fin), null]) {
         expect((await callFails(c, who, `select public.admin_settlement_overview() r`)).code).toBe(
@@ -355,53 +350,6 @@ describe('who can read settlement data, and what they see', () => {
           ])
         ).code,
       ).toBe(PRIV_DENIED)
-    })
-  })
-})
-
-describe('vendor commission terms and notification delivery summary', () => {
-  it('any signed-in user at aal2 can read the rate they would accept; anonymous cannot', async () => {
-    await withTx(async (c) => {
-      const u = await createUser(c, 'applicant')
-      const r = (await callJson(c, AAL2(u), `select public.vendor_commission_terms() r`)) as {
-        commission_bps: number
-      }
-      expect(r.commission_bps).toBe(450)
-      expect((await callFails(c, null, `select public.vendor_commission_terms() r`)).code).toBe(
-        PRIV_DENIED,
-      )
-    })
-  })
-  it('the delivery summary counts only the caller own optional copies and distinguishes queued from delivered', async () => {
-    await withTx(async (c) => {
-      const u = await createUser(c, 'notified')
-      const other = await createUser(c, 'other')
-      await c.query(
-        `insert into public.notification_preferences (user_id, email_enabled) values ($1, true), ($2, true)`,
-        [u, other],
-      )
-      await c.query(
-        `select app_private.notify($1,'order','Order update','Open your order.','/orders/x','sum-1')`,
-        [u],
-      )
-      await c.query(
-        `select app_private.notify($1,'order','Order update','Open your order.','/orders/x','sum-2')`,
-        [u],
-      )
-      await c.query(
-        `select app_private.notify($1,'order','Order update','Open your order.','/orders/x','sum-3')`,
-        [other],
-      )
-      await c.query(
-        `update public.notification_outbox set status='sent', sent_at=now() where id = (select o.id from public.notification_outbox o join public.notifications n on n.id=o.notification_id where n.user_id=$1 limit 1)`,
-        [u],
-      )
-      const s = (await callJson(
-        c,
-        AAL2(u),
-        `select public.my_notification_delivery_summary() r`,
-      )) as Record<string, number>
-      expect(s).toEqual({ queued: 1, delivered_to_test_sink: 1, failed: 0, not_requested: 0 })
     })
   })
 })

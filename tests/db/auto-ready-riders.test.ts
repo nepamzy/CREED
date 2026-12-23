@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest'
-import { AAL2, as, createUser, failure, pool, withTx } from './helpers'
+import { AAL2, as, createUser, failure, pool, svc, withTx } from './helpers'
 import { paidOrder } from './refund-helpers'
 import {
   accept,
@@ -125,27 +125,6 @@ describe('automatic ready', () => {
         expect((await callFails(c, AAL2(o.owner), sql)).code).toBe('42501')
     })
   })
-  it('a newly approved shop takes the choice made on its application', async () => {
-    await withTx(async (c) => {
-      const u = await createUser(c, 'newshop')
-      await c.query(
-        `update public.vendor_applications set auto_ready_enabled = false where applicant_id=$1`,
-        [u],
-      )
-      await c.query(
-        `insert into public.vendor_applications (applicant_id, business_name, contact_phone, category_id, description, pickup_location_text, terms_accepted_at, auto_ready_enabled, auto_ready_minutes)
-        values ($1,'Auto Kitchen','08030000000',(select id from public.categories limit 1),'A shop that sells food to students.','Gate 2',now(),true,90)`,
-        [u],
-      )
-      const v = (
-        await c.query(
-          `insert into public.vendors (name, slug, status, category_id, owner_id) values ('Auto Kitchen','auto-kitchen-${Date.now()}','approved',(select id from public.categories limit 1),$1) returning auto_ready_enabled e, auto_ready_minutes m`,
-          [u],
-        )
-      ).rows[0]
-      expect(v).toEqual({ e: true, m: 90 })
-    })
-  })
 })
 
 describe('paid orders the shop never answers', () => {
@@ -184,145 +163,149 @@ describe('paid orders the shop never answers', () => {
   })
 })
 
-describe("a shop's own riders (the shop makes the account; the rider signs in with a one-time code)", () => {
-  /** What the app does when the shop adds a rider: reserve a slot, make the account, bind it. */
-  const addRider = async (c: PoolClient, owner: string, vendor: string, name = 'Musa') => {
-    const slot = await callJson(
-      c,
-      AAL2(owner),
-      `select public.vendor_rider_reserve($1,$2,'08031234567',$3) r`,
-      [
+describe("a shop's own riders (the shop makes a code, the rider types it in)", () => {
+  const makeCode = async (c: PoolClient, owner: string, vendor: string) =>
+    (
+      (await callJson(c, AAL2(owner), `select public.vendor_rider_code_generate($1) r`, [
         vendor,
-        name,
-        `${name.toLowerCase()}-${Math.random().toString(36).slice(2, 8)}@example.test`,
-      ],
-    )
-    const user = await createUser(c, 'madebyshop')
-    const email = (await c.query(`select email from auth.users where id=$1`, [user])).rows[0]
-      .email as string
-    await c.query(`select public.vendor_rider_bind($1,$2)`, [slot.id, user])
-    return { ...slot, user, email } as { id: string; code: string; user: string; email: string }
-  }
-
-  it('only the owner can add a rider; the code has 5 digits and is shown while unused', async () => {
-    await withTx(async (c) => {
-      const s = await mkShop(c)
-      const r = await addRider(c, s.owner, s.vendor)
-      expect(r.code).toMatch(/^[0-9]{5}$/)
-      expect(Number(r.code)).toBeGreaterThanOrEqual(10000)
-      const stranger = await createUser(c, 'str2')
-      expect(
+      ])) as { code: string }
+    ).code
+  const join = (c: PoolClient, user: string, code: string, name = 'Musa Bello') =>
+    svc(
+      c,
+      async () =>
         (
-          await callFails(
-            c,
-            AAL2(stranger),
-            `select public.vendor_rider_reserve($1,'Evil','08031234567','e@example.test')`,
-            [s.vendor],
-          )
-        ).code,
-      ).toBe('42501')
-      expect(
-        (await callFails(c, AAL2(stranger), `select public.vendor_rider_list($1)`, [s.vendor]))
-          .code,
-      ).toBe('42501')
-      expect(
-        (
-          await callFails(
-            c,
-            AAL2(s.owner),
-            `select public.vendor_rider_reserve($1,'X','12','not-an-email')`,
-            [s.vendor],
-          )
-        ).message,
-      ).toMatch(/invalid_/)
-      const list = await callJson(c, AAL2(s.owner), `select public.vendor_rider_list($1) r`, [
-        s.vendor,
-      ])
-      expect(list[0]).toMatchObject({ name: 'Musa', linked: false, code: r.code })
-      expect((await callFails(c, AAL2(s.owner), `select * from public.vendor_riders`)).code).toBe(
-        '42501',
-      )
-      for (const sql of [
-        `select public.vendor_rider_bind(gen_random_uuid(), gen_random_uuid())`,
-        `select public.rider_claim_code(gen_random_uuid(),'12345')`,
-        `select public.rider_code_matches('a@b.co','12345')`,
-      ])
-        expect((await callFails(c, AAL2(s.owner), sql)).code).toBe('42501')
-    })
-  })
-
-  it('the code matches only its own account, makes it a rider linked to the shop once, and cannot be used again', async () => {
-    await withTx(async (c) => {
-      const s = await mkShop(c)
-      const a = await addRider(c, s.owner, s.vendor, 'Musa')
-      const b = await addRider(c, s.owner, s.vendor, 'Ada')
-      const matches = async (email: string, code: string) =>
-        (await c.query(`select public.rider_code_matches($1,$2) m`, [email, code])).rows[0]
-          .m as boolean
-      expect(await matches(a.email, a.code)).toBe(true)
-      expect(await matches(a.email.toUpperCase(), a.code)).toBe(true)
-      expect(await matches(b.email, a.code)).toBe(false) // another rider's account cannot use it
-      expect(await matches(a.email, '00000')).toBe(false)
-      // before the code is used the account is not a rider
-      expect(
-        (
-          await c.query(
-            `select count(*)::int n from public.role_assignments where user_id=$1 and role='rider' and status='active'`,
-            [a.user],
-          )
-        ).rows[0].n,
-      ).toBe(0)
-      const linked = (await c.query(`select public.rider_claim_code($1,$2) r`, [a.user, a.code]))
-        .rows[0].r
-      expect(linked.vendor_id).toBe(s.vendor)
-      expect(
-        (
-          await c.query(
-            `select count(*)::int n from public.role_assignments where user_id=$1 and role='rider' and status='active'`,
-            [a.user],
-          )
-        ).rows[0].n,
-      ).toBe(1)
-      expect(
-        (
-          await c.query(`select status, full_name from public.rider_profiles where user_id=$1`, [
-            a.user,
+          await c.query(`select public.rider_join_with_code($1,$2,$3,'08031234567') r`, [
+            user,
+            code,
+            name,
           ])
-        ).rows[0],
-      ).toEqual({ status: 'approved', full_name: 'Musa' })
-      expect((await callJson(c, rider(a.user), `select public.my_rider_link() r`)).vendor_id).toBe(
-        s.vendor,
+        ).rows[0].r as { vendor_id: string; vendor_name: string },
+    )
+  const joinFails = (c: PoolClient, user: string, code: string) =>
+    svc(c, () =>
+      failure(c, `select public.rider_join_with_code($1,$2,'Musa Bello','08031234567')`, [
+        user,
+        code,
+      ]),
+    )
+  const check = (c: PoolClient, code: string) =>
+    svc(
+      c,
+      async () =>
+        (await c.query(`select public.rider_code_check($1) r`, [code])).rows[0].r as unknown,
+    )
+  const riderRole = async (c: PoolClient, user: string) =>
+    (
+      await c.query(
+        `select count(*)::int n from public.role_assignments where user_id=$1 and role='rider' and status='active'`,
+        [user],
       )
-      // once only
-      expect(await matches(a.email, a.code)).toBe(false)
+    ).rows[0].n as number
+
+  it('only the owner makes codes: six digits, ten minutes, five at a time; the join functions are closed to browsers', async () => {
+    await withTx(async (c) => {
+      const s = await mkShop(c)
+      const code = await makeCode(c, s.owner, s.vendor)
+      expect(code).toMatch(/^[1-9][0-9]{5}$/)
+      const left = (
+        await c.query(
+          `select extract(epoch from expires_at - now())::int s from public.rider_join_codes where code=$1`,
+          [code],
+        )
+      ).rows[0].s
+      expect(left).toBeGreaterThan(590)
+      expect(left).toBeLessThanOrEqual(600)
+      const stranger = await createUser(c, 'str2')
+      const helper = await createUser(c, 'helper')
+      await c.query(
+        `insert into public.vendor_staff (vendor_id, user_id, staff_role) values ($1,$2,'staff')`,
+        [s.vendor, helper],
+      )
+      for (const who of [stranger, helper])
+        for (const fn of ['vendor_rider_code_generate', 'vendor_rider_codes_active'])
+          expect((await callFails(c, AAL2(who), `select public.${fn}($1)`, [s.vendor])).code).toBe(
+            '42501',
+          )
+      for (let i = 0; i < 4; i++) await makeCode(c, s.owner, s.vendor)
       expect(
-        (await failure(c, `select public.rider_claim_code($1,$2)`, [a.user, a.code])).message,
-      ).toMatch(/code_not_found/)
-      expect(
-        (await failure(c, `select public.rider_claim_code($1,$2)`, [b.user, a.code])).message,
-      ).toMatch(/code_not_found/)
-      const list = await callJson(c, AAL2(s.owner), `select public.vendor_rider_list($1) r`, [
-        s.vendor,
+        (
+          await callFails(c, AAL2(s.owner), `select public.vendor_rider_code_generate($1)`, [
+            s.vendor,
+          ])
+        ).message,
+      ).toMatch(/too_many_codes/)
+      for (const sql of [
+        `select public.rider_join_with_code(gen_random_uuid(),'123456','A','080')`,
+        `select public.rider_code_check('123456')`,
+        `select * from public.rider_join_codes`,
+        `select * from public.vendor_riders`,
       ])
-      expect(list.find((x: { name: string }) => x.name === 'Musa')).toMatchObject({
-        linked: true,
-        code: null,
-      })
+        expect((await callFails(c, AAL2(s.owner), sql)).code, sql).toBe('42501')
     })
   })
 
-  it('a rider the shop made sees and takes only that shop’s orders; removing them ends their rider access', async () => {
+  it('a code works once, for ten minutes, and makes a rider of that shop only', async () => {
     await withTx(async (c) => {
-      const mine = await deliveryOrder(c)
+      const s = await mkShop(c)
+      const code = await makeCode(c, s.owner, s.vendor)
+      expect(await check(c, code)).toMatchObject({ vendor_id: s.vendor })
+      expect(await check(c, '000000')).toBeNull()
+      const user = await createUser(c, 'musa')
+      expect(await riderRole(c, user)).toBe(0)
+      expect(await join(c, user, code)).toMatchObject({ vendor_id: s.vendor })
+      expect(await riderRole(c, user)).toBe(1)
+      expect(
+        (
+          await c.query(
+            `select status, full_name, in_pool from public.rider_profiles where user_id=$1`,
+            [user],
+          )
+        ).rows[0],
+      ).toEqual({ status: 'approved', full_name: 'Musa Bello', in_pool: false })
+      // used up, for them and for anybody else
+      expect(await check(c, code)).toBeNull()
+      expect((await joinFails(c, await createUser(c, 'late'), code)).message).toMatch(
+        /code_not_found/,
+      )
+      // one shop at a time
+      const second = await makeCode(c, s.owner, s.vendor)
+      expect((await joinFails(c, user, second)).message).toMatch(/already_linked/)
+      // too late
+      await c.query(`update public.rider_join_codes set expires_at = now() where code=$1`, [second])
+      expect(await check(c, second)).toBeNull()
+      expect((await joinFails(c, await createUser(c, 'late2'), second)).message).toMatch(
+        /code_not_found/,
+      )
+      // somebody Creed has stopped does not come back through a shop
+      const stopped = await mkRider(c, { status: 'suspended' })
+      const third = await makeCode(c, s.owner, s.vendor)
+      expect((await joinFails(c, stopped.id, third)).code).toBe('42501')
+      const list = await callJson(c, AAL2(s.owner), `select public.vendor_rider_locations($1) r`, [
+        s.vendor,
+      ])
+      expect(list).toHaveLength(1)
+      expect(list[0]).toMatchObject({ rider_id: user, name: 'Musa Bello', on_shift: false })
+    })
+  })
+
+  it('a rider of the shop sees and takes only what that shop delivers itself; removing them ends their rider access', async () => {
+    await withTx(async (c) => {
+      const shop = await mkShop(c)
+      await c.query(
+        `update public.vendors set delivery_by='shop', delivery_fee_kobo=80000 where id=$1`,
+        [shop.vendor],
+      )
+      const user = await createUser(c, 'own')
+      await join(c, user, await makeCode(c, shop.owner, shop.vendor), 'Own Rider')
+      const mine = await deliveryOrder(c, { shop })
       const other = await deliveryOrder(c)
-      const r = await addRider(c, mine.owner, mine.vendor, 'Own')
-      await c.query(`select public.rider_claim_code($1,$2)`, [r.user, r.code])
       await installApprovedTerms(c)
       await c.query(
         `insert into public.rider_terms_acknowledgements (user_id, version) values ($1,$2)`,
-        [r.user, await currentTermsVersion(c)],
+        [user, await currentTermsVersion(c)],
       )
-      await c.query(`insert into public.rider_shifts (rider_id) values ($1)`, [r.user])
+      await c.query(`insert into public.rider_shifts (rider_id) values ($1)`, [user])
       const free = await mkRider(c)
       const ids = async (who: string) =>
         (
@@ -330,58 +313,50 @@ describe("a shop's own riders (the shop makes the account; the rider signs in wi
             order_id: string
           }[]
         ).map((x) => x.order_id)
-      const seen = await ids(r.user)
+      const seen = await ids(user)
       expect(seen).toContain(mine.order)
       expect(seen).not.toContain(other.order)
-      expect(await ids(free.id)).toEqual(expect.arrayContaining([mine.order, other.order]))
-      expect(
-        (await callFails(c, rider(r.user), `select public.rider_accept_order($1)`, [other.order]))
-          .message,
-      ).toMatch(/order_unavailable/)
-      expect((await accept(c, r.user, mine.order)).already_assigned).toBe(false)
-      // the shop removes the rider: the delivery in progress is flagged, rider access stops
+      // the riders of Creed see the others, not the orders of a shop with its own riders
+      const pool_ = await ids(free.id)
+      expect(pool_).toContain(other.order)
+      expect(pool_).not.toContain(mine.order)
+      for (const [who, order] of [
+        [user, other.order],
+        [free.id, mine.order],
+      ] as const)
+        expect(
+          (await callFails(c, rider(who), `select public.rider_accept_order($1)`, [order])).message,
+        ).toMatch(/order_unavailable/)
+      expect((await accept(c, user, mine.order)).already_assigned).toBe(false)
+      // the shop removes the rider: the order goes back on offer, rider access stops
       const id = (
-        await callJson(c, AAL2(mine.owner), `select public.vendor_rider_list($1) r`, [mine.vendor])
+        await callJson(c, AAL2(shop.owner), `select public.vendor_rider_locations($1) r`, [
+          shop.vendor,
+        ])
       )[0].id
-      await as(c, AAL2(mine.owner), () =>
-        c.query(`select public.vendor_rider_revoke($1,$2)`, [mine.vendor, id]),
-      )
+      const stranger = await createUser(c, 'str3')
       expect(
         (
-          await c.query(
-            `select count(*)::int n from public.role_assignments where user_id=$1 and role='rider' and status='active'`,
-            [r.user],
-          )
-        ).rows[0].n,
-      ).toBe(0)
-      expect(
-        (await c.query(`select status from public.rider_profiles where user_id=$1`, [r.user]))
-          .rows[0].status,
-      ).toBe('suspended')
-      expect(
-        await callJson(c, AAL2(mine.owner), `select public.vendor_rider_list($1) r`, [mine.vendor]),
-      ).toHaveLength(0)
-    })
-  })
-
-  it('a slot whose account could not be made can be dropped; a bound one cannot', async () => {
-    await withTx(async (c) => {
-      const s = await mkShop(c)
-      const slot = await callJson(
-        c,
-        AAL2(s.owner),
-        `select public.vendor_rider_reserve($1,'Temp','08031234567','temp@example.test') r`,
-        [s.vendor],
+          await callFails(c, AAL2(stranger), `select public.vendor_rider_revoke($1,$2)`, [
+            shop.vendor,
+            id,
+          ])
+        ).code,
+      ).toBe('42501')
+      await as(c, AAL2(shop.owner), () =>
+        c.query(`select public.vendor_rider_revoke($1,$2)`, [shop.vendor, id]),
       )
-      await c.query(`select public.vendor_rider_discard($1)`, [slot.id])
+      expect(await riderRole(c, user)).toBe(0)
       expect(
-        await callJson(c, AAL2(s.owner), `select public.vendor_rider_list($1) r`, [s.vendor]),
+        (await c.query(`select status from public.rider_profiles where user_id=$1`, [user])).rows[0]
+          .status,
+      ).toBe('suspended')
+      expect(await orderStatus(c, mine.order)).toBe('AWAITING_RIDER')
+      expect(
+        await callJson(c, AAL2(shop.owner), `select public.vendor_rider_locations($1) r`, [
+          shop.vendor,
+        ]),
       ).toHaveLength(0)
-      const kept = await addRider(c, s.owner, s.vendor)
-      await c.query(`select public.vendor_rider_discard($1)`, [kept.id])
-      expect(
-        await callJson(c, AAL2(s.owner), `select public.vendor_rider_list($1) r`, [s.vendor]),
-      ).toHaveLength(1)
     })
   })
 })

@@ -3,6 +3,7 @@ import {
   AAL1,
   AAL2,
   PRIV_DENIED,
+  areaId,
   as,
   createUser,
   failure,
@@ -21,7 +22,7 @@ afterAll(async () => {
 
 const category = async (c: PoolClient) =>
   (await c.query(`select id from public.categories where slug='food'`)).rows[0].id as string
-const APPLY = `select public.submit_vendor_application('Mama Test Kitchen','08012345678',$1,'Home-style meals for the campus community','Sample pickup point (placeholder)',true) as id`
+const APPLY = `select public.submit_vendor_application('Mama Test Kitchen','08012345678',$1,'Home-style meals for the whole city','Sample pickup point (placeholder)',true) as id`
 
 describe('vendor application lifecycle', () => {
   it('registered customer at aal2 can apply; aal1, non-customers, duplicates, missing terms and bad categories are refused', async () => {
@@ -35,7 +36,7 @@ describe('vendor application lifecycle', () => {
       const id = await as(c, AAL2(u), async () => (await c.query(APPLY, [cat])).rows[0].id)
       expect(id).toBeTruthy()
       const dup = await as(c, AAL2(u), () => failure(c, APPLY, [cat]))
-      expect(dup.message).toMatch(/application_pending/)
+      expect(dup.message).toMatch(/already_a_vendor/) // the shop is there from the first minute, only closed to buyers
       const terms = await createUser(c)
       const e2 = await as(c, AAL2(terms), () =>
         failure(
@@ -167,8 +168,8 @@ describe('vendor application lifecycle', () => {
       expect(
         (
           await c.query(
-            `select 1 from public.role_assignments where user_id=$1 and role='vendor_owner' and status='active' and granted_by=$2`,
-            [a, admin],
+            `select 1 from public.role_assignments where user_id=$1 and role='vendor_owner' and status='active'`,
+            [a],
           )
         ).rowCount,
       ).toBe(1)
@@ -197,7 +198,7 @@ describe('vendor application lifecycle', () => {
     })
   })
 
-  it('rejection needs a reason; the applicant stays a plain customer; a new application is then possible', async () => {
+  it('rejection needs a reason; the shop and the owner role go away; a new application is then possible', async () => {
     await withTx(async (c) => {
       const a = await createUser(c)
       const admin = await createUser(c)
@@ -214,7 +215,8 @@ describe('vendor application lifecycle', () => {
       expect(
         (
           await c.query(
-            `select 1 from public.role_assignments where user_id=$1 and role='vendor_owner'`,
+            `select 1 from public.role_assignments where user_id=$1 and role='vendor_owner' and status='active'
+             union all select 1 from public.vendors where owner_id=$1`,
             [a],
           )
         ).rowCount,
@@ -271,7 +273,8 @@ describe('vendor status (suspension)', () => {
           c,
           null,
           async () =>
-            (await c.query(`select public.browse_vendors('Visible') as r`)).rows[0].r.length,
+            (await c.query(`select public.browse_vendors('Visible Jollof') -> 'items' as r`))
+              .rows[0].r.length,
         ),
       ).toBe(1)
       for (const [who, msg] of [
@@ -308,14 +311,15 @@ describe('vendor status (suspension)', () => {
           c,
           null,
           async () =>
-            (await c.query(`select public.browse_vendors('Visible') as r`)).rows[0].r.length,
+            (await c.query(`select public.browse_vendors('Visible Jollof') -> 'items' as r`))
+              .rows[0].r.length,
         ),
       ).toBe(0)
       expect(
         await as(
           c,
           null,
-          async () => (await c.query(`select public.get_vendor_menu($1) as r`, [v.slug])).rows[0].r,
+          async () => (await c.query(`select public.get_shop($1) as r`, [v.slug])).rows[0].r,
         ),
       ).toBeNull()
       expect(
@@ -334,7 +338,8 @@ describe('vendor status (suspension)', () => {
           c,
           null,
           async () =>
-            (await c.query(`select public.browse_vendors('Visible') as r`)).rows[0].r.length,
+            (await c.query(`select public.browse_vendors('Visible Jollof') -> 'items' as r`))
+              .rows[0].r.length,
         ),
       ).toBe(1)
     })
@@ -569,7 +574,28 @@ describe('opening hours', () => {
       ).toBe(false)
     })
   })
-  it('rejects overlapping, inverted and malformed intervals; replaces atomically', async () => {
+  it('a shop that closes after midnight is open until then, also into the next day', async () => {
+    await withTx(async (c) => {
+      const o = await createUser(c)
+      const v = await mkVendor(c, { owner: o, hours: false })
+      await as(c, AAL2(o), () =>
+        c.query(`select public.vendor_set_hours($1, $2::jsonb)`, [
+          v.id,
+          JSON.stringify([{ weekday: 1, opens: '18:00', closes: '02:00' }]),
+        ]),
+      )
+      const open = async (iso: string) =>
+        (await c.query(`select app_private.vendor_is_open($1, $2::timestamptz) as o`, [v.id, iso]))
+          .rows[0].o
+      // Monday 2026-10-12, Lagos = UTC+1
+      expect(await open('2026-10-12T16:30:00Z')).toBe(false) // 17:30
+      expect(await open('2026-10-12T20:00:00Z')).toBe(true) // 21:00
+      expect(await open('2026-10-13T00:30:00Z')).toBe(true) // Tuesday 01:30
+      expect(await open('2026-10-13T01:30:00Z')).toBe(false) // Tuesday 02:30
+      expect(await open('2026-10-12T00:30:00Z')).toBe(false) // Monday 01:30: Sunday was closed
+    })
+  })
+  it('rejects overlapping and malformed intervals; replaces atomically', async () => {
     await withTx(async (c) => {
       const o = await createUser(c)
       const v = await mkVendor(c, { owner: o })
@@ -585,9 +611,15 @@ describe('opening hours', () => {
           ])
         ).message,
       ).toMatch(/overlapping/)
-      expect((await set([{ weekday: 1, opens: '12:00', closes: '08:00' }])).message).toMatch(
-        /invalid interval/,
-      )
+      // 20:00 to 02:00 runs into the next day, so Tuesday 01:00 to 05:00 would overlap it
+      expect(
+        (
+          await set([
+            { weekday: 1, opens: '20:00', closes: '02:00' },
+            { weekday: 2, opens: '01:00', closes: '05:00' },
+          ])
+        ).message,
+      ).toMatch(/overlapping/)
       expect((await set([{ weekday: 9, opens: '08:00', closes: '12:00' }])).message).toMatch(
         /invalid interval/,
       )
@@ -730,14 +762,14 @@ describe('product validation', () => {
       const menu = await as(
         c,
         null,
-        async () => (await c.query(`select public.get_vendor_menu($1) as m`, [v.slug])).rows[0].m,
+        async () => (await c.query(`select public.get_shop($1) as m`, [v.slug])).rows[0].m,
       )
       expect(menu.products).toHaveLength(1)
       await as(c, AAL2(o), () => c.query(`select public.product_archive($1)`, [id]))
       const after = await as(
         c,
         null,
-        async () => (await c.query(`select public.get_vendor_menu($1) as m`, [v.slug])).rows[0].m,
+        async () => (await c.query(`select public.get_shop($1) as m`, [v.slug])).rows[0].m,
       )
       expect(after.products).toHaveLength(0)
       const upd = await as(c, AAL2(o), () =>
@@ -757,9 +789,10 @@ describe('categories and delivery points (admin managed)', () => {
       const admin = await createUser(c)
       await giveRole(c, admin, 'platform_admin')
       const cust = await createUser(c)
+      const area = await areaId(c)
       for (const sql of [
         `select public.category_upsert(null,'sample-cat','Sample',1,true)`,
-        `select public.delivery_point_upsert(null,'Sample point A (placeholder)',null,true,1)`,
+        `select public.delivery_point_upsert(null,'Sample point A (placeholder)',null,true,1,'${area}')`,
       ]) {
         expect((await as(c, AAL2(cust), () => failure(c, sql))).message).toMatch(/forbidden/)
         expect((await as(c, AAL1(admin), () => failure(c, sql))).message).toMatch(/aal2/)
@@ -772,20 +805,20 @@ describe('categories and delivery points (admin managed)', () => {
       expect(bad.code).toBe('23514')
       await as(c, AAL2(admin), () =>
         c.query(
-          `select public.delivery_point_upsert(null,'Hidden point (placeholder)',null,false,2)`,
+          `select public.delivery_point_upsert(null,'Hidden point (placeholder)',null,false,2,'${area}')`,
         ),
       )
       const list = await as(
         c,
         AAL2(cust),
-        async () => (await c.query(`select public.list_delivery_points() as l`)).rows[0].l,
+        async () => (await c.query(`select public.list_area_spots($1) as l`, [area])).rows[0].l,
       )
       expect(list.map((p: { label: string }) => p.label)).toContain('Sample point A (placeholder)')
       expect(list.map((p: { label: string }) => p.label)).not.toContain(
         'Hidden point (placeholder)',
       )
       expect(
-        (await as(c, null, () => failure(c, `select public.list_delivery_points()`))).code,
+        (await as(c, null, () => failure(c, `select public.list_area_spots('${area}')`))).code,
       ).toBe(PRIV_DENIED)
       expect(
         (

@@ -1,24 +1,16 @@
 import { afterAll, afterEach, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
-import { AAL2, pool, purge } from './helpers'
-import {
-  approve,
-  callJson,
-  outcome,
-  paidOrder,
-  requestRefund,
-  staff,
-  startFake,
-} from './refund-helpers'
+import { pool, purge } from './helpers'
+import { paidOrder, paystackSays, sendBack, staff } from './refund-helpers'
 
 /**
- * Concurrency proofs for the refund invariants (Phase 10):
- *   (R1) cumulative active refunds never exceed what the ledger shows as received;
- *   (R2) one idempotency key creates one refund;
- *   (R3) a refund is approved once, executed once and recorded as paid once.
+ * Many people press at the same moment:
+ *   (R1) refunds together never exceed what the ledger shows as received;
+ *   (R2) one form creates one refund;
+ *   (R3) a refund is written down as paid once.
  * Layers for R1: the order-row lock (app_private.lock_order_row), the balance check inside the function, and the trigger
- * app_private.refunds_cap_guard (which takes its OWN order-row lock and re-checks the sum). Control-removal tests remove
- * them one at a time behind a barrier (app_private.test_seam) and finally remove them all to show the test notices.
+ * app_private.refunds_cap_guard (which takes its OWN order-row lock and re-checks the sum). Two tests remove them one at a
+ * time behind a barrier (app_private.test_seam) and finally remove them all to show that the test notices.
  */
 afterAll(async () => {
   await pool.end()
@@ -126,22 +118,17 @@ afterEach(async () => {
   }
 })
 
-const financeRequest = (fin: string, order: string, amount: number) =>
-  settle(
-    tx((c) =>
-      callJson(c, AAL2(fin), `select public.refund_request($1,$2,'concurrent goodwill') r`, [
-        order,
-        amount,
-      ]),
-    ),
-  )
+/** 1500 naira out of an order of 3000, sent by one person of the money team. */
+const half = (f: { order: string }, fin: string) =>
+  settle(tx((c) => sendBack(c, fin, f.order, { amount: 150000 })))
+/** Everything that is left. This way has the pause between the balance check and the insert (app_private.test_seam). */
+const everything = (f: { order: string }, fin: string) =>
+  settle(tx((c) => sendBack(c, fin, f.order)))
 
 describe('R1: cumulative refunds never exceed what was received', () => {
-  it('with all controls: 8 simultaneous customer requests for the full amount -> exactly one succeeds', async () => {
-    const f = await fixture(0)
-    const results = await Promise.all(
-      Array.from({ length: 8 }, () => settle(tx((c) => requestRefund(c, f.cust, f.order, null)))),
-    )
+  it('with all controls: 6 people send everything back at the same moment -> one succeeds', async () => {
+    const f = await fixture(6)
+    const results = await Promise.all(f.fins.map((fin) => everything(f, fin)))
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(await total(f.order)).toBe(f.received)
     expect(
@@ -151,85 +138,67 @@ describe('R1: cumulative refunds never exceed what was received', () => {
     ).toBe(true)
   })
 
-  it('with all controls: 6 finance users each asking for 40% -> exactly two fit', async () => {
+  it('with all controls: 6 people each send half of it -> exactly two fit', async () => {
     const f = await fixture(6)
-    const each = Math.floor(f.received * 0.4)
-    const results = await Promise.all(f.fins.map((fin) => financeRequest(fin, f.order, each)))
+    const results = await Promise.all(f.fins.map((fin) => half(f, fin)))
     expect(results.filter((r) => r.ok)).toHaveLength(2)
-    expect(await total(f.order)).toBe(each * 2)
-    expect(await total(f.order)).toBeLessThanOrEqual(f.received)
+    expect(await total(f.order)).toBe(f.received)
   })
 
   it('CONTROL REMOVAL 1: without the order lock, the trigger (its own lock + re-check) still holds the cap', async () => {
     const f = await fixture(6)
-    const each = Math.floor(f.received * 0.4)
     await removeOrderLock()
     await barrier()
-    const results = await race(6, () => f.fins.map((fin) => financeRequest(fin, f.order, each)))
-    expect(results.filter((r) => r.ok)).toHaveLength(2)
-    expect(await total(f.order)).toBeLessThanOrEqual(f.received)
+    const results = await race(6, () => f.fins.map((fin) => everything(f, fin)))
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(await total(f.order)).toBe(f.received)
   })
 
   it('CONTROL REMOVAL 2: without the order lock AND the trigger, the cap is BROKEN (so the test can detect it)', async () => {
     const f = await fixture(6)
-    const each = Math.floor(f.received * 0.4)
     await removeOrderLock()
     await dropCapTrigger()
     await barrier()
-    const results = await race(6, () => f.fins.map((fin) => financeRequest(fin, f.order, each)))
-    expect(results.filter((r) => r.ok).length).toBeGreaterThan(2)
+    const results = await race(6, () => f.fins.map((fin) => everything(f, fin)))
+    expect(results.filter((r) => r.ok).length).toBeGreaterThan(1)
     expect(await total(f.order)).toBeGreaterThan(f.received)
   })
 
   it('everything is restored after the mutations', async () => {
     await restoreAll()
     const f = await fixture(3)
-    const each = Math.floor(f.received * 0.4)
-    const results = await Promise.all(f.fins.map((fin) => financeRequest(fin, f.order, each)))
+    const results = await Promise.all(f.fins.map((fin) => half(f, fin)))
     expect(results.filter((r) => r.ok)).toHaveLength(2)
     const trig = await pool.query(`select 1 from pg_trigger where tgname='refunds_cap'`)
     expect(trig.rowCount).toBe(1)
   })
 })
 
-describe('R2/R3: idempotency, approval and execution happen once', () => {
-  it('six parallel submissions with ONE key -> one refund, all callers get it', async () => {
-    const f = await fixture(0)
+describe('R2/R3: one form, one refund, paid once', () => {
+  it('six parallel submissions of ONE form -> one refund, all of them get it', async () => {
+    const f = await fixture(1)
     const results = await Promise.all(
       Array.from({ length: 6 }, () =>
-        settle(
-          tx((c) =>
-            requestRefund(c, f.cust, f.order, null, 'same click six times', 'one-key-for-all'),
-          ),
-        ),
+        settle(tx((c) => sendBack(c, f.fins[0]!, f.order, { key: 'one-form-for-all' }))),
       ),
     )
     expect(results.every((r) => r.ok)).toBe(true)
-    const ids = new Set(results.map((r) => (r.ok ? r.v.id : '')))
-    expect(ids.size).toBe(1)
+    expect(new Set(results.map((r) => (r.ok ? r.v.id : ''))).size).toBe(1)
     expect(
       (await pool.query(`select count(*)::int n from public.refunds where order_id=$1`, [f.order]))
         .rows[0].n,
     ).toBe(1)
   })
 
-  it('simultaneous approvals -> exactly one wins; simultaneous execution starts -> exactly one; paid once', async () => {
-    const f = await fixture(5)
-    const r = await tx((c) => requestRefund(c, f.cust, f.order, null))
-    const approvals = await Promise.all(
-      f.fins.slice(0, 4).map((fin) => settle(tx((c) => approve(c, fin, r.id)))),
-    )
-    expect(approvals.filter((a) => a.ok)).toHaveLength(1)
-    const starts = await Promise.all(
-      f.fins.slice(0, 4).map((fin) => settle(tx((c) => startFake(c, fin, r.id)))),
-    )
-    expect(starts.filter((a) => a.ok)).toHaveLength(1)
+  it('the same news from Paystack four times at once -> the books change once', async () => {
+    const f = await fixture(1)
+    const r = await tx((c) => sendBack(c, f.fins[0]!, f.order))
     const reports = await Promise.all(
-      f.fins
-        .slice(0, 4)
-        .map((fin) => settle(tx((c) => outcome(c, fin, r.id, 'succeeded', 'fake_re_conc')))),
+      Array.from({ length: 4 }, () =>
+        settle(tx((c) => paystackSays(c, r.id, 'succeeded', 'RF-conc'))),
+      ),
     )
-    expect(reports.every((x) => x.ok)).toBe(true) // replays are harmless
+    expect(reports.every((x) => x.ok)).toBe(true)
     expect(
       (
         await pool.query(

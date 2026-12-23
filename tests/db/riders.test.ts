@@ -212,16 +212,22 @@ describe('rider application and approval', () => {
 })
 
 describe('A8/K48: placeholder rider terms never authorise rider work', () => {
-  const usePlaceholder = (c: Parameters<typeof orderStatus>[0]) =>
-    c.query(
+  const usePlaceholder = async (c: Parameters<typeof orderStatus>[0]) => {
+    await c.query(
+      `insert into public.rider_terms_versions (version,title,body,is_placeholder) values ('dev-placeholder-1','Not real','Not real',true)
+         on conflict (version) do nothing`,
+    )
+    await c.query(
       `update public.platform_settings set value='"dev-placeholder-1"'::jsonb where key='rider_terms_current_version'`,
     )
+  }
 
-  it('the shipped default terms are a placeholder, and the seeded version is flagged as one', async () => {
+  it('the app ships with real wording, not a placeholder', async () => {
     const { rows } = await pool.query(
-      `select is_placeholder from public.rider_terms_versions where version='dev-placeholder-1'`,
+      `select is_placeholder, length(body) as n from public.rider_terms_versions where version='creed-1'`,
     )
-    expect(rows[0].is_placeholder).toBe(true)
+    expect(rows[0].is_placeholder).toBe(false)
+    expect(rows[0].n).toBeGreaterThan(300)
   })
 
   it('placeholder terms are refused for acknowledgement, Go Active and accepting a delivery', async () => {
@@ -281,11 +287,9 @@ describe('A8/K48: placeholder rider terms never authorise rider work', () => {
       expect(acc.already_assigned).toBe(false)
       const me = await callJson(c, rider(r.id), `select public.my_rider() r`)
       expect(me.terms_approved).toBe(true)
-      expect(me.terms_is_placeholder).toBe(false)
       await usePlaceholder(c)
       const me2 = await callJson(c, rider(r.id), `select public.my_rider() r`)
       expect(me2.terms_approved).toBe(false)
-      expect(me2.terms_is_placeholder).toBe(true)
       const o2 = await deliveryOrder(c, { ready: true })
       expect(
         (await callFails(c, rider(r.id), `select public.rider_accept_order($1)`, [o2.order]))
@@ -404,12 +408,20 @@ describe('delivery offers', () => {
         `select public.list_delivery_offers() r`,
       )) as Record<string, unknown>[]
       expect(offers.map((o) => o.order_id)).toEqual([ready.order])
+      // where to collect, roughly where to bring it, the distance and the pay: no name, phone number or street of the customer
       expect(Object.keys(offers[0]!).sort()).toEqual([
         'deliver_to',
+        'delivery_by',
+        'distance_m',
         'offered_at',
         'order_id',
         'order_number',
+        'pay_kobo',
+        'pay_on_delivery',
         'pickup',
+        'pickup_area',
+        'pieces',
+        'to_shop_m',
         'vendor_name',
       ])
       expect((await callFails(c, null, `select public.list_delivery_offers()`)).code).toBe(
@@ -902,9 +914,8 @@ describe('no rider path completes an order, and table privacy', () => {
                  'list_delivery_offers','release_assignment','ops_release_assignment','get_order_tracking','staff_get_order_tracking','set_rider_status'))`,
       )
       expect(defs.rowCount).toBeGreaterThan(10)
-      // The two rider-led confirmation functions are the deliberate exceptions (owner decision, 2026-11-01): the customer
-      // confirms at the door on the rider's phone (signatures) or by scanning the rider's QR code.
-      const LED = ['rider_delivery_complete', 'rider_qr_open']
+      // Three ways end at the rider's phone: the customer signs on it, scans the code on it, or shows a code that it scans.
+      const LED = ['rider_delivery_complete', 'rider_qr_open', 'rider_qr_scan']
       for (const r of defs.rows.filter((x) => !LED.includes(x.proname)))
         expect(r.prosrc, r.proname).not.toMatch(/'(DELIVERED|COMPLETED|AWAITING_RECIPIENT_PROOF)'/)
       const priv = await c.query(
@@ -924,6 +935,10 @@ describe('no rider path completes an order, and table privacy', () => {
       expect(led['rider_delivery_complete']).toMatch(/v_a\.rider_id <> p_actor/)
       // opening a QR code completes nothing
       expect(led['rider_qr_open']).not.toMatch(/'(DELIVERED|COMPLETED)'/)
+      // scanning needs the rider at the door, and a code that the customer of this order opened
+      expect(led['rider_qr_scan']).toMatch(/arrival_detected_at is not null/)
+      expect(led['rider_qr_scan']).toMatch(/v_a\.rider_id <> v_actor/)
+      expect(led['rider_qr_scan']).toMatch(/created_by = v_o\.customer_id/)
       const u = await createUser(c, 'u')
       const e = await as(c, AAL2(u), () =>
         failure(c, `select app_private.step_order(gen_random_uuid(),'PAID','COMPLETED',null,'x')`),

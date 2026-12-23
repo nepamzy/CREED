@@ -100,7 +100,7 @@ describe('set_platform_setting: authority, allowlist, reason and audit', () => {
     await withTx(async (c) => {
       await svc(c, async () => {
         await c.query(
-          `insert into public.platform_settings (key, value) values ('delivery_fee_kobo', '50000'::jsonb)
+          `insert into public.platform_settings (key, value) values ('delivery_base_kobo', '50000'::jsonb)
            on conflict (key) do update set value = excluded.value`,
         )
       })
@@ -123,10 +123,6 @@ describe('set_platform_setting: authority, allowlist, reason and audit', () => {
       expect(
         (await callFails(c, admin, ...set('rider_terms_current_version', 'v9'))).message,
       ).toMatch(/direct database access/)
-      expect(
-        (await callFails(c, admin, ...set('settlement_policy', 'PROVIDER_SPLIT_IMMEDIATE')))
-          .message,
-      ).toMatch(/locked to DISABLED/)
     })
   })
 
@@ -138,9 +134,13 @@ describe('set_platform_setting: authority, allowlist, reason and audit', () => {
         ['vendor_commission_bps', 5.5, /invalid value/],
         ['vendor_commission_bps', -1, /invalid value/],
         ['vendor_commission_bps', null, /invalid value/],
-        ['vendor_commission_bps', 2001, /out of range/],
+        ['vendor_commission_bps', 3001, /out of range/],
+        ['platform_fee_bps', 1, /out of range/], // customers never pay a service fee
         ['vendor_commission_bps', { a: 1 }, /invalid value/],
-        ['delivery_fee_kobo', 1000001, /out of range/],
+        ['delivery_base_kobo', 1000001, /out of range/],
+        ['rider_share_bps', 10001, /out of range/],
+        ['boost_day_price_kobo', 9999, /out of range/],
+        ['monthly_goal_kobo', 5, /out of range/],
         ['refund_support_approval_limit_kobo', 100000001, /out of range/],
         ['typed_signature_enabled', 'yes', /invalid value/],
         ['typed_signature_enabled', 1, /invalid value/],

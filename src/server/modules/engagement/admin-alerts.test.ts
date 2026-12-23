@@ -75,12 +75,12 @@ describe('message content', () => {
         outcome: 'paid',
         amountKobo: 378000,
         currency: 'NGN',
-        reference: 'AFM-001<script>',
+        reference: 'CRG-001<script>',
       },
       'https://x.test',
     )
     expect(m.text).toContain('₦3,780')
-    expect(m.text).toContain('Reference: AFM-001script')
+    expect(m.text).toContain('Reference: CRG-001script')
     expect(clean('a\u0000b\n\nc', 10)).toBe('a b c')
   })
 

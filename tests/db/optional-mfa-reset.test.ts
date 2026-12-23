@@ -50,7 +50,7 @@ describe('two-step sign-in is optional except for staff', () => {
         AAL1(plain),
         async () => (await c.query(`select public.get_notification_preferences() r`)).rows[0].r,
       )
-      expect(prefs.email_enabled).toBe(false)
+      expect(prefs.email_enabled).toBe(true)
       expect(
         (
           await as(c, AAL1(enrolled), () =>

@@ -150,6 +150,7 @@ create function public.shop_item(p_product uuid) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
 declare p public.products%rowtype;
 begin
+  if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
   select * into p from public.products where id = p_product and status = 'active';
   if not found then return null; end if;
   perform app_private.require_shop_reader(p.vendor_id);

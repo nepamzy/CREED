@@ -1,6 +1,7 @@
 import 'server-only'
 import { refresh, updateTag } from 'next/cache'
 import { failed, gate, type ActionState } from '@/server/modules/shared/action-helpers'
+import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { CATALOGUE_TAG } from '@/server/modules/shop/queries'
 import { getMyVendor } from './vendor-queries'
 import type { MyVendor } from './types'
@@ -14,6 +15,9 @@ export async function myShop(
     aal: 'aal2',
   })
   if ('state' in g) return g
+  // far more than a person can press; it stops a script from hammering the shop front
+  if (!(await rateLimit(`shop-change:${g.who.userId}`, 600, 300)))
+    return { state: failed('Too many changes. Please wait a few minutes.') }
   const shop = await getMyVendor()
   if (!shop) return { state: failed('Your shop was not found.') }
   if (shop.status === 'suspended')

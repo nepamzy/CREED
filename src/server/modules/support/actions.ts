@@ -92,6 +92,8 @@ export async function addStatementAction(_p: ActionState, fd: FormData): Promise
   if (!uuid.safeParse(id).success) return failed('That report was not found.')
   const g = await gate(ANY_USER)
   if ('state' in g) return g.state
+  if (!(await rateLimit(`case-say:${g.who.userId}`, 600, 20)))
+    return failed('That is a lot of messages. Please wait ten minutes.')
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('case_add_statement', {
     p_case: id,

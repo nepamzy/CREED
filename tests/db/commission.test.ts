@@ -19,9 +19,8 @@ afterAll(async () => {
 })
 
 /**
- * CHANNEL 1: the commission is 4.5% of the product subtotal after product discounts, delivery excluded, in whole kobo rounded
- * half up (AFIT allocation 3.0%, Paystack-cost budget = the remainder). These tests build REAL orders through the cart,
- * create_order and the (fake) Paystack payment, then compare the stored settlement line with an independent BigInt calculation.
+ * The commission on REAL orders (cart, checkout, payment): a share of the goods after the shop's own discount, delivery
+ * excluded, in whole kobo rounded half up. The stored line is compared with an independent calculation in whole numbers.
  */
 const halfUp = (amount: bigint, bps: bigint) => (amount * bps + 5000n) / 10000n
 
@@ -47,26 +46,26 @@ async function realOrder(
 }
 const complete = (c: PoolClient, order: string) =>
   c.query(
-    `insert into public.order_status_history (order_id, from_status, to_status, reason) values ($1,'PAID','COMPLETED','channel1')`,
+    `insert into public.order_status_history (order_id, from_status, to_status, reason) values ($1,'PAID','COMPLETED','test')`,
     [order],
   )
 const line = async (c: PoolClient, order: string) =>
   (
     await c.query(
-      `select base_kobo, commission_kobo, afit_allocation_kobo, paystack_allowance_kobo, delivery_fee_kobo, commission_bps from public.order_settlement_lines where order_id=$1`,
+      `select base_kobo, commission_kobo, due_kobo, delivery_fee_kobo, commission_bps from public.order_settlement_lines where order_id=$1`,
       [order],
     )
   ).rows
 
 describe('commission on orders created through the real checkout path', () => {
   it.each([
-    [[3333]], // 33.33 naira
-    [[1999, 12345, 1]], // odd kobo amounts
+    [[15003]], // just above the least that can be paid online
+    [[1999, 12345, 1111]], // odd kobo amounts
     [[100000, 150000, 50000]],
-    [[10]], // 10 kobo: rounding at the smallest scale
     [[22222, 22222, 22222, 22222]],
+    [[98765432]],
   ])(
-    'items %j: stored commission equals the independent half-up calculation; the three parts add up exactly',
+    'items %j: the stored commission equals the independent calculation, and commission + shop = the goods',
     async (prices) => {
       await withTx(async (c) => {
         const o = await realOrder(c, prices)
@@ -75,10 +74,7 @@ describe('commission on orders created through the real checkout path', () => {
         const base = BigInt(prices.reduce((s, p) => s + p, 0))
         expect(BigInt(l.base_kobo)).toBe(base)
         expect(BigInt(l.commission_kobo)).toBe(halfUp(base, 450n))
-        expect(BigInt(l.afit_allocation_kobo)).toBe(halfUp(base, 300n))
-        expect(BigInt(l.afit_allocation_kobo) + BigInt(l.paystack_allowance_kobo)).toBe(
-          BigInt(l.commission_kobo),
-        )
+        expect(BigInt(l.commission_kobo) + BigInt(l.due_kobo)).toBe(base)
         expect(l.commission_bps).toBe(450)
       })
     },
@@ -103,28 +99,35 @@ describe('commission on orders created through the real checkout path', () => {
     })
   })
 
-  it('the quote and the order never contain a product discount (the checkout has no discount feature); the settlement base would be items minus discount if one were ever stored', async () => {
+  it('a promo code of the shop lowers the goods before the commission; the shop pays for its own code', async () => {
     await withTx(async (c) => {
-      const o = await realOrder(c, [100000])
-      expect(
-        Number(
-          (await c.query(`select discount_kobo from public.orders where id=$1`, [o.order])).rows[0]
-            .discount_kobo,
-        ),
-      ).toBe(0)
-      // a stored discount (set by the owner here, as no application path sets it) reduces the base before the rate is applied
+      await fixPricing(c, { delivery: 0 })
+      const owner = await createUser(c, 'owner')
+      const vendor = await mkVendor(c, { owner })
+      const cust = await createUser(c, 'cust')
       await c.query(
-        `update public.orders set discount_kobo = 10000, total_kobo = total_kobo - 10000 where id = $1`,
-        [o.order],
+        `insert into public.promo_codes (code, kind, percent_bps, vendor_id) values ('TESTTEN', 'percent', 1000, $1)`,
+        [vendor.id],
       )
-      await complete(c, o.order)
-      const [l] = await line(c, o.order)
-      expect(Number(l.base_kobo)).toBe(90000)
-      expect(Number(l.commission_kobo)).toBe(4050)
+      await addToCart(c, AAL2(cust), await mkProduct(c, vendor.id, { price: 100000, stock: 5 }), 1)
+      const order = await as(c, AAL2(cust), async () => {
+        const r = await c.query(
+          `select public.create_orders($1::jsonb, null, 'promo-order-key-1', false, null, 'TESTTEN') r`,
+          [JSON.stringify({ [vendor.id]: 'pickup' })],
+        )
+        return r.rows[0].r.orders[0].id as string
+      })
+      await payOrder(c, AAL2(cust), order)
+      await complete(c, order)
+      expect((await line(c, order))[0]).toMatchObject({
+        base_kobo: '90000',
+        commission_kobo: '4050',
+        due_kobo: '85950',
+      })
     })
   })
 
-  it('a rate change after completion never rewrites the stored line; a later order uses the new rate', async () => {
+  it('a rate change never touches an order that was already placed; the next order uses the new rate', async () => {
     await withTx(async (c) => {
       const o1 = await realOrder(c, [100000])
       await complete(c, o1.order)
@@ -134,6 +137,16 @@ describe('commission on orders created through the real checkout path', () => {
       const [l1] = await line(c, o1.order)
       expect(l1.commission_bps).toBe(450)
       expect(Number(l1.commission_kobo)).toBe(4500)
+      const product = await mkProduct(c, o1.vendor, { price: 100000, stock: 5 })
+      await addToCart(c, AAL2(o1.cust), product, 1)
+      const next = await createOrderAs(c, AAL2(o1.cust), 'pickup', null)
+      await payOrder(c, AAL2(o1.cust), next)
+      await complete(c, next)
+      expect((await line(c, next))[0]).toMatchObject({
+        commission_bps: 500,
+        commission_kobo: '5000',
+        due_kobo: '95000',
+      })
     })
   })
 
