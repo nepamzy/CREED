@@ -46,6 +46,9 @@ fine for trying things out; for real orders use Pro.
    - Emails, SMTP Settings: your Brevo SMTP details. Without them Supabase sends only a few emails an hour.
    - Emails, Templates, Confirm signup: subject `Your Creed code: {{ .Token }}`, text from `supabase/templates/confirmation.html`.
    - Multi-Factor: authenticator app on. Creed's team cannot get in without it.
+   - Rate Limits: Supabase counts by address, and for everybody it sees the address of your server. With its own numbers, people would be
+     signed out on a busy day. Set sign-ins and token refreshes to 10,000 in five minutes, sign-ups and token verifications to 1,000, and
+     emails to what your Brevo plan allows. Creed counts wrong passwords and codes for each account itself.
 2. **Vercel.** Import this repository and set the variables from `.env.example`. `APP_ENV` must be `production`.
 3. **Paystack.** Settings, API Keys & Webhooks: `https://your-address/api/webhooks/paystack` as the webhook address.
 4. **Timers.** Unpaid orders, unanswered orders, birthdays and old locations are handled inside the database. To let it also send

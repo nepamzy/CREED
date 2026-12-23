@@ -1,4 +1,5 @@
-import { expect, order, person, rider, shop, test } from './kit'
+import { createHash } from 'node:crypto'
+import { expect, one, order, PASSWORD, person, rider, shop, signIn, test } from './kit'
 
 const PRIVATE = [
   '/account',
@@ -31,6 +32,34 @@ test('a visitor is sent to the sign-in page and comes back afterwards', async ({
   await p.getByLabel('Password').fill('zobo-Two-9-Nights')
   await p.getByRole('button', { name: 'Sign in' }).click()
   await p.waitForURL(/\/account\/addresses$/)
+})
+
+test('ten wrong passwords close an account for a while; right ones never count', async ({
+  open,
+}) => {
+  const who = await person('Aisha Bello')
+  const key = `login:email:${createHash('sha256').update(who.email).digest('hex')}`
+  const counted = async () =>
+    (await one('select hits from app_private.rate_limits where key = $1', [key]))?.hits
+  await open(who)
+  await expect.poll(counted).toBe(0)
+
+  const p = await open(null, { start: '/login' })
+  const guess = async (password: string) => {
+    await p.getByLabel('Email').fill(who.email)
+    await p.getByLabel('Password').fill(password)
+    await p.getByRole('button', { name: 'Sign in' }).click()
+  }
+  for (let n = 1; n <= 10; n++) {
+    await guess(`Wrong-${n}-Guess`)
+    await expect.poll(counted).toBe(n)
+    await expect(p.getByText('Email or password is incorrect.')).toBeVisible()
+  }
+  await guess(PASSWORD)
+  await expect(p.getByText('Too many attempts.')).toBeVisible()
+  // the neighbour behind the same address is not locked out with them
+  const neighbour = await person('Musa Ibrahim')
+  await signIn(p, neighbour)
 })
 
 test('after signing in nobody is sent to another website', async ({ open }) => {

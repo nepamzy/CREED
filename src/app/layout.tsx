@@ -5,6 +5,7 @@ import type { Metadata, Viewport } from 'next'
 import { connection } from 'next/server'
 import type { ReactNode } from 'react'
 import { preload } from 'react-dom'
+import { FirstMoment } from '@/components/first-moment'
 import { OfflineBanner } from '@/components/ui/states'
 import { RegisterServiceWorker } from '@/components/register-sw'
 import { OrderingNotice } from '@/components/domain/ordering-notice'
@@ -49,8 +50,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   for (const letters of ['archivo-latin', 'unbounded-latin'])
     preload(`/fonts/${letters}.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
   return (
-    <html lang="en-NG">
+    <html
+      lang="en-NG"
+      suppressHydrationWarning // `FirstMoment` writes on it before React wakes up
+    >
       <body>
+        <FirstMoment />
         <a
           href="#main"
           className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-card focus:px-3 focus:py-2"

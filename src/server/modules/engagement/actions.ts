@@ -14,7 +14,7 @@ import { isAllowedPushEndpoint } from './push'
 import { notifyAdmin } from './admin-alerts'
 import { renderEmail } from './email-templates'
 import { mailConfig, sendMailDetailed } from './mail'
-import { clientIp, sha256Hex } from '@/server/modules/identity-and-access/security'
+import { crowdLimit, sha256Hex } from '@/server/modules/identity-and-access/security'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import {
   dbFailed,
@@ -353,9 +353,8 @@ export async function submitContactAction(_p: ActionState, fd: FormData): Promis
     message: text(fd, 'message', 2000),
   })
   if (!parsed.success) return failed(parsed.error.issues[0]?.message ?? 'Check your message.')
-  const ip = await clientIp()
   if (
-    !(await rateLimit(`contact:ip:${ip}`, 3600, 5)) ||
+    !(await crowdLimit('contact', 3600, 50)) ||
     !(await rateLimit(`contact:email:${sha256Hex(parsed.data.email)}`, 3600, 3))
   )
     return failed('Too many messages. Please try again later.')

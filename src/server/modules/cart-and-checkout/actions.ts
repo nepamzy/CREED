@@ -12,7 +12,7 @@ import { saveAddress } from '@/server/modules/customer/addresses'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import { kickDispatch } from '@/server/modules/engagement/dispatch'
 import { hasSignature, saveSignature } from '@/server/modules/identity-and-access/identity'
-import { clientIp, rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit, rateLimit } from '@/server/modules/identity-and-access/security'
 import { startCheckoutPayment } from '@/server/modules/payments/start'
 import { noteBoostTap } from '@/server/modules/shop/queries'
 import {
@@ -70,7 +70,7 @@ export async function addToCartAction(input: {
     return { ok: true, count: await countInCart() }
   }
 
-  if (!(await rateLimit(`bag:ip:${await clientIp()}`, 600, 200))) return no(TOO_MANY)
+  if (!(await crowdLimit('bag', 600, 5000))) return no(TOO_MANY)
   const change = addToBag(await readBag(), line)
   if (!change.ok)
     return no('Your cart is full. Sign in to add more, or remove something you do not need.')

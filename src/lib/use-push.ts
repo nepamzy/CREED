@@ -4,6 +4,7 @@ import {
   removePushSubscriptionAction,
   savePushSubscriptionAction,
 } from '@/server/modules/engagement/actions'
+import { ALERTS_KEY } from './this-phone'
 
 const CHANGE = 'creed-push-change'
 export type PushPhase = 'checking' | 'unsupported' | 'blocked' | 'off' | 'on' | 'working' | 'signin'
@@ -35,7 +36,13 @@ export function usePush(publicKey: string | null) {
       try {
         const reg = await navigator.serviceWorker.getRegistration('/sw.js')
         const sub = reg ? await reg.pushManager.getSubscription() : null
-        if (live) setPhase(sub && Notification.permission === 'granted' ? 'on' : 'off')
+        const now = sub && Notification.permission === 'granted' ? 'on' : 'off'
+        try {
+          localStorage.setItem(ALERTS_KEY, now)
+        } catch {
+          /* a private window */
+        }
+        if (live) setPhase(now)
       } catch {
         if (live) setPhase('off')
       }

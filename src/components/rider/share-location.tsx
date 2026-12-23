@@ -53,14 +53,18 @@ export function ShareLocation({
         return
       }
       lastSent.current = now
-      const r = await postLocationAction(fix)
+      const r = await postLocationAction(fix).catch(() => null) // null: the network is gone
       if (cancelled) return
-      if (r.accepted) {
+      // "rate_limited": Creed has a position from a moment ago, for example from the page before this one
+      if (r?.accepted || r?.reason === 'rate_limited') {
         setLive('on')
         setWeak(false)
         setLast(lagosTime(new Date()))
-      } else if (r.reason === 'tracking_not_active') setLive('paused')
-      else setWeak(true)
+      } else if (r?.reason === 'tracking_not_active') setLive('paused')
+      else {
+        setWeak(true)
+        lastSent.current = now - (minIntervalSeconds - 5) * 1000 // tries again after 5 seconds, not after the usual time
+      }
     }
     const start = () => {
       // one reading straight away: some phones send nothing from a watch until the rider moves
@@ -164,7 +168,8 @@ export function ShareLocation({
               ? 'You are not on the map now'
               : 'Finding where you are…'}
         </b>
-        <span className="text-sm text-muted">
+        {/* always as high as its longest text, or everything below jumps when the first position comes */}
+        <span className="block min-h-[2lh] text-sm text-muted sm:min-h-0">
           {live === 'on'
             ? `Seen at ${last}. Keep Creed open while you ride.`
             : weak

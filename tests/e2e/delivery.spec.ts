@@ -53,6 +53,7 @@ test('from the counter to the door: three phones, pay at the door, two signature
 
   // the customer signs, then the rider
   await expect(job.locator('canvas:visible').first()).toBeVisible({ timeout: 30_000 })
+  await expect(job.getByRole('tab', { name: 'Sign' })).toBeInViewport() // it came by itself, nothing to look for
   const taker = job.getByLabel('Who takes it?')
   if (!(await taker.inputValue())) await taker.fill('Hauwa Musa')
   await draw(bike, job)
@@ -72,6 +73,35 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await expect(bike.locator('main')).toContainText(naira(pay))
   await seller.goto('/vendor/earnings')
   await expect(seller.locator('main')).toContainText(naira(due.n))
+})
+
+test('on the map: the customer sees the rider, and shows the rider where they stand', async ({
+  open,
+}) => {
+  const [s, buyer, carrier] = [await shop(), await person('Hauwa Musa'), await rider()]
+  const o = await order(buyer, s)
+  await toTheDoor(o, s, carrier)
+  const bike = await open(carrier, { start: '/rider', at: KADUNA })
+  await expect(bike.getByText('You are on the map')).toBeVisible()
+  await bike.reload() // opened again a moment later, the phone is still on the map
+  await expect(bike.getByText('You are on the map')).toBeVisible()
+
+  const p = await open(buyer, { start: `/orders/${o.id}`, at: { lat: 10.5261, lng: 7.4413 } })
+  const map = p.getByRole('region', { name: /^Live map/ })
+  await expect(map.locator('[title="Your rider"]')).toBeVisible()
+  const place = () =>
+    one(`select lat, lng from public.customer_location_current where order_id=$1`, [o.id])
+  await p.getByRole('button', { name: 'Show my rider where I am' }).click()
+  const shared = p.getByText('Your rider can see where you are.')
+  await expect(shared).toBeVisible()
+  expect(await place()).toEqual({ lat: 10.5261, lng: 7.4413 })
+
+  // the phone loses its position for a moment: the rider still has the place, and the screen says so
+  await p.context().setGeolocation(null)
+  await p.waitForTimeout(500)
+  await expect(shared).toBeVisible()
+  await p.getByRole('button', { name: 'Stop sharing' }).click()
+  await expect.poll(place).toBeUndefined()
 })
 
 test('while Paystack opens, the order page does not read itself again', async ({ open }) => {

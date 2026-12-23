@@ -1,4 +1,4 @@
-import { expect, test } from './kit'
+import { expect, order, rider, test, toTheDoor, town, type Person } from './kit'
 
 test('without a network the app says so instead of showing a dead page', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 800 } })
@@ -11,6 +11,71 @@ test('without a network the app says so instead of showing a dead page', async (
   await expect(p.getByRole('heading', { level: 1 })).toContainText(/offline|internet|network/i)
   await context.setOffline(false)
   await context.close()
+})
+
+test('a tap that comes before the page is awake is not lost, and counts once', async ({ open }) => {
+  const p = await open()
+  // on a slow line people see the page a second or two before its code is there
+  let arrive = () => {}
+  const code = new Promise<void>((ok) => (arrive = ok))
+  await p.route('**/_next/static/chunks/*.js', async (r) => {
+    await code
+    await r.continue()
+  })
+  await p.goto('/login', { waitUntil: 'commit' })
+  const password = p.locator('input[name=password]')
+  await p.getByRole('button', { name: 'Show', exact: true }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+  await p.evaluate(() => (window.creedEarly!.at -= 20_000)) // the line is so slow that it was 20 seconds ago
+  arrive()
+  await expect(password).toHaveAttribute('type', 'text')
+  await p.getByRole('button', { name: 'Hide', exact: true }).click()
+  await expect(password).toHaveAttribute('type', 'password')
+})
+
+test('nothing moves under a finger while a page wakes up', async ({ open }) => {
+  const t = await town()
+  const [atTheDoor, carrier] = [await order(t.buyer, t.s), await rider()]
+  await toTheDoor(atTheDoor, t.s, carrier)
+  const pages: [Person | null, string[]][] = [
+    [null, ['/', '/products', `/products/${t.s.items[0]!.id}`, `/vendors/${t.s.slug}`]],
+    [t.buyer, [`/orders/${t.way.id}`, `/checkout/placed/${t.checkout}`, '/checkout']],
+    [t.buyer, [`/orders/${atTheDoor.id}`, `/orders/${t.collect.id}`, '/orders']],
+    [carrier, ['/rider']],
+    [t.s.owner, ['/vendor', '/vendor/orders']],
+    [t.bike, ['/rider']],
+    [t.boss, ['/admin']],
+  ]
+  await Promise.all(
+    pages.map(async ([who, paths]) => {
+      const p = await open(who, { at: { lat: 10.5231, lng: 7.4403 } })
+      // the code comes later than the page, as on a slow line
+      await p.route('**/_next/static/chunks/*.js', async (r) => {
+        await new Promise((ok) => setTimeout(ok, 500))
+        await r.continue()
+      })
+      for (const path of paths) {
+        await p.goto(path)
+        await p.waitForFunction(() =>
+          Object.keys(document.querySelector('header button, header a')!).some((k) =>
+            k.startsWith('__reactProps'),
+          ),
+        )
+        const moved = await p.evaluate(async () => {
+          await new Promise((ok) => setTimeout(ok, 700))
+          const seen = new PerformanceObserver(() => {})
+          seen.observe({ type: 'layout-shift', buffered: true })
+          await new Promise((ok) => setTimeout(ok))
+          return seen
+            .takeRecords()
+            .map((e) => e as PerformanceEntry & { value: number })
+            .reduce((sum, e) => sum + e.value, 0)
+        })
+        expect.soft(moved, `${path} moves`).toBeLessThan(0.01)
+        expect.soft(await p.evaluate(() => scrollY), `${path} scrolls by itself`).toBe(0)
+      }
+    }),
+  )
 })
 
 test('it can be put on the home screen: name, colours and every icon are there', async ({

@@ -9,6 +9,7 @@ import { FormNote } from '@/components/forms/form-note'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/fields'
 import { lagosTime } from '@/lib/time'
+import { useCameLater } from '@/lib/use-came-later'
 import {
   riderCompleteDeliveryAction,
   riderOpenQrAction,
@@ -26,9 +27,10 @@ export function Handoff({ orderId, receiver }: { orderId: string; receiver: stri
   const box = useRef<HTMLElement>(null)
   const scanBox = useRef<HTMLDivElement>(null)
   // the rider has just tapped "I am there": bring this into view so there is nothing to look for
+  const cameLater = useCameLater()
   useEffect(() => {
-    box.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
-  }, [])
+    if (cameLater) box.current?.scrollIntoView({ block: 'start', behavior: 'auto' })
+  }, [cameLater])
   const onScanned = useCallback(
     (payload: string) => {
       const [scannedOrder = '', code = ''] = payload.split('.')

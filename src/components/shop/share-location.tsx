@@ -18,6 +18,7 @@ export function ShareLocation({ orderId }: { orderId: string }) {
   const [phase, setPhase] = useState<Phase>('off')
   const watch = useRef<number | null>(null)
   const sent = useRef(0)
+  const shared = useRef(false)
 
   const clear = () => {
     if (watch.current !== null) navigator.geolocation.clearWatch(watch.current)
@@ -34,9 +35,9 @@ export function ShareLocation({ orderId }: { orderId: string }) {
     if (!('geolocation' in navigator)) return setPhase('failed')
     setPhase('asking')
     sent.current = 0
+    shared.current = false
     watch.current = navigator.geolocation.watchPosition(
       async (p) => {
-        setPhase('on')
         if (Date.now() - sent.current < EVERY_MS) return
         sent.current = Date.now()
         const r = await postCustomerLocationAction(orderId, {
@@ -44,13 +45,21 @@ export function ShareLocation({ orderId }: { orderId: string }) {
           lng: p.coords.longitude,
           accuracyM: p.coords.accuracy,
         }).catch(() => null)
-        // the delivery has ended: nobody needs to know any more
-        if (r && !r.accepted && r.reason === 'no_active_delivery') {
-          clear()
+        if (watch.current === null) return // they tapped "Stop sharing" meanwhile
+        if (r?.accepted || r?.reason === 'rate_limited') {
+          shared.current = true
+          setPhase('on')
+        } else if (r?.reason === 'no_active_delivery') {
+          clear() // the delivery has ended: nobody needs to know any more
           setPhase('off')
+        } else if (!shared.current) {
+          clear()
+          setPhase('failed')
         }
       },
       (e) => {
+        // somebody who stands still gets a timeout on some phones: the rider has the place already
+        if (e.code !== 1 && shared.current) return
         clear()
         setPhase(e.code === 1 ? 'blocked' : 'failed')
       },

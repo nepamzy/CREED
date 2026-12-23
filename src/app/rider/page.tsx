@@ -99,11 +99,12 @@ export default async function RiderHome() {
     ? await Promise.all([getAssignments(), getOffers(), locationSettings()])
     : [[], [], null]
   const nobody = !me.in_pool && !me.shop
+  const carrying = me.terms_acknowledged && jobs.length > 0
   return (
     <>
       <h1 className="sr-only">Deliveries</h1>
       {me.active && <AutoRefresh everySeconds={jobs.some((a) => a.arrival_detected_at) ? 4 : 15} />}
-      <DayPanel me={me} />
+      {!carrying && <DayPanel me={me} />}
 
       {nobody && (
         <Alert tone="warning" title="You do not ride for a shop at the moment" className="mb-8">
@@ -153,6 +154,8 @@ export default async function RiderHome() {
               </div>
             </Section>
           )}
+          {/* with a parcel in hand the parcel comes first, so that at the door there is nothing to look for */}
+          {carrying && <DayPanel me={me} />}
           {me.active && !nobody && (
             <Section
               title="Waiting for a rider"

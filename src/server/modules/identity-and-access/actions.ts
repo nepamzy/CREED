@@ -24,7 +24,7 @@ import { hasSignature } from './identity'
 import { takeJoiner } from './joiner'
 import { openAccount, sendCodeAgain, settleNewAccount } from './new-account'
 import { experienceOf, homeFor, isPrivilegedRole, safeNextPath } from './policy'
-import { clientIp, rateLimit, recordSecurityEvent, sha256Hex } from './security'
+import { crowdLimit, rateLimit, recordSecurityEvent, sha256Hex, undoTry } from './security'
 import { parseFriendCode, parsePerson, passwordProblem } from './signup-details'
 
 /** `field` names the box an error belongs to, so the form can show it there. */
@@ -96,10 +96,9 @@ export async function signUpAction(_prev: FormState, fd: FormData): Promise<Form
 
 /** A new shop: the account and the shop application in one go. An administrator approves the shop before customers see it. */
 export async function signUpShopAction(_prev: FormState, fd: FormData): Promise<FormState> {
-  const ip = await clientIp()
   const invite = String(fd.get('invite') ?? '').trim()
   if (invite || (await vendorInviteOnly())) {
-    if (!(await rateLimit(`invite:ip:${ip}`, 3600, 30))) return { error: TOO_MANY }
+    if (!(await crowdLimit('invite', 3600, 200))) return { error: TOO_MANY }
     if (!(await checkInvite(invite)))
       return {
         error: 'This invitation link has been used or cancelled. Ask Creed for a new one.',
@@ -144,7 +143,7 @@ export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise
   }
   if (code === false) return badCode
   if (code) {
-    if (!(await rateLimit(`shopcode:ip:${await clientIp()}`, 3600, 20))) return { error: TOO_MANY }
+    if (!(await crowdLimit('shopcode', 3600, 100))) return { error: TOO_MANY }
     const found = await createSupabaseServiceClient().rpc('rider_code_check', { p_code: code })
     if (!found.data) return badCode
   }
@@ -177,9 +176,8 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
     }
   const email = emailParsed.data
   const emailKey = sha256Hex(email)
-  const ip = await clientIp()
   if (
-    !(await rateLimit(`login:ip:${ip}`, 900, 30)) ||
+    !(await crowdLimit('login', 900, 200)) ||
     !(await rateLimit(`login:email:${emailKey}`, 900, 10))
   ) {
     await recordSecurityEvent(null, 'auth.login_rate_limited', {
@@ -206,6 +204,8 @@ export async function signInAction(_prev: FormState, formData: FormData): Promis
       email,
     }
   }
+  // only wrong passwords count, so a crowd behind one address and a shop with five phones can all sign in
+  after(() => undoTry('login', `login:email:${emailKey}`))
   notifySignIn(email, (await headers()).get('user-agent'))
   return finishSignIn(next, data.user.user_metadata?.intended_role)
 }
@@ -218,8 +218,7 @@ export async function resendConfirmationAction(
   const parsed = emailSchema.safeParse(formData.get('email'))
   if (!parsed.success) return { error: 'Enter a valid email address.' }
   const email = parsed.data
-  const ip = await clientIp()
-  if (!(await rateLimit(`resend:ip:${ip}`, 3600, 10))) return { error: TOO_MANY, email }
+  if (!(await crowdLimit('resend', 3600, 200))) return { error: TOO_MANY, email }
   const r = await sendCodeAgain(email)
   if (r === 'wait')
     return {
@@ -244,9 +243,8 @@ export async function confirmEmailCodeAction(
   const code = String(formData.get('code') ?? '').replace(/\s+/g, '')
   if (!/^[0-9]{6,8}$/.test(code))
     return { error: 'Enter the code from the email (numbers only).', email }
-  const ip = await clientIp()
   if (
-    !(await rateLimit(`confirm-code:ip:${ip}`, 900, 30)) ||
+    !(await crowdLimit('confirm-code', 900, 300)) ||
     !(await rateLimit(`confirm-code:email:${sha256Hex(email)}`, 900, 8))
   )
     return { error: TOO_MANY, email }
@@ -307,9 +305,8 @@ export async function requestPasswordResetAction(
   const parsed = emailSchema.safeParse(formData.get('email'))
   if (!parsed.success) return { error: 'Enter a valid email address.' }
   const email = parsed.data
-  const ip = await clientIp()
   if (
-    !(await rateLimit(`reset:ip:${ip}`, 3600, 10)) ||
+    !(await crowdLimit('reset', 3600, 200)) ||
     !(await rateLimit(`reset:email:${sha256Hex(email)}`, 3600, 3))
   )
     return { error: TOO_MANY, email }
@@ -363,9 +360,8 @@ export async function resetPasswordAction(
   const password = String(formData.get('password') ?? '')
   const weak = passwordProblem(password)
   if (weak) return { field: 'password', error: weak, email }
-  const ip = await clientIp()
   if (
-    !(await rateLimit(`resetcode:ip:${ip}`, 3600, 30)) ||
+    !(await crowdLimit('resetcode', 3600, 300)) ||
     !(await rateLimit(`resetcode:email:${sha256Hex(email)}`, 3600, 15))
   )
     return { error: TOO_MANY, email }

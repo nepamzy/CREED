@@ -29,7 +29,7 @@ vi.mock('@/server/modules/shared/action-helpers', async () => {
 vi.mock('@/server/modules/identity-and-access/security', () => ({
   rateLimit: async () => true,
   sha256Hex: (s: string) => s,
-  clientIp: async () => '1.1.1.1',
+  crowdLimit: async () => true,
 }))
 vi.mock('@/lib/supabase/service', () => ({
   createSupabaseServiceClient: () => ({

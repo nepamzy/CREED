@@ -8,7 +8,7 @@ import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { clientIp, rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit } from '@/server/modules/identity-and-access/security'
 import type { Filters } from './filters'
 import type {
   Area,
@@ -162,8 +162,8 @@ export const suggest = unstable_cache(
   { tags: [CATALOGUE_TAG], revalidate: seconds(120) },
 )
 
-/** Slows down anyone who searches far more than a person can. Returns false when the limit is reached. */
-export const allowSearch = async () => rateLimit(`search:ip:${await clientIp()}`, 60, 90)
+/** Stops a machine that searches without end. Returns false when the limit is reached. */
+export const allowSearch = async () => crowdLimit('search', 60, 1500)
 
 /** Remembers what was searched and how much was found, so the owner can see what people want and cannot buy yet. */
 export function noteSearch(q: string, found: number, area: string | null) {

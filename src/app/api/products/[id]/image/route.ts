@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { clientIp, rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit } from '@/server/modules/identity-and-access/security'
 import { noPhoto, photoResponse } from '@/server/modules/shop/photo-response'
 
 type Row = {
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
   const columns = 'jpeg, updated_at, products!inner(status, vendors!inner(status))'
   // the limit is generous (a page of items loads many photos); both are asked together, so a photo costs one round trip
   const [allowed, { data }] = await Promise.all([
-    rateLimit(`photo:ip:${await clientIp()}`, 60, 600),
+    crowdLimit('photo', 60, 10_000),
     slot >= 1 && slot <= 4
       ? sb
           .from('product_photos')

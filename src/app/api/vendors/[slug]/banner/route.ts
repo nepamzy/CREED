@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { clientIp, rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit } from '@/server/modules/identity-and-access/security'
 import { noPhoto, photoResponse } from '@/server/modules/shop/photo-response'
 
 type Row = { jpeg: string; updated_at: string; vendors: { status: string } }
@@ -10,7 +10,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ slug: strin
   const { slug } = await ctx.params
   if (!/^[a-z0-9-]{2,80}$/.test(slug)) return new NextResponse(null, { status: 404 })
   const [allowed, { data }] = await Promise.all([
-    rateLimit(`banner:ip:${await clientIp()}`, 60, 600),
+    crowdLimit('banner', 60, 5000),
     createSupabaseServiceClient()
       .from('vendor_banners')
       .select('jpeg, updated_at, vendors!inner(status, slug)')

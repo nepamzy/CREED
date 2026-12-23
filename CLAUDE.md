@@ -67,7 +67,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - Reads go through `answer(reply, 'what')`: "not allowed" and "not there" are `null`, a database that did not answer is an error page
   with "Try again". Never show an empty list for a failure.
 - What visitors see is cached. After a change call `updateTag(CATALOGUE_TAG | FACTS_TAG | 'areas')` in the action.
-- Anything that costs money or can be guessed (sign in, codes, payments, messages) has a `rateLimit`.
+- Anything that costs money or can be guessed (sign in, codes, payments, messages) has a `rateLimit` on the account, the e-mail or the
+  code. A limit on an internet address is a `crowdLimit` with room for hundreds: MTN and Airtel put thousands of phones behind one.
 
 ## Screens
 
@@ -78,6 +79,10 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - Phones first (390 px wide). A list in a `grid` starts with `grid-cols-1`, or long names push the page wider than the phone.
 - No `<Suspense>` around a part of a page. It wakes up after the rest, and a tap in between makes React redraw it with an error. Every
   page is made for each request, so nothing needs one.
+- On a cheap phone the page is seen a second or two before its buttons work. `FirstMoment` in the root layout notes a tap in that time and does
+  it once the page is awake.
+- Nothing moves or scrolls by itself when a page wakes up, because a finger may be on it. What only the phone knows (is Creed installed, are
+  alerts on) is decided in `FirstMoment`, before anything is drawn. A part that scrolls itself into view asks `useCameLater()` first.
 - What reads a page again by itself (`AutoRefresh`, the live map) asks `formWaits()` first, or it gets in the way of Paystack opening.
 - Forms use `useForm` or `ActionForm`. They keep what was typed, move to the first wrong box and say aloud what happened.
 - Words: short, plain, active, sentence case. A button says what it does and the message after it uses the same word. No labels in

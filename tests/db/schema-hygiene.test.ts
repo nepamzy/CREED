@@ -57,6 +57,7 @@ describe('schema hygiene (asserted from the catalog)', () => {
   it('service-role-only and internal functions are not executable by authenticated', async () => {
     for (const fn of [
       'public.rate_limit_hit(text,integer,integer)',
+      'public.rate_limit_undo(text)',
       'public.record_security_event(uuid,text,jsonb)',
       'app_private.audit_write(uuid,text,text,text,jsonb)',
       'app_private.handle_new_user()',

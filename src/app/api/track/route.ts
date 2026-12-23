@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { cleanSource, deviceOf } from '@/lib/analytics'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit } from '@/server/modules/identity-and-access/security'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,8 +18,7 @@ const body = z.object({
 export async function POST(req: NextRequest) {
   const parsed = body.safeParse(await req.json().catch(() => null))
   if (!parsed.success) return NextResponse.json({ ok: false }, { status: 400 })
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
-  if (!(await rateLimit(`track:${ip}`, 60, 30)))
+  if (!(await crowdLimit('track', 60, 1500)))
     return NextResponse.json({ ok: false }, { status: 429 })
   const { error } = await createSupabaseServiceClient()
     .from('analytics_events')

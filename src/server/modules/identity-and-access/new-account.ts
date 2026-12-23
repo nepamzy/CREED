@@ -13,7 +13,7 @@ import { startShopFromSignup } from '@/server/modules/vendors-and-catalogue/shop
 import { saveProfileDetails } from './identity'
 import { rememberJoiner } from './joiner'
 import { signUpOutcome } from './policy'
-import { clientIp, rateLimit, sha256Hex } from './security'
+import { crowdLimit, rateLimit, sha256Hex } from './security'
 
 export type AuthUser = {
   id: string
@@ -42,7 +42,7 @@ const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.'
 /** Opens an account and sends the confirmation code. The caller has already checked every answer. */
 export async function openAccount(a: NewAccount): Promise<Opened> {
   if (
-    !(await rateLimit(`signup:ip:${await clientIp()}`, 3600, 10)) ||
+    !(await crowdLimit('signup', 3600, 500)) ||
     !(await rateLimit(`signup:email:${sha256Hex(a.email)}`, 3600, 3))
   )
     return { state: 'refused', error: TOO_MANY }

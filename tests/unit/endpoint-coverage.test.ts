@@ -30,7 +30,7 @@ describe('every API route checks who is calling', () => {
   ]
   const jobs = read('src/server/jobs/auth.ts')
   const jobsChecked = /JOBS_SECRET/.test(jobs) && /timingSafeEqual/.test(jobs)
-  const searchLimited = /allowSearch = async \(\) => rateLimit\(/.test(
+  const searchLimited = /allowSearch = async \(\) => crowdLimit\(/.test(
     read('src/server/modules/shop/queries.ts'),
   )
 
@@ -38,7 +38,7 @@ describe('every API route checks who is calling', () => {
     it(file, () => {
       const src = read(file)
       if (OPEN.includes(file)) {
-        expect(/rateLimit\(/.test(src) || (searchLimited && /allowSearch\(/.test(src))).toBe(true)
+        expect(/crowdLimit\(/.test(src) || (searchLimited && /allowSearch\(/.test(src))).toBe(true)
         expect(src).not.toMatch(/process\.env|NODE_ENV|\.version/)
         return
       }
@@ -77,7 +77,29 @@ describe('limits where people create things or cause costs', () => {
   }
   for (const [file, floor] of Object.entries(FLOORS))
     it(`${file}: at least ${floor}`, () =>
-      expect((read(file).match(/rateLimit\(/g) ?? []).length).toBeGreaterThanOrEqual(floor))
+      expect((read(file).match(/(rate|crowd)Limit\(/g) ?? []).length).toBeGreaterThanOrEqual(floor))
+})
+
+// MTN and Airtel put thousands of phones behind one address. A tight limit for an address shuts the door on a whole neighbourhood; the
+// tight one belongs to the account, the e-mail or the code.
+describe('a limit for an internet address leaves room for a crowd', () => {
+  const files = walk('src').filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f))
+  const limits = files.flatMap((f) =>
+    [...read(f).matchAll(/crowdLimit\(\s*'([\w-]+)',\s*(\d+),\s*([\d_]+)/g)].map((m) => ({
+      what: m[1]!,
+      perHour: (Number(m[3]!.replaceAll('_', '')) * 3600) / Number(m[2]),
+    })),
+  )
+  it('there are limits to check', () => expect(limits.length).toBeGreaterThanOrEqual(14))
+  for (const { what, perHour } of limits)
+    it(`${what}: ${perHour} an hour`, () => expect(perHour).toBeGreaterThanOrEqual(50))
+  for (const what of ['signup', 'login', 'confirm-code'])
+    it(`${what}: enough for a launch day`, () =>
+      expect(limits.find((l) => l.what === what)?.perHour).toBeGreaterThanOrEqual(500))
+  it('the address is read in one place only', () =>
+    expect(files.filter((f) => /x-forwarded-for|x-real-ip/.test(read(f)))).toEqual([
+      'src/server/modules/identity-and-access/security.ts',
+    ]))
 })
 
 // A server action is a public address too. Each one checks its caller itself, or through a helper that is checked below.

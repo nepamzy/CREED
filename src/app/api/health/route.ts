@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { clientIp, rateLimit } from '@/server/modules/identity-and-access/security'
+import { crowdLimit } from '@/server/modules/identity-and-access/security'
 
 export const dynamic = 'force-dynamic'
 const noStore = { 'Cache-Control': 'no-store' }
@@ -12,7 +12,7 @@ const noStore = { 'Cache-Control': 'no-store' }
  * Nothing calls it by itself: give this address to an uptime monitor once the app is online.
  */
 export async function GET() {
-  if (!(await rateLimit(`health:ip:${await clientIp()}`, 60, 60)))
+  if (!(await crowdLimit('health', 60, 60)))
     return NextResponse.json({ ok: false }, { status: 429, headers: noStore })
   try {
     const { error } = await createSupabaseServiceClient()

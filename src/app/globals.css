@@ -311,8 +311,19 @@ input[type='search']::-webkit-search-cancel-button {
     display: none;
   }
 }
-/* The small "add Creed to your phone" card never sits on top of a button that buys something, or of another panel. */
+/* Until the page is awake both cards are in it, and the phone has already said which one it needs (components/first-moment.tsx). */
+.app-offer[data-for],
+html[data-can~='alerts'] .app-offer[data-for='alerts'] ~ .app-offer[data-for='install'] {
+  display: none;
+}
+html[data-can~='alerts'] .app-offer[data-for='alerts'],
+html[data-can~='install'] .app-offer[data-for='install'] {
+  display: block;
+}
+/* The small "add Creed to your phone" card never sits on top of a button that buys something, or of another panel, and it waits while a
+   rider has a parcel in hand. */
 body:has(.buy-bar) .app-offer,
+body:has(#mine) .app-offer,
 body:has(dialog[open]) .app-offer {
   display: none;
 }
@@ -383,7 +394,7 @@ body:has(dialog[open]) .app-offer {
   }
 }
 dialog[open] > .sheet,
-.app-offer {
+.app-offer-floats {
   animation: creed-sheet 0.22s ease-out;
 }
 dialog::backdrop {
