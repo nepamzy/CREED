@@ -255,6 +255,7 @@ describe('server-side arrival (geofence + freshness + accuracy + en-route only)'
         centre.lat,
         centre.lng,
       ])
+      const r = await mkRider(c)
       const cust = await createUser(c, 'cust')
       await addToCart(c, AAL2(cust), shop.product, 1)
       const address = await mkAddress(c, cust, { spot: null, at: null })
@@ -272,7 +273,6 @@ describe('server-side arrival (geofence + freshness + accuracy + en-route only)'
       await payOrder(c, AAL2(cust), order)
       for (const step of ['accept', 'start_preparing', 'mark_ready'])
         await vendorAct(c, AAL2(shop.owner), order, step)
-      const r = await mkRider(c)
       const a = await accept(c, r.id, order)
       const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
         a.assignment_id,

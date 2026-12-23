@@ -211,6 +211,51 @@ describe('search', () => {
     })
   })
 
+  it('“rice” finds rice and not everything sold “at a good price”; “phone” still finds an earphone', async () => {
+    await withTx(async (c) => {
+      const tok = word('Rc')
+      const owner = await createUser(c)
+      const bags = await mkVendor(c, { owner, name: `${tok} Bags` })
+      await c.query(
+        `update public.vendors set description='Handbags at market price' where id=$1`,
+        [bags.id],
+      )
+      const bag = await mkProduct(c, bags.id, { name: `${tok} Handbag` })
+      await c.query(`update public.products set description='The best price in town' where id=$1`, [
+        bag,
+      ])
+      const grain = await mkVendor(c, { owner: await createUser(c), name: `${tok} Grains` })
+      await mkProduct(c, grain.id, { name: `${tok} Foreign rice` })
+      await mkProduct(c, grain.id, { name: `${tok} Earphone` })
+      expect(names(await items(c, `${tok} rice`))).toEqual([`${tok} Foreign rice`])
+      expect(names(await shops(c, `${tok} rice`))).toEqual([`${tok} Grains`])
+      expect(names(await items(c, `${tok} phone`))).toEqual([`${tok} Earphone`])
+      expect(names(await items(c, `${tok} bag`))).toEqual([`${tok} Handbag`])
+    })
+  })
+
+  it('understands Hausa and the words of the market', async () => {
+    await withTx(async (c) => {
+      const tok = word('Hs')
+      const v = await mkVendor(c, { owner: await createUser(c), name: `${tok} Store` })
+      const pairs = [
+        ['shinkafa', 'Parboiled rice, 50 kg'],
+        ['manja', 'Palm oil, 5 litres'],
+        ['man gyada', 'Groundnut oil, 5 litres'],
+        ['yan kunne', 'Gold earrings'],
+        ['wuka', 'Kitchen knife set'],
+        ['kwamfuta', 'Used laptop, 8 GB'],
+        ['darduma', 'Prayer mat'],
+        ['tv', 'Television, 32 inches'],
+        ['pampers', 'Baby diapers, size 4'],
+        ['indomie', 'Chicken noodles, carton'],
+      ] as const
+      for (const [, name] of pairs) await mkProduct(c, v.id, { name: `${tok} ${name}` })
+      for (const [typed, name] of pairs)
+        expect(names(await items(c, `${tok} ${typed}`)), typed).toEqual([`${tok} ${name}`])
+    })
+  })
+
   it('finds a word with a small mistake in it, and says so', async () => {
     await withTx(async (c) => {
       const v = await mkVendor(c, { owner: await createUser(c) })

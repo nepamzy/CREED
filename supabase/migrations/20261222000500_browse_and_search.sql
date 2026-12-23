@@ -80,6 +80,10 @@ language sql stable security definer set search_path to '' as $$
          || ' | ' || app_private.plain(coalesce(p_description, ''))
 $$;
 
+-- The same without the description: the item, its category and its shop. A spelling mistake is only guessed from these.
+create function app_private.short_text(p text) returns text
+language sql immutable set search_path to '' as $$ select split_part(p, ' | ', 1) || ' ' || split_part(p, ' | ', 2) $$;
+
 create function app_private.product_text_keep() returns trigger
 language plpgsql security definer set search_path to '' as $$
 begin
@@ -129,8 +133,9 @@ begin
     if length(v_tok) > 3 and right(v_tok, 1) = 's' then v_alt := v_alt || left(v_tok, length(v_tok) - 1); end if;
     select coalesce(array_agg(distinct app_private.plain(x)), '{}') into v_more from public.search_synonyms y, unnest(y.expands) x where y.term = any (v_alt);
     n := n + 1; word := v_tok;
-    -- the typed word may sit inside another ("phone" in "earphone"); short words and related words must start one
-    pattern := '(' || (select string_agg(case when length(x) < 4 then '\m' else '' end || x, '|') from unnest(v_alt) x)
+    -- A word is looked for at the start of words. In a name, a word of five letters or more may also sit inside another ("phone" in "earphone"),
+    -- but not a shorter one, and never in a description: "rice" would find everything sold "at a good price".
+    pattern := '(' || (select string_agg('\m' || x || case when length(x) > 4 then '|^[^|]*' || x else '' end, '|') from unnest(v_alt) x)
                || coalesce((select '|' || string_agg('\m' || regexp_replace(x, '([^a-z0-9 ])', '\\\1', 'g'), '|') from unnest(v_more) x where x <> ''), '') || ')';
     return next;
   end loop;
@@ -205,7 +210,7 @@ begin
     select p.id, p.vendor_id, p.name, p.created_at, p.sold_count, p.rating_count, p.rating_sum, app_private.deal_on(p) as deal,
            p.is_available and (p.stock_quantity is null or p.stock_quantity > 0) as available, app_private.unit_price(p, 1) as price,
            case when not v_has then 0
-                when p_close then (select sum(extensions.word_similarity(w, p.search_text)) * 6 from unnest(p_words) w)
+                when p_close then (select sum(extensions.word_similarity(w, app_private.short_text(p.search_text))) * 6 from unnest(p_words) w)
                 else (select sum(case when app_private.plain(p.name) ~ ('^' || w) then 14 when app_private.plain(p.name) ~ ('\m' || w) then 11
                                       when position(w in app_private.plain(p.name)) > 0 then 8 when split_part(p.search_text, ' | ', 2) ~ ('\m' || w) then 5 else 3 end)
                         from unnest(p_words) w) end::double precision as fit
@@ -217,7 +222,7 @@ begin
        and (not coalesce(p_deals, false) or app_private.deal_on(p))
        and (p_category is null or p.category_id = p_category
             or (p.category_id is null and exists (select 1 from public.vendor_categories vc where vc.vendor_id = p.vendor_id and vc.category_id = p_category)))
-       and (not v_has or (p_close and (select bool_and(extensions.word_similarity(w, p.search_text) >= 0.45) from unnest(p_words) w))
+       and (not v_has or (p_close and (select bool_and(extensions.word_similarity(w, app_private.short_text(p.search_text)) >= 0.45) from unnest(p_words) w))
             or (not p_close and p.search_text ~ p_patterns[1] and (p_patterns[2] is null or p.search_text ~ p_patterns[2]) and (p_patterns[3] is null or p.search_text ~ p_patterns[3])
                 and (p_patterns[4] is null or p.search_text ~ p_patterns[4]) and (p_patterns[5] is null or p.search_text ~ p_patterns[5]) and (p_patterns[6] is null or p.search_text ~ p_patterns[6])))
   ), shops as materialized (
@@ -311,7 +316,7 @@ begin
        where v.status = 'approved'
          and (v_cat is null or exists (select 1 from public.vendor_categories vc where vc.vendor_id = v.id and vc.category_id = v_cat))
          and (v_patterns is null
-              or (select bool_and(app_private.plain(concat_ws(' ', v.name, v.description, a.name) || ' ' || app_private.vendor_cat_text(v.id)) ~ r) from unnest(v_patterns) r)
+              or (select bool_and(app_private.plain(v.name || ' | ' || concat_ws(' ', v.description, a.name, app_private.vendor_cat_text(v.id))) ~ r) from unnest(v_patterns) r)
               or exists (select 1 from public.products p where p.vendor_id = v.id and p.status = 'active' and (select bool_and(p.search_text ~ r) from unnest(v_patterns) r)))
     ) x where not coalesce(p_open_only, false) or x.open_now
   ) t where t.place > v_offset and t.place <= v_offset + v_limit + 1;
