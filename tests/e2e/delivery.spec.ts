@@ -1,4 +1,4 @@
-import { draw, expect, one, order, person, rider, shop, statusOf, test } from './kit'
+import { draw, expect, one, order, person, rider, shop, statusOf, test, toTheDoor } from './kit'
 
 const KADUNA = { lat: 10.5231, lng: 7.4403 }
 
@@ -72,6 +72,23 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await expect(bike.locator('main')).toContainText(naira(pay))
   await seller.goto('/vendor/earnings')
   await expect(seller.locator('main')).toContainText(naira(due.n))
+})
+
+test('while Paystack opens, the order page does not read itself again', async ({ open }) => {
+  const s = await shop({ items: [['Wall clock', 9_000]] })
+  const [buyer, carrier] = [await person('Hauwa Musa'), await rider()]
+  const o = await order(buyer, s, { door: true })
+  await toTheDoor(o, s, carrier)
+  const p = await open(buyer, { start: `/orders/${o.id}` })
+  await p.clock.install()
+  await p.reload()
+  // Paystack needs a moment to answer. In that moment the five seconds are over after which the page would look for news
+  await p.route(`**/orders/${o.id}`, async (r) => {
+    if (r.request().method() === 'POST') await p.clock.fastForward(6_000)
+    await r.continue()
+  })
+  await p.getByRole('button', { name: /^Pay/ }).first().click()
+  await p.waitForURL(/:3002\//) // and `open` looks for errors in the browser at the end
 })
 
 test('a rider who cannot go gives the delivery back, and the next one takes it', async ({

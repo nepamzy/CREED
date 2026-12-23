@@ -39,10 +39,80 @@
   unicode-range: U+0181, U+018A, U+0198-0199, U+01B3-01B4, U+0253, U+0257;
 }
 
+/* Until Creed's letters are there, people read the phone's own (Roboto on Android, Arial elsewhere), stretched to the same width and
+   height. So no line breaks anew when the letters change, and nothing under a thumb moves. */
+@font-face {
+  font-family: 'Unbounded wait';
+  src:
+    local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto Regular'),
+    local('Roboto-Regular');
+  font-weight: 500 900;
+  size-adjust: 141%;
+  ascent-override: 71%;
+  descent-override: 17%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+@font-face {
+  font-family: 'Unbounded wait too';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 500 900;
+  size-adjust: 132%;
+  ascent-override: 75%;
+  descent-override: 19%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+@font-face {
+  font-family: 'Archivo wait';
+  src: local('Roboto'), local('Roboto Regular'), local('Roboto-Regular');
+  font-weight: 400 500;
+  size-adjust: 100%;
+  ascent-override: 88%;
+  descent-override: 21%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+@font-face {
+  font-family: 'Archivo wait';
+  src:
+    local('Roboto Bold'), local('Roboto-Bold'), local('Roboto'), local('Roboto Regular'),
+    local('Roboto-Regular');
+  font-weight: 600 800;
+  size-adjust: 102%;
+  ascent-override: 86%;
+  descent-override: 21%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+@font-face {
+  font-family: 'Archivo wait too';
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  font-weight: 400 500;
+  size-adjust: 99%;
+  ascent-override: 89%;
+  descent-override: 21%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+@font-face {
+  font-family: 'Archivo wait too';
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  font-weight: 600 800;
+  size-adjust: 96%;
+  ascent-override: 91%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+  unicode-range: U+20-7E, U+2018-201D, U+2026, U+20A6;
+}
+
 @theme {
   --font-sans:
-    'Archivo', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
-  --font-display: 'Unbounded', 'Archivo', ui-sans-serif, system-ui, sans-serif;
+    'Archivo', 'Archivo wait', 'Archivo wait too', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Roboto, Arial, sans-serif;
+  --font-display:
+    'Unbounded', 'Unbounded wait', 'Unbounded wait too', 'Archivo', ui-sans-serif, system-ui,
+    sans-serif;
 
   --color-ink: #2a0f1c;
   --color-muted: #6a5460;

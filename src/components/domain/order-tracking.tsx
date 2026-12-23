@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { formWaits } from '@/components/forms/use-form'
 import { Icon } from '@/components/ui/icons'
 import { LiveMap, type MapPin } from './live-map'
 
@@ -64,7 +65,7 @@ export function OrderTracking({
         if (stop) return
         setT(next)
         setErr(false)
-        if (next.tracking && next.arrival_detected && !arrived) router.refresh()
+        if (next.tracking && next.arrival_detected && !arrived && !formWaits()) router.refresh()
       } catch {
         if (!stop) setErr(true)
       }

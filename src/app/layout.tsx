@@ -4,6 +4,7 @@ import { Tracker } from '@/components/analytics/tracker'
 import type { Metadata, Viewport } from 'next'
 import { connection } from 'next/server'
 import type { ReactNode } from 'react'
+import { preload } from 'react-dom'
 import { OfflineBanner } from '@/components/ui/states'
 import { RegisterServiceWorker } from '@/components/register-sw'
 import { OrderingNotice } from '@/components/domain/ordering-notice'
@@ -44,6 +45,9 @@ export const viewport: Viewport = { themeColor: '#ffffff', width: 'device-width'
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   await connection() // CSP nonces require per-request (dynamic) rendering
+  // every page is set in these two; named only in the stylesheet they would start one trip later
+  for (const letters of ['archivo-latin', 'unbounded-latin'])
+    preload(`/fonts/${letters}.woff2`, { as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' })
   return (
     <html lang="en-NG">
       <body>

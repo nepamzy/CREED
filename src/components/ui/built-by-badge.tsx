@@ -12,7 +12,14 @@ export function BuiltByBadge() {
       className="built-by-badge"
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/nobs-mark.svg" alt="" width={16} height={16} className="built-by-mark" />
+      <img
+        src="/brand/nobs-mark.svg"
+        alt=""
+        width={16}
+        height={16}
+        loading="lazy"
+        className="built-by-mark"
+      />
       <span className="built-by-label">Built by</span>
       <span className="built-by-name">NOBS Agent</span>
     </a>

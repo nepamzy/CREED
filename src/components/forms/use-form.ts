@@ -3,6 +3,13 @@ import { startTransition, useActionState, useEffect, useRef, type FormEvent } fr
 
 type Answer = { ok?: boolean; field?: string }
 
+let waiting = 0
+/**
+ * Whether a form of this page still waits for its answer. That answer may change the page or open Paystack, so whatever reads the page
+ * again by itself leaves it alone until then: Next would ask for Paystack's address as if it were a page of ours.
+ */
+export const formWaits = () => waiting > 0
+
 /** Puts the reader on the box named `field`, or on the first choice of a group marked with `data-field`. */
 export function focusField(form: HTMLFormElement | null, field: string) {
   const named = form?.elements.namedItem(field)
@@ -28,6 +35,13 @@ export function useForm<S extends Answer>(
     action as (prev: Awaited<S>, fd: FormData) => Promise<S>,
     start as Awaited<S>,
   )
+  useEffect(() => {
+    if (!pending) return
+    waiting += 1
+    return () => {
+      waiting -= 1
+    }
+  }, [pending])
   const ref = useRef<HTMLFormElement>(null)
   useEffect(() => {
     const form = ref.current

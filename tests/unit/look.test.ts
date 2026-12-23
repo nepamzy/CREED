@@ -113,6 +113,19 @@ it('a page wakes up in one piece', () => {
   expect(files.filter((f) => read(f).includes('<Suspense'))).toEqual([])
 })
 
+it('the letters asked for first are the ones the pages use, and each has a stand-in of its own width', () => {
+  const css = read('src/app/globals.css')
+  const layout = read('src/app/layout.tsx')
+  const first = layout.match(/of \[([^\]]+)\]\)\s+preload\(`\/fonts\//)![1]!.match(/[\w-]+/g)!
+  expect(first).toHaveLength(2)
+  for (const name of first) {
+    expect(css).toContain(`url('/fonts/${name}.woff2')`)
+    expect(existsSync(`public/fonts/${name}.woff2`)).toBe(true)
+  }
+  for (const family of ['Unbounded', 'Archivo'])
+    expect(css).toContain(`'${family}', '${family} wait', '${family} wait too'`)
+})
+
 describe('every page can be reached from a phone', () => {
   const pages = (href: string) =>
     ['src/app', 'src/app/(public)', 'src/app/(auth)'].some((d) =>
