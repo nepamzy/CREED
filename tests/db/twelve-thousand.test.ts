@@ -16,6 +16,7 @@ import {
   withTx,
 } from './helpers'
 import { paidOrder } from './refund-helpers'
+import { mkRider } from './rider-helpers'
 
 afterAll(async () => {
   await pool.end()
@@ -93,6 +94,35 @@ describe('is there something new', () => {
       expect((await pulse(c, o.cust, 'shop', o.vendor)).page).toBeNull()
       await c.query(`update public.orders set status='REFUNDED' where id=$1`, [o.order])
       expect((await pulse(c, o.owner, 'shop', o.vendor)).page).not.toBe(before)
+    })
+  })
+
+  it('the rider and the shop notice money that comes in at the door, although the order itself does not change', async () => {
+    await withTx(async (c) => {
+      const o = await paidOrder(c)
+      const { id: bike, shift } = await mkRider(c)
+      await c.query(
+        `update public.orders set status='ARRIVAL_DETECTED', fulfilment='delivery', payment_timing='on_delivery', delivery_point_label=coalesce(delivery_point_label, 'A gate'), assigned_rider_id=$2 where id=$1`,
+        [o.order, bike],
+      )
+      await c.query(
+        `insert into public.delivery_assignments (order_id, rider_id, shift_id, slot, status) values ($1, $2, $3, 1, 'en_route')`,
+        [o.order, bike, shift],
+      )
+      await c.query(
+        `update public.payment_transactions set status='initialized', succeeded_at=null where order_id=$1`,
+        [o.order],
+      )
+      const before = [
+        (await pulse(c, bike, 'rider')).page,
+        (await pulse(c, o.owner, 'shop', o.vendor)).page,
+      ]
+      await c.query(
+        `update public.payment_transactions set status='succeeded', succeeded_at=now() where order_id=$1`,
+        [o.order],
+      )
+      expect((await pulse(c, bike, 'rider')).page).not.toBe(before[0])
+      expect((await pulse(c, o.owner, 'shop', o.vendor)).page).not.toBe(before[1])
     })
   })
 

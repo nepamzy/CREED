@@ -42,11 +42,15 @@ begin
       -- the last twenty and not only the newest: two changes in the same moment may arrive in the wrong order
       (select string_agg(concat_ws(':', x.id, x.status, x.updated_at), '|') from (select o.id, o.status, o.updated_at from public.orders o where o.vendor_id = p_id order by o.updated_at desc, o.id limit 20) x),
       (select string_agg(concat_ws(':', d.order_id, d.status, d.arrival_detected_at), '|' order by d.id) from public.orders o join public.delivery_assignments d on d.order_id = o.id
-        where o.vendor_id = p_id and o.status in ('READY', 'AWAITING_RIDER', 'RIDER_ASSIGNED', 'PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF') and d.status in ('accepted', 'picked_up', 'en_route'))));
+        where o.vendor_id = p_id and o.status in ('READY', 'AWAITING_RIDER', 'RIDER_ASSIGNED', 'PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF') and d.status in ('accepted', 'picked_up', 'en_route')),
+      -- money that comes in at the door changes nothing on the order itself
+      (select count(*) from public.orders o join public.payment_transactions t on t.order_id = o.id and t.status = 'succeeded'
+        where o.vendor_id = p_id and o.payment_timing = 'on_delivery' and app_private.pay_at_door_window(o.status))));
   elsif p_page = 'rider' then
     return md5(concat_ws(',',
       (select s.started_at from public.rider_shifts s where s.rider_id = p_me and s.ended_at is null limit 1),
-      (select string_agg(concat_ws(':', d.id, d.status, d.arrival_detected_at, o.status, o.updated_at), '|' order by d.id) from public.delivery_assignments d join public.orders o on o.id = d.order_id
+      (select string_agg(concat_ws(':', d.id, d.status, d.arrival_detected_at, o.status, o.updated_at,
+           exists (select 1 from public.payment_transactions t where t.order_id = o.id and t.status = 'succeeded')), '|' order by d.id) from public.delivery_assignments d join public.orders o on o.id = d.order_id
         where d.rider_id = p_me and d.status in ('accepted', 'picked_up', 'en_route')),
       -- what waits for a rider, anywhere in town
       (select concat_ws(':', count(*), max(o.updated_at)) from public.orders o where o.status = 'AWAITING_RIDER')));
