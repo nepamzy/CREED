@@ -4,16 +4,21 @@ import { cn } from './cn'
 
 export type OtpStatus = 'idle' | 'checking' | 'ok' | 'bad'
 
-/** The line and ring go from red, through yellow, to green as the code fills up. */
-const hue = (fraction: number) => Math.round(Math.max(0, Math.min(1, fraction)) * 130)
+/** Quiet while it is empty, Creed red while somebody types, green when every digit is there, orange-red when it is refused. */
+const LOOK = {
+  empty: { border: 'border-line-strong', fill: 'bg-line-strong', text: 'text-muted' },
+  typing: { border: 'border-brand-700', fill: 'bg-brand-700', text: 'text-brand-700' },
+  full: { border: 'border-leaf-600', fill: 'bg-leaf-600', text: 'text-leaf-600' },
+  refused: { border: 'border-danger-700', fill: 'bg-danger-700', text: 'text-danger-700' },
+}
 
 /**
  * A code entry made of joined boxes, a colour line under them and a ring beside them.
  *
  * - One real input sits over the boxes, so it does not matter which box you tap first: the digits always go in order, first to
  *   last, and a pasted or auto-filled code fills every box.
- * - The line and ring move from red, through yellow, to green as digits are added. When the code is accepted the ring becomes a
- *   solid green circle with a check mark; when it is refused the boxes shake and everything turns red.
+ * - The line and ring fill up as digits are added and turn green with the last one. When the code is accepted the ring becomes a
+ *   solid green circle with a check mark; when it is refused the boxes shake and everything turns orange-red.
  * - `onComplete` runs once when all digits are there (the page may use it to send the code at once).
  */
 export function OtpCode({
@@ -50,8 +55,8 @@ export function OtpCode({
   if (status !== 'bad' && badFor !== null) setBadFor(null)
   const ok = status === 'ok'
   const bad = status === 'bad' && badFor === value
-  const h = ok ? 130 : bad ? 0 : hue(fraction)
-  const colour = `hsl(${h} 78% ${h > 45 && h < 100 ? 42 : 45}%)`
+  const look =
+    LOOK[bad ? 'refused' : ok || fraction === 1 ? 'full' : fraction > 0 ? 'typing' : 'empty']
 
   const set = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, limit)
@@ -73,9 +78,9 @@ export function OtpCode({
           <div
             className={cn(
               'relative flex overflow-hidden rounded-[var(--radius-card)] border-2 bg-white transition-colors',
+              look.border,
               bad && 'otp-shake',
             )}
-            style={{ borderColor: colour }}
             onClick={() => input.current?.focus()}
           >
             {Array.from({ length: boxes }, (_, i) => {
@@ -125,18 +130,17 @@ export function OtpCode({
             aria-valuenow={Math.min(value.length, length)}
           >
             <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${ok ? 100 : fraction * 100}%`, backgroundColor: colour }}
+              className={cn('h-full rounded-full transition-all duration-300', look.fill)}
+              style={{ width: `${ok ? 100 : fraction * 100}%` }}
             />
           </div>
         </div>
         <div
-          className="grid size-14 shrink-0 place-items-center rounded-full border-4 text-sm font-extrabold transition-colors"
-          style={{
-            borderColor: colour,
-            backgroundColor: ok ? colour : 'transparent',
-            color: ok ? 'white' : colour,
-          }}
+          className={cn(
+            'grid size-14 shrink-0 place-items-center rounded-full border-4 text-sm font-extrabold transition-colors',
+            look.border,
+            ok ? 'bg-leaf-600 text-white' : look.text,
+          )}
           role="status"
           aria-live="polite"
         >

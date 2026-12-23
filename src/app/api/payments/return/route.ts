@@ -24,6 +24,27 @@ export async function GET(req: NextRequest) {
   const { data } = await sb.auth.getUser()
   if (!data.user) return back(`/login?next=${encodeURIComponent('/orders')}`)
   const svc = createSupabaseServiceClient()
+  // A shop paid for a place at the top of the lists: that payment has its own table and its own page.
+  if (reference.startsWith('CRB-')) {
+    const boost = async () =>
+      (
+        await svc
+          .from('boosts')
+          .select('created_by, status')
+          .eq('reference', reference)
+          .maybeSingle()
+      ).data as { created_by: string | null; status: string } | null
+    if ((await boost())?.created_by !== data.user.id) return back('/vendor/promote')
+    if (await rateLimit(`payverify:${data.user.id}`, 300, 20)) {
+      try {
+        const call = verifyToCall(reference, await verifyTransaction(reference))
+        if (call) await applyPaymentEvent(call)
+      } catch (e) {
+        logger.error('payment verify failed', { err: String(e) })
+      }
+    }
+    return back(`/vendor/promote?paid=${(await boost())?.status === 'unpaid' ? '0' : '1'}#top`)
+  }
   // A payment covers one order or several (one checkout with more than one shop): look the reference up as a payment
   // group first, then as a single legacy transaction.
   const { data: grp } = await svc

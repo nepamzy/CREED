@@ -480,7 +480,7 @@ begin
   if not found or v_a.rider_id <> v_actor or v_a.status not in ('accepted', 'picked_up', 'en_route') then return null; end if;
   select * into v_o from public.orders where id = v_a.order_id;
   select * into t from public.order_destinations where order_id = v_a.order_id;
-  select d.phone_cipher, d.full_name into v_cipher, v_name from public.profile_details d where d.user_id = v_o.customer_id;
+  select d.phone_cipher, coalesce(d.full_name, p.display_name) into v_cipher, v_name from public.profiles p left join public.profile_details d on d.user_id = p.id where p.id = v_o.customer_id;
   return jsonb_build_object('phone_cipher', coalesce(t.receiver_phone_cipher, v_cipher), 'name', coalesce(t.receiver_name, v_name), 'clothing_note', v_o.clothing_note,
     'buyer_phone_cipher', case when t.receiver_phone_cipher is not null then v_cipher end, 'buyer_name', case when t.receiver_name is not null then v_name end);
 end $$;
@@ -532,7 +532,7 @@ begin
   v_body := left(o.vendor_name || case when v_from is not null then ' (' || v_from || ')' else '' end || ' to ' || coalesce(o.delivery_point_label, 'the customer')
               || case when o.delivery_by = 'creed' and o.rider_pay_kobo > 0 then '. You earn ' || app_private.naira(o.rider_pay_kobo) || '.' else '.' end, 200);
   for r in select s.rider_id from public.rider_shifts s where s.ended_at is null and app_private.rider_may_take(s.rider_id, o) order by s.started_at limit 60 loop
-    perform app_private.notify(r.rider_id, 'order', 'New delivery', v_body, '/rider/jobs', 'offer:' || new.id::text);
+    perform app_private.notify(r.rider_id, 'order', 'New delivery', v_body, '/rider', 'offer:' || new.id::text);
   end loop;
   return new;
 exception when others then

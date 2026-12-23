@@ -2,10 +2,10 @@
 
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import { notifyApplicationReceived } from '@/server/modules/engagement/dispatch'
-import { revalidatePath } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { z } from 'zod'
+import { normalizePhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
@@ -69,7 +69,7 @@ export async function ackTermsAction(_p: ActionState, fd: FormData): Promise<Act
   const { error } = await sb.rpc('rider_ack_terms', { p_version: text(fd, 'version', 60) })
   if (error) return dbFailed(error)
   revalidatePath('/rider')
-  return done('Thank you. You can now go active.')
+  return done('Thank you. You can start work now.')
 }
 
 export async function goActiveAction(): Promise<ActionState> {
@@ -79,8 +79,7 @@ export async function goActiveAction(): Promise<ActionState> {
   const { error } = await sb.rpc('rider_go_active')
   if (error) return dbFailed(error)
   revalidatePath('/rider')
-  revalidatePath('/rider/jobs')
-  return done('You are active. Location is shared only while you carry an accepted delivery.')
+  return done('You are working. We ring when there is a delivery for you.')
 }
 
 export async function goInactiveAction(): Promise<ActionState> {
@@ -90,12 +89,11 @@ export async function goInactiveAction(): Promise<ActionState> {
   const { data, error } = await sb.rpc('rider_go_inactive')
   if (error) return dbFailed(error)
   revalidatePath('/rider')
-  revalidatePath('/rider/jobs')
   const n = (data as { released: number }).released
   return done(
     n > 0
-      ? `You are off duty. ${n} accepted delivery(ies) were returned to the pool.`
-      : 'You are off duty. Location sharing is off.',
+      ? `You stopped working. ${n === 1 ? 'The delivery you had not collected goes' : `The ${n} deliveries you had not collected go`} to other riders.`
+      : 'You stopped working. Rest well.',
   )
 }
 
@@ -109,8 +107,8 @@ export async function acceptOfferAction(_p: ActionState, fd: FormData): Promise<
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('rider_accept_order', { p_order: orderId })
   if (error) return dbFailed(error)
-  revalidatePath('/rider/jobs')
-  return done('Delivery accepted.')
+  revalidatePath('/rider')
+  return done('It is yours. Go to the shop and collect it.')
 }
 
 export async function startRouteAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -121,8 +119,8 @@ export async function startRouteAction(_p: ActionState, fd: FormData): Promise<A
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('rider_start_route', { p_assignment: id })
   if (error) return dbFailed(error)
-  revalidatePath('/rider/jobs')
-  return done('On your way. Keep this screen open so your location can be shared.')
+  revalidatePath('/rider')
+  return done('Safe trip. Keep Creed open, so the customer can see you coming.')
 }
 
 /** "I have arrived": the rider marks arrival instead of waiting for the GPS; the hand-over (signatures or QR code) opens straight away. */
@@ -136,8 +134,46 @@ export async function arrivedAction(_p: ActionState, fd: FormData): Promise<Acti
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('rider_tap_arrived', { p_assignment: id })
   if (error) return dbFailed(error)
-  revalidatePath('/rider/jobs')
-  return done('Marked as arrived. Now hand the order over.')
+  revalidatePath('/rider')
+  return done('The customer knows you are there.')
+}
+
+/** Hands a delivery back that the rider has not collected yet, so another rider can take it. */
+export async function giveBackAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const id = text(fd, 'assignmentId', 40)
+  if (!uuid.safeParse(id).success) return failed('That delivery was not found.')
+  const g = await gate(RIDER)
+  if ('state' in g) return g.state
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('rider_give_back', {
+    p_assignment: id,
+    p_reason: text(fd, 'reason', 40),
+  })
+  if (error) return dbFailed(error, 'You cannot give this delivery back any more.')
+  revalidatePath('/rider')
+  return done('Given back. Another rider can take it now.')
+}
+
+/** What the rider rides, its plate, their area and their phone number. */
+export async function saveRiderDetailsAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(RIDER)
+  if ('state' in g) return g.state
+  const r = parseRiderDetails(fd, await listAreas())
+  if (!r.ok) return failed(r.error, r.field)
+  const phone = normalizePhone(text(fd, 'phone', 30))
+  if (!phone) return failed('Enter a phone number shops can call.', 'phone')
+  if (!(await rateLimit(`riderdetails:${g.who.userId}`, 3600, 20)))
+    return failed('Too many changes. Please try again later.')
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('rider_save_details', {
+    p_phone: phone,
+    p_vehicle_type: r.rider.vehicle,
+    p_plate: r.rider.plate,
+    p_area: r.rider.areaId,
+  })
+  if (error) return dbFailed(error, 'We could not save that. Please try again.')
+  refresh()
+  return done('Saved')
 }
 
 const REASONS = [
@@ -150,7 +186,8 @@ const REASONS = [
 export async function reportIssueAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const id = text(fd, 'assignmentId', 40)
   const reason = text(fd, 'reason', 40)
-  if (!uuid.safeParse(id).success || !REASONS.includes(reason)) return failed('Choose a reason.')
+  if (!uuid.safeParse(id).success) return failed('That delivery was not found.')
+  if (!REASONS.includes(reason)) return failed('Choose what is wrong.', 'reason')
   const g = await gate(RIDER)
   if ('state' in g) return g.state
   if (!(await rateLimit(`issue:${g.who.userId}`, 600, 20)))
@@ -162,11 +199,7 @@ export async function reportIssueAction(_p: ActionState, fd: FormData): Promise<
     p_note: text(fd, 'note', 300) || null,
   })
   if (error) return dbFailed(error)
-  return done(
-    reason === 'gps_issue'
-      ? 'Reported to support. This does not mark you as arrived; keep going and support will follow up.'
-      : 'Reported to support. Nothing happens to your account because of a report.',
-  )
+  return done('We have it and will call you if we need to. Carry on if you can.')
 }
 
 export type LocationResult = { accepted: boolean; reason?: string }
@@ -210,7 +243,7 @@ export async function postLocationAction(input: {
       reason: /tracking_not_active/.test(error.message) ? 'tracking_not_active' : 'error',
     }
   const r = data as { accepted: boolean; reason?: string }
-  if (r.accepted) revalidatePath('/rider/jobs')
+  if (r.accepted) revalidatePath('/rider')
   return { accepted: r.accepted, reason: r.reason }
 }
 
@@ -240,7 +273,7 @@ export async function confirmPickupScanAction(_p: ActionState, fd: FormData): Pr
   const g = await gate(RIDER)
   if ('state' in g) return g.state
   const token = text(fd, 'token', 20)
-  if (!token) return failed('Scan the shop’s QR code or type its code.')
+  if (!token) return failed('Scan the shop’s code or type it.', 'token')
   if (!(await rateLimit(`pickupscan:${g.who.userId}`, 600, 12)))
     return failed('Too many tries. Please wait a few minutes, then ask the shop for a new code.')
   const sb = await createSupabaseServerClient()
@@ -256,9 +289,9 @@ export async function confirmPickupScanAction(_p: ActionState, fd: FormData): Pr
     }
     return failed(msg[r.reason ?? ''] ?? 'That code is not valid.')
   }
-  revalidatePath('/rider/jobs')
+  revalidatePath('/rider')
   revalidatePath('/vendor/handover')
-  return done(`Collected ${r.order_number ?? 'the order'}. Now start your route.`)
+  return done('You have the parcel. Start the trip when you leave.')
 }
 
 /** A signed-in person who is not yet a rider joins a shop with its rider code (6 digits, good for 10 minutes, works once). */

@@ -1,5 +1,5 @@
 'use client'
-import { WhatsAppLogo } from '@/components/domain/whatsapp'
+import { WhatsAppLogo } from '@/components/domain/whatsapp-logo'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
 import { useToast } from '@/components/ui/toast'

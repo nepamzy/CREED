@@ -1,185 +1,155 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
+import Form from 'next/form'
 import Link from 'next/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
-import { AssignRiderForm } from '@/components/domain/assign-rider-form'
-import { VendorOrderActions } from '@/components/domain/vendor-order-actions'
-import { OrderStatusPill } from '@/components/domain/order-status'
+import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
-import { Money } from '@/components/ui/money'
-import { EmptyState } from '@/components/ui/states'
-import { Table, Td } from '@/components/ui/table'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
+import { cn } from '@/components/ui/cn'
+import { control } from '@/components/ui/fields'
+import { Icon } from '@/components/ui/icons'
 import { Pager } from '@/components/ui/pager'
-import {
-  customerNamesFor,
-  listItemsForOrders,
-  listOrders,
-  listOrdersPage,
-  type OrderRow,
-} from '@/server/modules/orders-and-state-machine/queries'
-import {
-  getMyVendor,
-  listRiderTeam,
-  type RiderTeamMember,
-} from '@/server/modules/vendors-and-catalogue/vendor-queries'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { OrderCard } from '@/components/vendor/order-card'
+import { NewOrderChime } from '@/components/vendor/order-steps'
+import { SHOP_GROUPS, shopStage } from '@/lib/shop-order'
+import { getDestination, type Destination } from '@/server/modules/orders-and-state-machine/queries'
+import { shopOrders, type ShopOrder } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { getMyVendor, listRiderTeam } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
-export const metadata: Metadata = { title: 'Vendor orders' }
-
-function OrdersTable({
-  caption,
-  orders,
-  items,
-  riders,
-  names,
-}: {
-  caption: string
-  names: Map<string, string>
-  orders: OrderRow[]
-  items: Awaited<ReturnType<typeof listItemsForOrders>>
-  riders: RiderTeamMember[]
-}) {
-  return (
-    <Table
-      caption={caption}
-      head={['Order', 'Customer', 'Type', 'Items', 'Placed', 'Status', 'Next step']}
-    >
-      {orders.map((o) => (
-        <tr key={o.id}>
-          <Td>
-            <span className="font-semibold">{o.order_number}</span>
-          </Td>
-          <Td>
-            <span className="text-base font-extrabold text-plum-900">
-              {names.get(o.customer_id) ?? 'Customer'}
-            </span>
-          </Td>
-          <Td>{o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup'}</Td>
-          <Td>
-            <ul className="space-y-0.5 text-sm">
-              {(items.get(o.id) ?? []).map((i) => (
-                <li key={i.id}>
-                  {i.quantity} × {i.product_name}
-                  {i.options.length > 0 && ` (${i.options.map((x) => x.name).join(', ')})`}
-                </li>
-              ))}
-            </ul>
-            <Money kobo={o.items_total_kobo} className="font-semibold" />
-          </Td>
-          <Td>{lagosDateTime(o.created_at)}</Td>
-          <Td>
-            <OrderStatusPill code={o.status} atDoor={o.payment_timing === 'on_delivery'} />
-            {!['PENDING_PAYMENT', 'CANCELLED'].includes(o.status) &&
-              (o.payment_timing === 'on_delivery' ? (
-                <p className="mt-1 text-xs font-semibold text-warning-700">
-                  Customer pays when they receive it
-                </p>
-              ) : (
-                <p className="mt-1 text-xs font-semibold text-success-700">✓ Payment confirmed</p>
-              ))}
-          </Td>
-          <Td>
-            <VendorOrderActions orderId={o.id} status={o.status} />
-            {o.fulfilment === 'delivery' && ['READY', 'AWAITING_RIDER'].includes(o.status) && (
-              <AssignRiderForm orderId={o.id} riders={riders} current={o.assigned_rider_id} />
-            )}
-          </Td>
-        </tr>
-      ))}
-    </Table>
-  )
-}
+export const metadata: Metadata = { title: 'Orders' }
 
 /**
- * Unfinished orders are always listed (oldest first, however many newer orders exist), so a busy shop can never lose an order
- * that still needs action. Finished orders follow, newest first, a page at a time.
+ * Unfinished orders are all on one page, the oldest first, so a busy shop can never lose one that still needs something.
+ * Finished orders are on the second tab, a page at a time.
  */
-export default async function VendorOrders({
+export default async function ShopOrders({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>
+  searchParams: Promise<{ view?: string; page?: string; q?: string }>
 }) {
-  const n = Number((await searchParams).page)
-  const page = Number.isInteger(n) && n >= 1 ? n : 1
+  const p = await searchParams
+  const view = p.view === 'done' ? 'done' : 'open'
+  const q = String(p.q ?? '').slice(0, 60)
+  const n = Number(p.page)
+  const page = view === 'done' && Number.isInteger(n) && n >= 1 ? n : 1
   const vendor = await getMyVendor()
-  const open = vendor
-    ? await listOrders({ vendorId: vendor.id, finished: false, oldestFirst: true, limit: 200 })
-    : []
-  const done = vendor
-    ? await listOrdersPage({ vendorId: vendor.id, finished: true, page, pageSize: 25 })
-    : { orders: [] as OrderRow[], hasMore: false }
-  const riders = vendor ? await listRiderTeam(vendor.id) : []
-  const items = await listItemsForOrders([...open, ...done.orders].map((o) => o.id))
-  const names = await customerNamesFor([...open, ...done.orders].map((o) => o.customer_id))
+  const [found, riders] = await Promise.all([
+    vendor ? shopOrders(vendor.id, view, page, q) : null,
+    vendor ? listRiderTeam(vendor.id) : [],
+  ])
+  const rows = found?.rows ?? []
+  // the full address is only for a shop that delivers itself, and only while the order is on its way
+  const own = rows.filter((o) => view === 'open' && o.delivery_by === 'shop' && o.area)
+  const places = new Map<string, Destination | null>(
+    await Promise.all(own.map(async (o) => [o.id, await getDestination(o.id)] as const)),
+  )
+  const card = (o: ShopOrder) => (
+    <OrderCard key={o.id} o={o} riders={riders} to={places.get(o.id) ?? null} />
+  )
+  const groups = SHOP_GROUPS.map((g) => ({
+    ...g,
+    rows: rows.filter((o) => shopStage(o).group === g.id),
+  })).filter((g) => g.rows.length > 0)
   return (
     <>
-      <AutoRefresh everySeconds={15} />
-      <PageHeader
-        breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Orders' }]}
-        title="Orders"
-        subtitle="Paid orders are already confirmed by Paystack. Accept or decline, then mark ready."
-      />
-      <MetricGrid>
-        <MetricCard
-          label="Needs your attention"
-          value={open.length}
-          icon="clipboard"
-          accent="gold"
-        />
-        <MetricCard
-          label="Finished on this page"
-          value={done.orders.length}
-          note="Completed, cancelled or unpaid"
-          icon="check-circle"
-          accent="success"
-        />
-      </MetricGrid>
-      {open.length === 0 && done.orders.length === 0 && page === 1 ? (
-        <EmptyState title="No orders yet">New orders will appear here.</EmptyState>
-      ) : (
-        <div className="space-y-8">
-          {page === 1 && (
-            <section aria-labelledby="open-orders">
-              <h2 id="open-orders" className="mb-2 text-lg font-bold">
-                Needs your attention ({open.length})
-              </h2>
-              {open.length === 0 ? (
-                <p className="text-muted">Nothing is waiting for you.</p>
-              ) : (
-                <OrdersTable
-                  caption="Unfinished orders for your shop"
-                  orders={open}
-                  names={names}
-                  items={items}
-                  riders={riders}
-                />
-              )}
-            </section>
-          )}
-          <section aria-labelledby="done-orders">
-            <h2 id="done-orders" className="mb-2 text-lg font-bold">
-              Finished and unpaid orders
-            </h2>
-            {done.orders.length === 0 ? (
-              <p className="text-muted">Nothing here yet.</p>
-            ) : (
-              <OrdersTable
-                caption="Finished orders for your shop"
-                orders={done.orders}
-                names={names}
-                items={items}
-                riders={riders}
-              />
-            )}
-            <Pager basePath="/vendor/orders" page={page} hasMore={done.hasMore} />
-          </section>
-        </div>
+      {view === 'open' && <AutoRefresh everySeconds={15} />}
+      {view === 'open' && !q && (
+        <NewOrderChime ids={rows.filter((o) => shopStage(o).group === 'new').map((o) => o.id)} />
       )}
-      <p className="mt-3 text-xs text-muted">
-        <Link href="/vendor" className="underline">
-          Back to dashboard
-        </Link>
-      </p>
+      <PageHeader title="Orders" />
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Which orders" className="flex rounded-full bg-neutral-100 p-1">
+          {(
+            [
+              ['open', 'To do', '/vendor/orders'],
+              ['done', 'Finished', '/vendor/orders?view=done'],
+            ] as const
+          ).map(([id, label, href]) => (
+            <Link
+              key={id}
+              href={href}
+              aria-current={view === id ? 'page' : undefined}
+              className={cn(
+                'inline-flex min-h-11 items-center rounded-full px-5 font-bold',
+                view === id ? 'bg-card text-brand-700 inset-ring inset-ring-line' : 'text-muted',
+              )}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+        <Form action="/vendor/orders" className="flex min-w-0 grow gap-2 sm:max-w-sm">
+          {view === 'done' && <input type="hidden" name="view" value="done" />}
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            aria-label="Search your orders"
+            placeholder="Order number or item"
+            className={cn(control, 'min-h-12 py-2')}
+          />
+          <button
+            type="submit"
+            aria-label="Search"
+            className="grid size-12 shrink-0 place-items-center rounded-[var(--radius-control)] bg-brand-700 text-white hover:bg-brand-800"
+          >
+            <Icon name="search" size={22} />
+          </button>
+        </Form>
+      </div>
+
+      {!found ? (
+        <ErrorState title="We could not load your orders">Reload the page in a moment.</ErrorState>
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon="clipboard"
+          title={
+            q
+              ? `Nothing found for “${q}”`
+              : view === 'open'
+                ? 'Nothing to do'
+                : 'No finished orders yet'
+          }
+          action={
+            q ? (
+              <ButtonLink href={view === 'done' ? '/vendor/orders?view=done' : '/vendor/orders'}>
+                Show all orders
+              </ButtonLink>
+            ) : (
+              <ButtonLink href="/vendor/promote">Bring customers in</ButtonLink>
+            )
+          }
+        >
+          {q
+            ? 'Check the number, or search for the name of the item.'
+            : 'New orders appear here by themselves, with a sound. Share your shop to get the next one.'}
+        </EmptyState>
+      ) : view === 'open' ? (
+        <div className="space-y-9">
+          {groups.map((g) => (
+            <section key={g.id} aria-labelledby={`g-${g.id}`}>
+              <h2 id={`g-${g.id}`} className="mb-3 text-xl font-bold">
+                {g.title} <span className="nums text-muted">{g.rows.length}</span>
+              </h2>
+              <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+                {g.rows.map(card)}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <>
+          <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+            {rows.map(card)}
+          </div>
+          <Pager
+            basePath="/vendor/orders"
+            page={page}
+            hasMore={found.more}
+            params={{ view: 'done', ...(q ? { q } : {}) }}
+          />
+        </>
+      )}
     </>
   )
 }

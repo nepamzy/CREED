@@ -136,7 +136,7 @@ export function PhoneSettings({ publicKey }: { publicKey: string | null }) {
       <Card className="space-y-2">
         <h2 className="text-lg font-bold">Location</h2>
         <p className="text-muted">
-          Riders and shops show each other where they are. Customers use it to put their house on
+          Riders are on the map while they bring an order. Customers use it to put their house on
           the map.
         </p>
         {perm === 'granted' ? (

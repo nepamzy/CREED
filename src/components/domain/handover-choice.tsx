@@ -1,21 +1,22 @@
 'use client'
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { cn } from '@/components/ui/cn'
 import { Icon, type IconName } from '@/components/ui/icons'
 
 /** Two ways to say "I have it": sign on the other person's phone, or let one phone scan the other. */
 export function HandoverChoice({ sign, children }: { sign: ReactNode; children: ReactNode }) {
   const [mode, setMode] = useState<'sign' | 'qr'>('sign')
+  const own = useId()
   const tab = (id: typeof mode, icon: IconName, label: string) => (
     <button
       type="button"
       role="tab"
-      id={`handover-${id}`}
+      id={`${own}${id}`}
       aria-selected={mode === id}
-      aria-controls={`handover-${id}-panel`}
+      aria-controls={mode === id ? `${own}${id}-panel` : undefined}
       onClick={() => setMode(id)}
       className={cn(
-        'flex min-h-13 flex-1 items-center justify-center gap-2 rounded-[0.8rem] px-3 font-bold',
+        'flex min-h-13 flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-[0.8rem] px-2.5 font-bold',
         mode === id ? 'bg-white text-brand-700 shadow-[0_1px_4px_rgb(42_15_28/0.14)]' : 'text-ink',
       )}
     >
@@ -34,8 +35,8 @@ export function HandoverChoice({ sign, children }: { sign: ReactNode; children: 
       </div>
       <div
         role="tabpanel"
-        id={`handover-${mode}-panel`}
-        aria-labelledby={`handover-${mode}`}
+        id={`${own}${mode}-panel`}
+        aria-labelledby={`${own}${mode}`}
         className="pt-4"
       >
         {mode === 'sign' ? sign : children}

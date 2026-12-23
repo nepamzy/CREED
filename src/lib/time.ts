@@ -51,3 +51,25 @@ export const reportWindowEnd = (from: string | number | Date): Date => {
     Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate() + 1) - hour,
   )
 }
+
+/** "just now", "12 min", "2 h 5 min", "3 days": how long something has been waiting. */
+export function since(v: string | number | Date, now: number = Date.now()): string {
+  const min = Math.max(0, Math.floor((now - asDate(v).getTime()) / 60_000))
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`
+  const d = Math.floor(h / 24)
+  return `${d} ${d === 1 ? 'day' : 'days'}`
+}
+
+/** Tue 16 Dec */
+export const lagosDay = (v: string | number | Date) =>
+  new Intl.DateTimeFormat('en-GB', {
+    timeZone: ZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+    .format(asDate(v))
+    .replace(',', '')

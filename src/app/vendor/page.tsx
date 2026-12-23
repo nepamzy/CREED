@@ -1,238 +1,317 @@
-import { lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { OrderStatusPill } from '@/components/domain/order-status'
-import { Badge } from '@/components/ui/badge'
-import { BarChart } from '@/components/ui/bar-chart'
-import { Button, ButtonLink } from '@/components/ui/button'
-import { Card, PageHeader } from '@/components/ui/card'
-import { DataTable } from '@/components/ui/data-table'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
-import { Money } from '@/components/ui/money'
+import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { ProductImage } from '@/components/shop/photo'
+import { ButtonLink } from '@/components/ui/button'
+import { Icon, type IconName } from '@/components/ui/icons'
 import { Section } from '@/components/ui/section'
-import { EmptyState } from '@/components/ui/states'
-import { vendorReviews } from '@/server/modules/engagement/queries'
-import { listOrders } from '@/server/modules/orders-and-state-machine/queries'
-import { vendorSettlement } from '@/server/modules/settlement/queries'
-import { setClosedAction } from '@/server/modules/vendors-and-catalogue/actions'
-import {
-  getMyVendor,
-  getShop,
-  listProducts,
-} from '@/server/modules/vendors-and-catalogue/vendor-queries'
+import { ErrorState } from '@/components/ui/states'
+import { OpenSwitch } from '@/components/vendor/open-switch'
+import { TodayPanel } from '@/components/vendor/today-panel'
+import { formatNaira } from '@/lib/money'
+import { opensAt, stars } from '@/lib/shop-text'
+import { lagosDay, since } from '@/lib/time'
+import { shopHome, type ShopHome } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
-export const metadata: Metadata = { title: 'Vendor dashboard' }
+export const metadata: Metadata = { title: 'Shop' }
 
-/** Orders that need the shop to do something right now. */
-const NEEDS_ACTION = ['PAID', 'VENDOR_REVIEW']
-const IN_KITCHEN = ['ACCEPTED', 'PREPARING']
-const READY = ['READY', 'PICKUP_AWAITING_HANDOVER', 'AWAITING_RIDER']
-/** Not real sales: never paid, or cancelled. */
-const NOT_SALES = ['PENDING_PAYMENT', 'CANCELLED']
+type Step = { href: string; icon: IconName; title: string; text: string }
+const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`
 
-const dayKey = (d: Date) => d.toISOString().slice(0, 10)
-
-export default async function VendorHome() {
-  const vendor = await getMyVendor()
-  if (!vendor)
-    return (
-      <EmptyState title="No vendor account yet">
-        You have the vendor role but no shop is linked to this account. Contact support.
-      </EmptyState>
-    )
-  const [orders, products, shop, settlement, reviews] = await Promise.all([
-    listOrders({ vendorId: vendor.id, limit: 1000 }),
-    listProducts(vendor.id),
-    getShop(vendor.id),
-    vendorSettlement(vendor.id),
-    vendorReviews(vendor.slug),
-  ])
-  const closed = shop.vendor?.temporarily_closed ?? false
-  const approved = vendor.status === 'approved'
-
-  const today = dayKey(new Date())
-  const sales = orders.filter((o) => !NOT_SALES.includes(o.status))
-  const todays = sales.filter((o) => dayKey(new Date(o.created_at)) === today)
-  const count = (codes: string[]) => orders.filter((o) => codes.includes(o.status)).length
-
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date()
-    d.setUTCDate(d.getUTCDate() - (13 - i))
-    return d
-  })
-  const chart = days.map((d) => ({
-    label: d.toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }),
-    value: sales.filter((o) => dayKey(new Date(o.created_at)) === dayKey(d)).length,
-  }))
-  const sevenDaysAgo = days[7]!.getTime()
-  const lastSevenSales = sales
-    .filter((o) => sevenDaysAgo <= new Date(o.created_at).getTime())
-    .reduce((n, o) => n + o.items_total_kobo, 0)
-  const unavailable = products.filter((p) => !p.is_available).length
-
-  const queues: [string, number, string][] = [
-    ['New paid orders to accept', count(NEEDS_ACTION), '/vendor/orders'],
-    ['Being prepared', count(IN_KITCHEN), '/vendor/orders'],
-    ['Ready for collection or a rider', count(READY), '/vendor/handover'],
-    ['Return requests', count(['RETURN_REQUESTED', 'RETURN_IN_PROGRESS']), '/vendor/returns'],
+function waiting(t: ShopHome['todo']): Step[] {
+  const list: (Step | false)[] = [
+    t.new > 0 && {
+      href: '/vendor/orders',
+      icon: 'bell',
+      title: many(t.new, 'new order', 'new orders'),
+      text: t.waiting_since
+        ? `Accept it. The customer has waited ${since(t.waiting_since)}.`
+        : 'Accept or decline.',
+    },
+    t.preparing > 0 && {
+      href: '/vendor/orders',
+      icon: 'package',
+      title: `${many(t.preparing, 'order', 'orders')} to pack`,
+      text: 'Tap “Ready” when it is packed.',
+    },
+    t.riders > 0 && {
+      href: '/vendor/handover',
+      icon: 'bike',
+      title: `${many(t.riders, 'rider is', 'riders are')} coming to collect`,
+      text: 'Give the parcel only to the rider with the right name.',
+    },
+    t.pickups > 0 && {
+      href: '/vendor/handover',
+      icon: 'check-circle',
+      title: `${many(t.pickups, 'customer', 'customers')} will collect`,
+      text: 'They show a code and sign for it.',
+    },
+    t.returns > 0 && {
+      href: '/vendor/returns',
+      icon: 'return',
+      title: `${many(t.returns, 'item is', 'items are')} coming back`,
+      text: 'Confirm it when it arrives.',
+    },
   ]
+  return list.filter((s): s is Step => Boolean(s))
+}
 
+function nextSteps(h: ShopHome): Step[] {
+  const s = h.setup
+  const owner = h.shop.role === 'owner'
+  const list: (Step | false)[] = [
+    s.items === 0 && {
+      href: '/vendor/catalogue/quick-add',
+      icon: 'plus',
+      title: 'Put your first items on sale',
+      text: 'Type your prices next to what you sell in our list, or add your own photos.',
+    },
+    s.items > 0 &&
+      s.items < 8 && {
+        href: '/vendor/catalogue/new',
+        icon: 'plus',
+        title: 'Add more items',
+        text: `You have ${s.items}. Every item is one more way to be found in the search.`,
+      },
+    s.without_photo > 0 && {
+      href: '/vendor/catalogue?show=photo',
+      icon: 'camera',
+      title: `Add a photo to ${many(s.without_photo, 'item', 'items')}`,
+      text: 'People buy what they can see.',
+    },
+    owner &&
+      !s.bank && {
+        href: '/vendor/earnings#bank',
+        icon: 'bank',
+        title: 'Add your bank account',
+        text: 'We need it to pay you.',
+      },
+    owner &&
+      !s.hours && {
+        href: '/vendor/profile#hours',
+        icon: 'clock',
+        title: 'Say when you are open',
+        text: 'Without opening hours your shop shows as closed.',
+      },
+    owner &&
+      !s.pin && {
+        href: '/vendor/profile#place',
+        icon: 'pin',
+        title: 'Put your shop on the map',
+        text: 'Riders find you, and customers get a fair delivery price.',
+      },
+    owner &&
+      !s.banner && {
+        href: '/vendor/profile#banner',
+        icon: 'store',
+        title: 'Add a picture of your shop',
+        text: 'It stands on top of your page and in the list of shops.',
+      },
+    s.items > 0 &&
+      s.deals === 0 && {
+        href: '/vendor/catalogue',
+        icon: 'tag',
+        title: 'Put one item on deal',
+        text: 'It gets a tag, a clock and a place on the deals page.',
+      },
+    owner &&
+      s.items > 0 &&
+      s.codes === 0 && {
+        href: '/vendor/promote#codes',
+        icon: 'ticket',
+        title: 'Make a promo code',
+        text: 'Give it to your WhatsApp group and see how much it brings in.',
+      },
+    s.items > 0 && {
+      href: '/vendor/promote#status',
+      icon: 'share',
+      title: 'Post your shop on your Status',
+      text: 'We draw the picture for you, with your items and prices on it.',
+    },
+  ]
+  return list.filter((x): x is Step => Boolean(x))
+}
+
+const Steps = ({ items, strong }: { items: Step[]; strong?: boolean }) => (
+  <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+    {items.map((s) => (
+      <li key={s.title} className="border-line not-first:border-t">
+        <Link href={s.href} className="flex items-center gap-3.5 px-4 py-3.5 hover:bg-surface">
+          <span
+            className={
+              strong
+                ? 'grid size-11 shrink-0 place-items-center rounded-full bg-brand-700 text-white'
+                : 'grid size-11 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-700'
+            }
+          >
+            <Icon name={s.icon} size={22} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-bold">{s.title}</span>
+            <span className="block text-muted">{s.text}</span>
+          </span>
+          <Icon name="chevron-right" size={20} className="shrink-0 text-muted" />
+        </Link>
+      </li>
+    ))}
+  </ul>
+)
+
+const Things = ({
+  rows,
+}: {
+  rows: { id: string; name: string; photo: number | null; text: string }[]
+}) => (
+  <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+    {rows.map((r) => (
+      <li key={r.id} className="border-line not-first:border-t">
+        <Link
+          href={`/vendor/catalogue/${r.id}`}
+          className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-surface"
+        >
+          <span className="size-13 shrink-0 overflow-hidden rounded-xl">
+            <ProductImage id={r.id} photo={r.photo} sizes="52px" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-bold">{r.name}</span>
+            <span className="nums block text-sm text-muted">{r.text}</span>
+          </span>
+        </Link>
+      </li>
+    ))}
+  </ul>
+)
+
+export default async function ShopHomePage() {
+  const vendor = await getMyVendor()
+  const h = vendor ? await shopHome(vendor.id) : null
+  if (!vendor || !h)
+    return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
+  const todo = waiting(h.todo)
+  const steps = nextSteps(h).slice(0, 4)
+  const live = h.shop.status === 'approved'
   return (
     <>
-      <PageHeader
-        title={vendor.name}
-        subtitle="Your shop at a glance. Every figure comes from your real orders."
-        actions={
-          <>
-            <Badge tone={approved ? 'success' : vendor.status === 'pending' ? 'warning' : 'danger'}>
-              {approved
-                ? 'Approved'
-                : vendor.status === 'pending'
-                  ? 'Waiting for approval'
-                  : 'Suspended'}
-            </Badge>
-            <ButtonLink href="/vendor/catalogue/new" variant="fresh">
-              Add an item
-            </ButtonLink>
-          </>
-        }
+      <AutoRefresh everySeconds={30} />
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-extrabold [overflow-wrap:anywhere] sm:text-3xl">
+            {h.shop.name}
+          </h1>
+          <p className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
+            {live && (
+              <span>
+                {h.shop.paused
+                  ? 'Paused, nobody can order'
+                  : h.shop.open_now
+                    ? 'Open now'
+                    : opensAt(h.shop.opens_at)}
+              </span>
+            )}
+            {h.shop.rating_count > 0 && (
+              <Link
+                href="/vendor/reviews"
+                className="inline-flex items-center gap-1 hover:underline"
+              >
+                <Icon name="star" size={16} className="text-star" fill="currentColor" />
+                {stars(h.shop.rating_tenths ?? 0)} from {h.shop.rating_count}
+              </Link>
+            )}
+            {h.shop.followers > 0 && (
+              <span>{many(h.shop.followers, 'person follows', 'people follow')} you</span>
+            )}
+          </p>
+        </div>
+        {live && <OpenSwitch paused={h.shop.paused} />}
+      </header>
+
+      <TodayPanel
+        days={h.by_day.map((d) => ({ ...d, label: lagosDay(d.day) }))}
+        week={h.week.sales_kobo}
+        before={h.week_before.sales_kobo}
       />
 
-      <MetricGrid>
-        <MetricCard
-          label="Orders today"
-          value={todays.length}
-          note={`${sales.length} paid orders in total`}
-          icon="package"
-        />
-        <MetricCard
-          label="Waiting for you"
-          value={<span data-testid="paid-count">{count(NEEDS_ACTION)}</span>}
-          note="Paid orders to accept"
-          icon="clipboard"
-          accent="gold"
-          href="/vendor/orders"
-        />
-        <MetricCard
-          label="Sales, last 7 days"
-          value={<Money kobo={lastSevenSales} />}
-          note="Product value before commission"
-          icon="chart"
-          accent="success"
-        />
-        <MetricCard
-          label="Calculated amount due"
-          value={<Money kobo={settlement?.finalised.payable_kobo ?? 0} />}
-          note="Completed orders after commission. Nothing is paid out yet."
-          icon="coins"
-          href="/vendor/earnings"
-        />
-      </MetricGrid>
-
-      <div className="mb-8 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <Card>
-          <h2 className="mb-2 text-lg font-extrabold text-plum-900">Orders, last 14 days</h2>
-          <BarChart data={chart} label="Paid orders per day, last 14 days" />
-        </Card>
-        <Card className="space-y-3">
-          <h2 className="text-lg font-extrabold text-plum-900">Shop status</h2>
-          <p>
-            {vendor.status === 'pending'
-              ? 'Your shop is waiting for final approval. Customers cannot see it or order yet.'
-              : !approved
-                ? 'Your shop is suspended. Customers cannot order.'
-                : closed
-                  ? 'You have paused orders. Customers can see your shop but cannot order.'
-                  : 'You are taking orders during your opening hours.'}
-          </p>
-          <form action={setClosedAction} className="space-y-2">
-            <input type="hidden" name="vendorId" value={vendor.id} />
-            <input type="hidden" name="closed" value={closed ? '0' : '1'} />
-            <Button type="submit" variant="secondary" disabled={!approved}>
-              {closed ? 'Resume orders' : 'Pause orders'}
-            </Button>
-            <p className="text-sm text-muted">
-              {closed
-                ? 'Customers will be able to order again during your opening hours.'
-                : 'Customers cannot start new orders until you resume. Orders already paid are not affected.'}
+      <div className="mt-8 grid items-start gap-x-8 lg:grid-cols-2">
+        <Section title="Needs you now" id="todo">
+          {todo.length > 0 ? (
+            <Steps items={todo} strong />
+          ) : (
+            <p className="flex items-center gap-3 rounded-[1.35rem] border border-line bg-card px-4 py-4">
+              <Icon name="check-circle" size={26} className="text-leaf-600" />
+              Nothing is waiting for you.
             </p>
-          </form>
-          <p className="text-sm text-muted">
-            {products.length} {products.length === 1 ? 'item' : 'items'} on your menu
-            {unavailable > 0 ? `, ${unavailable} marked unavailable` : ''}.{' '}
-            <Link className="font-semibold text-brand-700 underline" href="/vendor/catalogue">
-              Manage catalogue
-            </Link>
-          </p>
-          <p className="text-sm text-muted">
-            {reviews && reviews.count > 0
-              ? `Customer rating ${((reviews.average_tenths ?? 0) / 10).toFixed(1)} out of 5 from ${reviews.count} review${reviews.count === 1 ? '' : 's'}. `
-              : 'No customer reviews yet. '}
-            <Link className="font-semibold text-brand-700 underline" href="/vendor/reviews">
-              See reviews
-            </Link>
-          </p>
-        </Card>
+          )}
+          <Link
+            href="/vendor/earnings"
+            className="mt-4 flex items-center justify-between gap-4 rounded-[1.35rem] bg-cuke-100 px-5 py-4 hover:bg-cuke-200"
+          >
+            <span>
+              <span className="block font-semibold">To be paid to you</span>
+              <span className="display nums block text-2xl font-extrabold">
+                {formatNaira(h.balance_kobo)}
+              </span>
+            </span>
+            <Icon name="chevron-right" size={22} className="shrink-0" />
+          </Link>
+        </Section>
+        <Section title="Sell more" id="more">
+          <Steps items={steps} />
+        </Section>
       </div>
 
-      <Section
-        title="Needs attention"
-        description="The work that is waiting for your shop."
-        id="queues"
-      >
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {queues.map(([label, n, href]) => (
-            <li key={label}>
-              <Link
-                href={href}
-                className="flex items-center justify-between gap-3 rounded-[var(--radius-card)] border border-line bg-card p-4 shadow-[var(--shadow-card)] hover:shadow-[var(--shadow-pop)]"
-              >
-                <span className="text-sm font-semibold text-muted">{label}</span>
-                <span
-                  className={`text-2xl font-extrabold ${n > 0 ? 'text-plum-900' : 'text-muted'}`}
+      <div className="grid items-start gap-x-8 lg:grid-cols-2">
+        {h.best.length > 0 && (
+          <Section title="Best sellers, last 30 days" id="best">
+            <Things
+              rows={h.best.map((b) => ({
+                ...b,
+                text: `${b.pieces} sold for ${formatNaira(b.sales_kobo)}`,
+              }))}
+            />
+          </Section>
+        )}
+        {h.low.length > 0 && (
+          <Section title="Running low" id="low">
+            <Things
+              rows={h.low.map((l) => ({
+                ...l,
+                text: l.left === 0 ? 'Sold out' : `Only ${l.left} left`,
+              }))}
+            />
+          </Section>
+        )}
+        {h.wanted.length > 0 && (
+          <Section
+            title="People looked for this"
+            id="wanted"
+            description="They searched on Creed and found nothing. Do you have it?"
+          >
+            <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+              {h.wanted.map((w) => (
+                <li
+                  key={w.words}
+                  className="flex items-center justify-between gap-3 border-line px-4 py-3 not-first:border-t"
                 >
-                  {n}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Section>
-
-      <Section
-        title="Recent orders"
-        id="recent"
-        actions={
-          <Link href="/vendor/orders" className="text-sm font-bold text-brand-700 underline">
-            View all
-          </Link>
-        }
-      >
-        <DataTable
-          caption="Your most recent paid orders"
-          rows={sales.slice(0, 6)}
-          rowKey={(o) => o.id}
-          empty={
-            <EmptyState title="No paid orders yet">
-              When a customer pays, the order appears here and in Orders.
-            </EmptyState>
-          }
-          columns={[
-            {
-              header: 'Order',
-              cell: (o) => <span className="font-semibold">{o.order_number}</span>,
-            },
-            { header: 'Type', cell: (o) => (o.fulfilment === 'delivery' ? 'Delivery' : 'Pickup') },
-            {
-              header: 'Items total',
-              align: 'right',
-              cell: (o) => <Money kobo={o.items_total_kobo} />,
-            },
-            { header: 'Status', cell: (o) => <OrderStatusPill code={o.status} /> },
-            { header: 'Placed', cell: (o) => lagosDateTime(o.created_at) },
-          ]}
-        />
-      </Section>
+                  <span className="min-w-0">
+                    <span className="block font-bold [overflow-wrap:anywhere]">{w.words}</span>
+                    <span className="text-sm text-muted">
+                      Searched {many(w.times, 'time', 'times')}
+                    </span>
+                  </span>
+                  <ButtonLink
+                    href={`/vendor/catalogue/new?name=${encodeURIComponent(w.words)}`}
+                    variant="secondary"
+                    size="sm"
+                  >
+                    I have it
+                  </ButtonLink>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+      </div>
     </>
   )
 }

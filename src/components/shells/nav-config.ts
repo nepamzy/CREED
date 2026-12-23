@@ -14,14 +14,13 @@ export const VENDOR_NAV: NavItem[] = [
   { href: '/vendor/riders', label: 'My riders', icon: 'bike', group: 'Shop' },
   { href: '/vendor/reviews', label: 'Reviews', icon: 'star', group: 'Shop' },
   { href: '/vendor/help', label: 'Help', icon: 'help', group: 'Shop' },
-  { href: '/account/phone', label: 'Alerts and location', icon: 'bell', group: 'Shop' },
+  { href: '/account/phone', label: 'Alerts', icon: 'bell', group: 'Shop' },
 ]
 export const RIDER_NAV: NavItem[] = [
-  { href: '/rider', label: 'Home', icon: 'home' },
-  { href: '/rider/jobs', label: 'Deliveries', icon: 'bike' },
+  { href: '/rider', label: 'Deliveries', icon: 'bike' },
   { href: '/rider/payments', label: 'My pay', icon: 'naira' },
   { href: '/rider/history', label: 'History', icon: 'clock' },
-  { href: '/rider/profile', label: 'Profile', icon: 'user' },
+  { href: '/rider/profile', label: 'My details', icon: 'user' },
   { href: '/account/phone', label: 'Alerts', icon: 'bell' },
   { href: '/account', label: 'Account', icon: 'shield' },
 ]

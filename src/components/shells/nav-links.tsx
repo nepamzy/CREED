@@ -39,9 +39,7 @@ export function SidebarNav({
     <nav aria-label="Main" className="space-y-4">
       {groups.map((g, gi) => (
         <div key={`${g.name ?? 'all'}-${gi}`}>
-          {g.name && (
-            <p className={cn('mb-1 px-3 text-sm font-semibold', t.label)}>{g.name}</p>
-          )}
+          {g.name && <p className={cn('mb-1 px-3 text-sm font-semibold', t.label)}>{g.name}</p>}
           <ul className="space-y-0.5">
             {g.items.map((i) => {
               const active = isActive(path, i.href, items)
@@ -86,9 +84,7 @@ export function BottomNav({ items, moreHref }: { items: NavItem[]; moreHref?: st
           on ? 'text-ink' : 'text-muted',
         )}
       >
-        <span
-          className={cn('grid h-7 w-12 place-items-center rounded-full', on && 'bg-cuke-400')}
-        >
+        <span className={cn('grid h-7 w-12 place-items-center rounded-full', on && 'bg-cuke-400')}>
           <Icon name={icon} size={22} />
         </span>
         <span>{label}</span>
@@ -98,7 +94,7 @@ export function BottomNav({ items, moreHref }: { items: NavItem[]; moreHref?: st
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+      className="store-tabs fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex max-w-xl">
         {shown.map((i) => slot(i.href, i.icon, i.label, active(i.href)))}

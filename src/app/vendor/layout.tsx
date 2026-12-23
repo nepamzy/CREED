@@ -1,7 +1,4 @@
 import type { ReactNode } from 'react'
-import { AllowLocationButton } from '@/components/domain/allow-location-button'
-import { LocationNotice } from '@/components/domain/location-notice'
-import { VendorLocationBeacon } from '@/components/domain/vendor-location-beacon'
 import { AppShell } from '@/components/shells/app-shell'
 import { VENDOR_NAV } from '@/components/shells/nav-config'
 import { Alert } from '@/components/ui/alert'
@@ -30,16 +27,6 @@ export default async function Layout({ children }: { children: ReactNode }) {
           Set it up now: photos, prices, opening hours and your bank account. Customers see it and
           can order as soon as we approve it.
         </Alert>
-      )}
-      {vendor?.status === 'approved' && (
-        <>
-          <VendorLocationBeacon />
-          <AllowLocationButton className="mb-4" />
-          <LocationNotice
-            id="vendor"
-            text="We use your shop’s location while you have open orders, so riders and customers can find you."
-          />
-        </>
       )}
       {children}
     </AppShell>

@@ -1,158 +1,172 @@
 import type { Metadata } from 'next'
-import { HoursForm, ProfileForm, StaffSection } from '@/components/domain/shop-forms'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, PageHeader } from '@/components/ui/card'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
-import { Section } from '@/components/ui/section'
-import { BannerField } from '@/components/domain/banner-field'
-import { ShopCategoriesForm } from '@/components/domain/shop-categories-form'
-import { listCategories } from '@/server/modules/shop/queries'
-import { EmptyState } from '@/components/ui/states'
-import { setClosedAction } from '@/server/modules/vendors-and-catalogue/actions'
-import { AutoReadyForm } from '@/components/domain/auto-ready-form'
+import { ButtonLink } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/card'
+import { ErrorState } from '@/components/ui/states'
+import { OpenFromAddress } from '@/components/vendor/open-from-address'
+import { OpenSwitch } from '@/components/vendor/open-switch'
+import { SettingRow } from '@/components/vendor/setting-row'
 import {
-  getAutoReady,
-  getMyVendor,
-  getShop,
-} from '@/server/modules/vendors-and-catalogue/vendor-queries'
+  AboutForm,
+  AutoReadyForm,
+  BannerForm,
+  CategoriesForm,
+  DeliveryForm,
+  HoursForm,
+  PlaceForm,
+  Team,
+} from '@/components/vendor/shop-settings'
+import { AUTO_READY_CHOICES } from '@/lib/auto-ready'
+import { formatNaira } from '@/lib/money'
+import { listAreas, listCategories } from '@/server/modules/shop/queries'
+import { hoursByDay, WEEKDAYS } from '@/server/modules/vendors-and-catalogue/hours'
+import { shopSettings, shopTeam } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
-export const metadata: Metadata = { title: 'Shop settings' }
+export const metadata: Metadata = { title: 'My shop' }
 
-export default async function ShopPage() {
-  const me = await getMyVendor()
-  if (!me) return <EmptyState title="No vendor account yet" />
-  const { vendor, hours, staff } = await getShop(me.id)
-  if (!vendor) return <EmptyState title="We could not load your shop" />
-  const owner = me.staff_role === 'owner'
-  const allCategories = owner ? await listCategories() : []
-  const disabled = me.status !== 'approved' && me.status !== 'pending'
-  const auto = await getAutoReady(me.id)
+const hour = (t: string) => {
+  const [h = 0, m = 0] = t.split(':').map(Number)
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`
+}
+/** "Monday to Saturday, 8 am to 6 pm" when all open days are the same, otherwise how many days it is open. */
+function hoursInWords(days: Record<number, { from: string; to: string }[]>): string {
+  const order = [1, 2, 3, 4, 5, 6, 0]
+  const open = order.filter((d) => days[d]?.length)
+  if (open.length === 0) return 'Not set, so your shop shows as closed'
+  const first = days[open[0]!]!
+  const text = first.map((h) => `${hour(h.from)} to ${hour(h.to)}`).join(' and ')
+  const same = open.every((d) => JSON.stringify(days[d]) === JSON.stringify(first))
+  if (!same) return `Open ${open.length} days a week, at different times`
+  if (open.length === 7) return `Every day, ${text}`
+  const at = open.map((d) => order.indexOf(d))
+  const row = at.every((n, i) => i === 0 || n === at[i - 1]! + 1)
+  return row && open.length > 1
+    ? `${WEEKDAYS[open[0]!]} to ${WEEKDAYS[open.at(-1)!]}, ${text}`
+    : `${open.map((d) => WEEKDAYS[d]).join(', ')}, ${text}`
+}
+
+export default async function MyShop() {
+  const vendor = await getMyVendor()
+  if (!vendor) return <ErrorState title="We could not load your shop" />
+  const [{ shop, hours, banner }, areas, categories, team] = await Promise.all([
+    shopSettings(vendor.id),
+    listAreas(),
+    listCategories(),
+    shopTeam(vendor.id),
+  ])
+  if (!shop)
+    return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
+  const owner = vendor.staff_role === 'owner'
+  const days = hoursByDay(hours)
+  const area = areas.find((a) => a.id === shop.area_id)?.name
+  const mine = [
+    categories.find((c) => c.slug === vendor.category_slug)?.id ?? null,
+    ...(vendor.category_ids ?? []),
+  ].filter((id, i, all) => id && all.indexOf(id) === i)
+  const names = mine.map((id) => categories.find((c) => c.id === id)?.name).filter(Boolean)
   return (
     <>
+      <OpenFromAddress />
       <PageHeader
-        breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Settings' }]}
-        title="Shop settings"
-        subtitle={vendor.name}
+        title="My shop"
+        actions={
+          vendor.status === 'approved' && (
+            <>
+              <ButtonLink href={`/vendors/${vendor.slug}`} variant="secondary">
+                See it as a customer
+              </ButtonLink>
+              <OpenSwitch paused={shop.temporarily_closed} />
+            </>
+          )
+        }
       />
-      <MetricGrid>
-        <MetricCard
-          label="Shop status"
-          value={
-            me.status === 'approved'
-              ? 'Approved'
-              : me.status === 'pending'
-                ? 'Waiting for approval'
-                : me.status
-          }
-          icon="store"
-          accent={me.status === 'approved' ? 'success' : 'gold'}
-        />
-        <MetricCard
-          label="Taking orders"
-          value={vendor.temporarily_closed ? 'Paused' : 'Open'}
-          note="Within your opening hours"
-          icon="clock"
-        />
-        <MetricCard
-          label="Team"
-          value={staff.length}
-          note="People who can use this shop"
-          icon="users"
-        />
-      </MetricGrid>
-      <div className="space-y-5">
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <p>
-            Orders:{' '}
-            <Badge tone={vendor.temporarily_closed ? 'warning' : 'success'}>
-              {vendor.temporarily_closed ? 'Paused' : 'Open during opening hours'}
-            </Badge>
-          </p>
-          <form action={setClosedAction}>
-            <input type="hidden" name="vendorId" value={vendor.id} />
-            <input type="hidden" name="closed" value={vendor.temporarily_closed ? '0' : '1'} />
-            <Button type="submit" variant="secondary" disabled={disabled}>
-              {vendor.temporarily_closed ? 'Resume orders' : 'Pause orders'}
-            </Button>
-          </form>
-        </Card>
-        <Section
-          id="banner"
-          title="Shop banner"
-          description="The picture at the top of your shop page."
-        >
-          <Card>
-            {owner ? (
-              <BannerField vendorId={vendor.id} slug={vendor.slug} disabled={disabled} />
-            ) : (
-              <p className="text-muted">Only the owner can change the banner.</p>
-            )}
-          </Card>
-        </Section>
-        <Section id="profile" title="Profile" description="What customers see on your shop page.">
-          <Card>
-            {owner ? (
-              <ProfileForm vendor={vendor} disabled={disabled} />
-            ) : (
-              <p className="text-muted">Only the owner can edit the shop profile.</p>
-            )}
-          </Card>
-        </Section>
-        {owner && !disabled && (
-          <Section
-            id="categories"
-            title="What you sell"
-            description="Customers find your shop under each of these categories. The ready-made item lists follow them too."
+      {!owner ? (
+        <p className="rounded-[1.35rem] border border-line bg-card px-5 py-5 text-muted">
+          Only the owner can change the shop. You can handle orders, items and handovers.
+        </p>
+      ) : (
+        <div className="max-w-3xl overflow-hidden rounded-[1.35rem] border border-line bg-card">
+          <SettingRow
+            id="banner"
+            icon="camera"
+            title="Picture on top of your shop"
+            value={banner ? 'Your own picture' : 'None yet'}
           >
-            <Card>
-              <ShopCategoriesForm
-                vendorId={me.id}
-                categories={allCategories}
-                mainId={allCategories.find((c) => c.slug === me.category_slug)?.id ?? null}
-                selectedIds={me.category_ids ?? []}
-                other={me.other_category ?? ''}
-              />
-            </Card>
-          </Section>
-        )}
-        <Section
-          id="auto-ready"
-          title="Automatic ready"
-          description="Let paid orders become ready by themselves after a time you choose."
-        >
-          <Card>
-            {owner ? (
-              <AutoReadyForm
-                vendorId={me.id}
-                enabled={auto.enabled}
-                minutes={auto.minutes}
-                disabled={disabled}
-              />
-            ) : (
-              <p className="text-muted">Only the owner can change automatic ready.</p>
-            )}
-          </Card>
-        </Section>
-        <Section
-          id="hours"
-          title="Opening hours"
-          description="Orders are only taken inside these hours."
-        >
-          <Card>
-            {owner ? (
-              <HoursForm vendorId={vendor.id} hours={hours} disabled={disabled} />
-            ) : (
-              <p className="text-muted">Only the owner can edit opening hours.</p>
-            )}
-          </Card>
-        </Section>
-        <Section id="staff" title="Staff" description="Who can manage orders for this shop.">
-          <Card>
-            <StaffSection vendorId={vendor.id} staff={staff} isOwner={owner} disabled={disabled} />
-          </Card>
-        </Section>
-      </div>
+            <BannerForm key={banner ?? 0} slug={vendor.slug} version={banner} />
+          </SettingRow>
+          <SettingRow
+            id="about"
+            icon="info"
+            title="About, phone and preparation time"
+            value={shop.description ?? 'Nothing written yet'}
+          >
+            <AboutForm shop={shop} />
+          </SettingRow>
+          <SettingRow
+            id="categories"
+            icon="tag"
+            title="What you sell"
+            value={names.join(', ') || 'Not chosen yet'}
+          >
+            <CategoriesForm categories={categories} start={mine} other={vendor.other_category} />
+          </SettingRow>
+          <SettingRow
+            id="place"
+            icon="pin"
+            title="Where you are"
+            value={
+              [shop.pickup_location_text, area].filter(Boolean).join(', ') +
+              (shop.lat === null ? '. Not on the map yet.' : '')
+            }
+          >
+            <PlaceForm shop={shop} areas={areas} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+          </SettingRow>
+          <SettingRow
+            id="delivery"
+            icon="bike"
+            title="Delivery"
+            value={[
+              shop.delivery_by === 'creed'
+                ? 'Creed riders, priced by distance'
+                : `Your own riders, ${shop.delivery_fee_kobo ? formatNaira(shop.delivery_fee_kobo) : 'free'}`,
+              shop.free_delivery_over_kobo &&
+                `free from ${formatNaira(shop.free_delivery_over_kobo)}`,
+              shop.max_delivery_km && `up to ${shop.max_delivery_km} km`,
+            ]
+              .filter(Boolean)
+              .join(', ')}
+          >
+            <DeliveryForm shop={shop} />
+          </SettingRow>
+          <SettingRow id="hours" icon="clock" title="Opening hours" value={hoursInWords(days)}>
+            <HoursForm hours={days} />
+          </SettingRow>
+          <SettingRow
+            id="ready"
+            icon="bolt"
+            title="Automatic ready"
+            value={
+              shop.auto_ready_enabled
+                ? `On, ${AUTO_READY_CHOICES.find((c) => c.minutes === shop.auto_ready_minutes)?.label ?? `${shop.auto_ready_minutes} minutes`} after payment`
+                : 'Off. You tap “Ready” yourself.'
+            }
+          >
+            <AutoReadyForm enabled={shop.auto_ready_enabled} minutes={shop.auto_ready_minutes} />
+          </SettingRow>
+          <SettingRow
+            id="team"
+            icon="users"
+            title="People who work here"
+            value={
+              team.length > 1
+                ? team.map((p) => p.name ?? p.email).join(', ')
+                : 'Only you. Add someone who helps you with orders.'
+            }
+          >
+            <Team people={team} />
+          </SettingRow>
+        </div>
+      )}
     </>
   )
 }

@@ -7,60 +7,46 @@ import {
   type PickupLookup,
 } from '@/server/modules/orders-and-state-machine/actions'
 
-/** Types the customer's code to find which waiting order it belongs to. Finding an order never completes it. */
+/** Finds the waiting order that belongs to a customer's code. Finding an order never completes it. */
 export function FindByCode() {
   const [code, setCode] = useState('')
   const [result, setResult] = useState<PickupLookup | null>(null)
   const [pending, start] = useTransition()
   return (
-    <section
-      aria-labelledby="fbc"
-      className="mb-6 space-y-3 rounded-[var(--radius-card)] border border-line p-4"
+    <form
+      className="mb-5 rounded-[1.35rem] border border-line bg-card p-4 sm:p-5"
+      onSubmit={(e) => {
+        e.preventDefault()
+        start(async () => setResult(await findPickupByCodeAction(code)))
+      }}
     >
-      <h3 id="fbc" className="font-bold">
-        Find an order by its code
-      </h3>
-      <form
-        className="space-y-3"
-        onSubmit={(e) => {
-          e.preventDefault()
-          start(async () => setResult(await findPickupByCodeAction(code)))
-        }}
-      >
-        <Input
-          label="Code the customer shows you"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          autoComplete="off"
-          autoCapitalize="characters"
-        />
-        <Button type="submit" variant="secondary" disabled={pending || code.trim().length < 4}>
-          {pending ? 'Looking…' : 'Find order'}
-        </Button>
-      </form>
-      {result && (
-        <div role="status" className="text-sm">
-          {result.found ? (
-            <>
-              <p className="font-semibold">
-                Order {result.orderNumber}:{' '}
-                {result.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}
-              </p>
-              <p>
-                <a
-                  className="font-semibold text-brand-700 underline"
-                  href={`#order-${result.orderId}`}
-                >
-                  Go to this order to complete the handover
-                </a>{' '}
-                .
-              </p>
-            </>
-          ) : (
-            <p className="font-medium text-danger-700">{result.message}</p>
-          )}
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Input
+            label="Find an order by the customer’s code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+          />
         </div>
-      )}
-    </section>
+        <Button type="submit" variant="secondary" disabled={pending || code.trim().length < 4}>
+          {pending ? 'Looking…' : 'Find'}
+        </Button>
+      </div>
+      <div role="status">
+        {result &&
+          (result.found ? (
+            <p className="mt-3">
+              <a className="font-bold text-brand-700 underline" href={`#order-${result.orderId}`}>
+                {result.orderNumber}
+              </a>
+              : {result.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}
+            </p>
+          ) : (
+            <p className="mt-3 font-semibold text-danger-700">{result.message}</p>
+          ))}
+      </div>
+    </form>
   )
 }

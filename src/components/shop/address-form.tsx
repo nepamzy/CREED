@@ -15,9 +15,7 @@ import {
 } from '@/server/modules/customer/actions'
 import type { Address } from '@/server/modules/customer/addresses'
 import type { Area } from '@/server/modules/shop/types'
-import { PinMap, type Point } from './pin-map'
-
-const kaduna: Point = { lat: 10.5222, lng: 7.4383 }
+import { PinPicker } from './pin-picker'
 
 /** Where a rider brings the order. An area and a street are enough; the rest helps the rider find the door. */
 export function AddressForm({
@@ -40,12 +38,6 @@ export function AddressForm({
   const [area, setArea] = useState(address?.area_id ?? areaId ?? '')
   const [spots, setSpots] = useState<{ area: string; list: Spot[] }>({ area: '', list: [] })
   const [other, setOther] = useState(Boolean(address?.receiver_name || address?.receiver_phone))
-  const [pin, setPin] = useState<Point | null>(
-    address?.lat != null && address.lng != null ? { lat: address.lat, lng: address.lng } : null,
-  )
-  const [open, setOpen] = useState(false)
-  const [start, setStart] = useState<Point>(pin ?? kaduna)
-  const [note, setNote] = useState('')
   const here = areas.find((a) => a.id === area)
 
   // tell the page once for every address that was saved
@@ -67,44 +59,15 @@ export function AddressForm({
     }
   }, [area, known, spots.area])
 
-  const showMap = () => {
-    setStart(pin ?? (here ? { lat: here.lat, lng: here.lng } : kaduna))
-    if (!pin && here) setPin({ lat: here.lat, lng: here.lng })
-    setOpen(true)
-  }
-  const locate = () => {
-    setNote('Finding you…')
-    navigator.geolocation?.getCurrentPosition(
-      ({ coords }) => {
-        const p = { lat: coords.latitude, lng: coords.longitude }
-        setNote('')
-        setPin(p)
-        setStart(p)
-        setOpen(true)
-      },
-      () => setNote('We could not find you. You can still move the map to your house.'),
-      { enableHighAccuracy: true, timeout: 12_000 },
-    )
-  }
   return (
     <form {...form} className="space-y-5">
       {address && <input type="hidden" name="addressId" value={address.id} />}
-      {pin && (
-        <>
-          <input type="hidden" name="lat" value={pin.lat.toFixed(6)} />
-          <input type="hidden" name="lng" value={pin.lng.toFixed(6)} />
-        </>
-      )}
       <AreaSelect
         areas={areas}
         name="area"
         required
         value={area}
-        onChange={(e) => {
-          setArea(e.target.value)
-          setPin(null)
-          setOpen(false)
-        }}
+        onChange={(e) => setArea(e.target.value)}
       />
       {known && spots.area === area && spots.list.length > 0 && (
         <Select
@@ -137,46 +100,19 @@ export function AddressForm({
         defaultValue={address?.landmark ?? ''}
         placeholder="Behind the filling station"
       />
-      <div>
-        <p className="font-semibold">Pin on the map (optional)</p>
-        <p className="mb-2.5 text-sm text-muted">
-          Riders find a pinned house much faster. Only your rider sees it.
-        </p>
-        {open && <PinMap start={start} onMove={setPin} mapKey={mapKey} />}
-        <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={locate}>
-            <Icon name="pin" size={18} /> I am there now
-          </Button>
-          {!open && (
-            <Button type="button" variant="secondary" size="sm" onClick={showMap} disabled={!area}>
-              <Icon name="map" size={18} /> {pin ? 'Change the pin' : 'Show me the map'}
-            </Button>
-          )}
-          {pin && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setPin(null)
-                setOpen(false)
-              }}
-            >
-              Remove the pin
-            </Button>
-          )}
-        </div>
-        {note && (
-          <p role="status" className="mt-2 text-sm text-muted">
-            {note}
-          </p>
-        )}
-        {pin && !open && (
-          <p className="mt-2 flex items-center gap-1.5 text-sm font-semibold text-leaf-600">
-            <Icon name="check" size={18} /> Your house is pinned.
-          </p>
-        )}
-      </div>
+      <PinPicker
+        key={area}
+        saved={
+          address?.area_id === area && address.lat != null && address.lng != null
+            ? { lat: address.lat, lng: address.lng }
+            : null
+        }
+        around={here ? { lat: here.lat, lng: here.lng } : null}
+        place="your house"
+        title="Pin on the map (optional)"
+        hint="Riders find a pinned house much faster. Only your rider sees it."
+        mapKey={mapKey}
+      />
       <div className="space-y-4">
         <Checkbox
           label="Someone else will receive it"
@@ -211,9 +147,7 @@ export function AddressForm({
         maxLength={40}
         defaultValue={address?.label ?? 'Home'}
       />
-      {address && !address.is_default && (
-        <Checkbox label="Use this address first" name="default" />
-      )}
+      {address && !address.is_default && <Checkbox label="Use this address first" name="default" />}
       {state.error && <Alert tone="danger">{state.error}</Alert>}
       <Button type="submit" size="lg" disabled={pending} className="w-full">
         {pending ? 'Saving…' : submitLabel}

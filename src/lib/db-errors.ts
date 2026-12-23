@@ -12,8 +12,7 @@ const MESSAGES: Record<string, string> = {
   'each option group needs': 'Each option group needs between 1 and 20 choices.',
   'invalid option group limits':
     'Check the option group: “At least” cannot be more than “At most”, and “At most” cannot be more than the number of choices.',
-  invite_required:
-    'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
+  invite_required: 'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
   one_business_role:
     'This account already runs a shop, so it cannot also be a rider. A rider needs a separate account.',
   'vendor is not active': 'This shop is not active.',
@@ -50,13 +49,15 @@ const MESSAGES: Record<string, string> = {
   terms_not_approved:
     'The rider terms are still awaiting approval, so deliveries cannot start yet. Please check back later.',
   terms_version_mismatch: 'The rider terms changed. Reload the page and read the latest version.',
-  not_active: 'Go Active first.',
+  not_active: 'Start work first.',
+  parcel_collected:
+    'You already have this parcel, so it has to go to the customer. If you cannot, report a problem.',
   capacity_reached: 'You are carrying the most deliveries you can. Finish one first.',
   order_unavailable: 'That delivery is no longer available.',
   active_deliveries_in_progress:
-    'You are carrying a parcel. Finish the delivery, or ask support for help, before going inactive.',
+    'You still have a parcel. Finish the delivery first, or report a problem.',
   token_not_needed: 'A handover code is only needed before the shop hands over the parcel.',
-  tracking_not_active: 'Location sharing is only on during an active shift with a delivery.',
+  tracking_not_active: 'Your place on the map is only shared during a delivery.',
   invalid_reason: 'Choose one of the listed reasons.',
   invalid_transition:
     'This order has already moved on, so that step is not possible. Refresh the page to see where it is now.',
@@ -122,7 +123,7 @@ const MESSAGES: Record<string, string> = {
   invalid_email: 'Enter a valid email address.',
   too_many_riders: 'Your shop has the most riders it can have.',
   unknown_reference: 'That payment was not found.',
-  assignment_not_releasable: 'That delivery can no longer be released.',
+  assignment_not_releasable: 'That delivery can no longer be given back.',
   note_required: 'Please add a short note.',
   reason_required: 'Please give a short reason.',
   purpose_required: 'Please describe why you need this (at least 10 characters).',
@@ -175,7 +176,9 @@ const CHECKOUT_PROBLEMS: Record<string, string | ((p: CheckoutProblem) => string
   vendor_closed: 'This shop is closed right now. Remove its items, or come back when it opens.',
   unavailable: (p) => `${named(p)} is no longer available. Remove it to continue.`,
   out_of_stock: (p) =>
-    p.left ? `Only ${p.left} left of ${named(p)}.` : `${named(p)} is sold out. Remove it to continue.`,
+    p.left
+      ? `Only ${p.left} left of ${named(p)}.`
+      : `${named(p)} is sold out. Remove it to continue.`,
   invalid_quantity: (p) => `Change how many you want of ${named(p)}.`,
   invalid_option: (p) => `A choice for ${named(p)} has changed. Remove it and add it again.`,
   option_unavailable: (p) => `A choice for ${named(p)} is sold out. Remove it and choose again.`,

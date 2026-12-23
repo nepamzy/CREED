@@ -1,55 +1,30 @@
 'use client'
-import { useState } from 'react'
-import { ActionForm } from '@/components/forms/action-form'
 import { SignaturePad } from '@/components/domain/signature-pad'
+import { ActionForm } from '@/components/forms/action-form'
 import { Input } from '@/components/ui/fields'
 import { completePickupAction } from '@/server/modules/orders-and-state-machine/actions'
 
-export function HandoverForm({
-  orderId,
-  typedEnabled,
-}: {
-  orderId: string
-  typedEnabled: boolean
-}) {
-  const [typedMode, setTypedMode] = useState(false)
+/** A customer collects an order and signs for it on the shop's phone. */
+export function HandoverForm({ orderId }: { orderId: string }) {
   return (
     <ActionForm
+      announce
       action={completePickupAction}
-      submitLabel="Complete handover"
-      pendingLabel="Completing…"
+      submitLabel="Hand it over"
+      pendingLabel="Checking…"
+      variant="fresh"
     >
       <input type="hidden" name="orderId" value={orderId} />
-      <input type="hidden" name="method" value={typedMode ? 'typed' : 'drawn'} />
+      <input type="hidden" name="method" value="drawn" />
       <Input
-        label="Pickup code from the customer"
+        label="Code the customer shows you"
         name="code"
         autoComplete="off"
         autoCapitalize="characters"
         required
       />
-      <Input label="Recipient name" name="recipient" autoComplete="off" required />
-      {typedMode ? (
-        <Input
-          label="Typed acknowledgement (recipient types their full name)"
-          name="typed"
-          autoComplete="off"
-          hint="This is recorded as a typed acknowledgement, not a drawn signature."
-          required
-        />
-      ) : (
-        <SignaturePad />
-      )}
-      {typedEnabled && (
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={typedMode}
-            onChange={(e) => setTypedMode(e.target.checked)}
-          />
-          The recipient cannot draw a signature (record a typed acknowledgement instead)
-        </label>
-      )}
+      <Input label="Who is collecting?" name="recipient" autoComplete="off" required />
+      <SignaturePad hint="Give them your phone. If the signature is not accepted, scan a code instead." />
     </ActionForm>
   )
 }

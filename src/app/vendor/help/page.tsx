@@ -1,89 +1,116 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
+import { facts } from '@/server/modules/shop/queries'
+import { shopMoney } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
-export const metadata: Metadata = { title: 'Vendor help' }
+export const metadata: Metadata = { title: 'Help for shops' }
 
 const STEPS: [string, string][] = [
   [
-    'A customer pays',
-    'Orders only reach you after payment. Unpaid orders are never shown as work to do.',
+    'An order comes in',
+    'Your phone rings and the order stands at the top of Orders. Paid orders say so. When a customer pays at the door, the rider only hands over after the money is in.',
   ],
   [
-    'You accept and prepare',
-    'Open Orders, accept the order, then mark it prepared and ready. Customers see each step.',
+    'You accept and pack',
+    'Accept fast: customers who wait buy elsewhere next time. Tap “Ready” when it is packed.',
   ],
   [
-    'Handover',
-    'For pickup, the customer shows a pickup code and signs. For delivery, the assigned rider shows a code on their phone; only hand the parcel to that person. Use Handover to confirm.',
+    'A rider or the customer collects',
+    'Check the name on the Handover page. They sign on your phone or scan a code, so everybody knows who has the parcel.',
   ],
   [
-    'Returns',
-    'If a customer reports a problem, support decides. Approved returns appear under Returns; confirm when the item arrives back.',
-  ],
-  [
-    'Earnings',
-    'Earnings shows what completed orders add up to after the commission. It is a calculation only: this version does not pay out money.',
+    'The customer signs for it',
+    'Now the money is yours. It shows in Earnings, and we pay it into your bank account.',
   ],
 ]
 
-export default function VendorHelp() {
+export default async function ShopHelp() {
+  const [vendor, f] = await Promise.all([getMyVendor(), facts()])
+  const money = vendor ? await shopMoney(vendor.id) : null
+  const share = `${(money?.rates.commission_bps ?? f?.commission_bps ?? 500) / 100}%`
+  const questions: [string, React.ReactNode][] = [
+    [
+      'What does Creed cost?',
+      `Creed keeps ${share} of what you sell, after your discounts. No monthly fee, and no fee for adding items.`,
+    ],
+    [
+      'Who pays the rider?',
+      <>
+        The customer pays for the trip. With Creed riders we pay the rider. With{' '}
+        <Link href="/vendor/profile#delivery" className="font-semibold text-brand-700 underline">
+          your own riders
+        </Link>{' '}
+        the delivery fee is paid to you.
+      </>,
+    ],
+    [
+      'I cannot take orders today',
+      'Switch off “Taking orders” on your home page. Orders that are already in still have to be handled.',
+    ],
+    [
+      'The customer wants to send it back',
+      'They tell us in the app and we decide with you. An approved return shows under Returns; confirm it when the item is back.',
+    ],
+    [
+      'How do I sell more?',
+      <>
+        Good photos, a deal every week and your link on your WhatsApp Status. It is all under{' '}
+        <Link href="/vendor/promote" className="font-semibold text-brand-700 underline">
+          Promote
+        </Link>
+        .
+      </>,
+    ],
+    [
+      'Can someone help me in the shop?',
+      <>
+        Yes. Add them under{' '}
+        <Link href="/vendor/profile#team" className="font-semibold text-brand-700 underline">
+          People who work here
+        </Link>
+        . They cannot see your bank account.
+      </>,
+    ],
+  ]
   return (
     <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Help' }]}
-        title="Help for shops"
-        subtitle="How an order moves through your shop, in plain words."
-      />
-      <Section title="How an order works" id="steps">
-        <ol className="space-y-3">
+      <PageHeader title="Help for shops" />
+      <Section title="From order to money" id="steps">
+        <ol className="grid gap-4 sm:grid-cols-2">
           {STEPS.map(([title, body], i) => (
-            <li key={title}>
-              <Card className="flex gap-3">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-cuke-400 font-extrabold text-ink">
-                  {i + 1}
-                </span>
-                <span>
-                  <span className="block font-bold text-plum-900">{title}</span>
-                  <span className="text-muted">{body}</span>
-                </span>
-              </Card>
+            <li key={title} className="rounded-[1.35rem] border border-line bg-card p-5">
+              <span className="display grid size-9 place-items-center rounded-full bg-cuke-400 font-extrabold">
+                {i + 1}
+              </span>
+              <h3 className="mt-3 font-bold">{title}</h3>
+              <p className="mt-1 text-muted">{body}</p>
             </li>
           ))}
         </ol>
       </Section>
-      <Section title="Good to know" id="notes">
-        <Card className="space-y-2">
-          <p>
-            <strong>Commission.</strong> Creed keeps 5% of the total of completed orders
-            (items and delivery fee). You pay your own riders from the rest.
-          </p>
-          <p>
-            <strong>Pausing.</strong> Use Pause orders on your dashboard if you cannot take new
-            orders. Orders already paid still need to be handled.
-          </p>
-          <p>
-            <strong>Photos.</strong> Open an item and press Add a photo. The picture is shrunk on
-            your phone before it is sent. Until you add one, customers see a simple placeholder
-            tile.
-          </p>
-          <p>
-            <strong>Need a person?</strong> Contact{' '}
-            <Link className="font-semibold text-brand-700 underline" href="/contact">
-              support
-            </Link>
-            . For a problem with one order, open that order&apos;s report instead.
-          </p>
-          <p>
-            <strong>Security.</strong> Manage your sign-in and two-step verification under{' '}
-            <Link className="font-semibold text-brand-700 underline" href="/account/security">
-              account security
-            </Link>
-            .
-          </p>
-        </Card>
+      <Section title="Questions shops ask" id="questions">
+        <div className="max-w-3xl divide-y divide-line overflow-hidden rounded-[1.35rem] border border-line bg-card">
+          {questions.map(([q, a]) => (
+            <details key={q} className="group px-5">
+              <summary className="flex min-h-14 cursor-pointer items-center font-bold">{q}</summary>
+              <p className="pb-4 text-muted">{a}</p>
+            </details>
+          ))}
+        </div>
       </Section>
+      <Card className="max-w-3xl">
+        <h2 className="text-lg font-bold">Still stuck?</h2>
+        <p className="mb-4 mt-1 text-muted">
+          Write to us. For a problem with one order, have its number ready.
+        </p>
+        <ButtonLink href="/contact" variant="secondary">
+          Contact us
+        </ButtonLink>
+      </Card>
     </>
   )
 }

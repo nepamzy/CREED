@@ -1,9 +1,11 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { STARTER_ITEMS, categoryOf, sectionsOf, startersFor } from '@/lib/starter-catalogue'
+import { STARTER_ITEMS, sectionsOf, startersFor } from '@/lib/starter-catalogue'
 
-describe('ready-made catalogue', () => {
-  it('has unique slugs and sensible text', () => {
+const start = readFileSync('supabase/migrations/20261222000000_creed_start.sql', 'utf8')
+
+describe('ready-made items', () => {
+  it('has unique names in the address and sensible text', () => {
     const slugs = STARTER_ITEMS.map((i) => i.slug)
     expect(new Set(slugs).size).toBe(slugs.length)
     for (const i of STARTER_ITEMS) {
@@ -15,46 +17,43 @@ describe('ready-made catalogue', () => {
     }
   })
 
-  it('food and drinks shops see both lists; other categories see their own only', () => {
-    const food = startersFor('food').map(categoryOf)
-    expect(new Set(food)).toEqual(new Set(['food', 'drinks']))
-    expect(new Set(startersFor('drinks').map(categoryOf))).toEqual(new Set(['food', 'drinks']))
-    for (const c of ['clothing', 'gadgets', 'games', 'printing', 'souvenirs', 'accessories']) {
-      const items = startersFor(c)
-      expect(items.length, c).toBeGreaterThan(3)
-      expect(
-        items.every((i) => (c === 'printing' ? categoryOf(i) === 'printing' : categoryOf(i) === c)),
-      ).toBe(true)
-    }
+  it('files every item under a category Creed really has', () => {
+    for (const c of new Set(STARTER_ITEMS.map((i) => i.category)))
+      expect(start.includes(`'${c}'`), c).toBe(true)
   })
 
-  it('gives a shop with several categories the lists of all of them', () => {
-    const both = startersFor(['clothing', 'gadgets']).map(categoryOf)
-    expect(new Set(both)).toEqual(new Set(['clothing', 'gadgets']))
-    expect(startersFor(['clothing', 'food']).length).toBe(
-      startersFor('clothing').length + startersFor('food').length,
+  it('has something for nearly every kind of shop', () => {
+    for (const c of ['food', 'foodstuff', 'fabrics', 'phones', 'building', 'farm', 'laundry'])
+      expect(startersFor(c).length, c).toBeGreaterThan(2)
+  })
+
+  it('shows drinks to a food shop, and only its own list to a shop for clothes', () => {
+    expect(new Set(startersFor('food').map((i) => i.category))).toEqual(
+      new Set(['food', 'drinks', 'bakery']),
     )
-    expect(startersFor(['clothing', 'clothing']).length).toBe(startersFor('clothing').length)
+    expect(startersFor('clothing').every((i) => i.category === 'clothing')).toBe(true)
   })
 
-  it('knows a spelling slip in a category name, and gives nothing for an unknown category', () => {
-    expect(startersFor('acccessories').length).toBeGreaterThan(0)
+  it('gives a shop with several categories all of their lists, once', () => {
+    expect(startersFor(['clothing', 'phones']).length).toBe(
+      startersFor('clothing').length + startersFor('phones').length,
+    )
+    expect(startersFor(['clothing', 'clothing'])).toEqual(startersFor('clothing'))
     expect(startersFor('farm-animals')).toEqual([])
     expect(startersFor(null)).toEqual([])
   })
 
-  it('lists sections in first-seen order', () => {
-    expect(sectionsOf(startersFor('clothing'))).toEqual(['Tops', 'Bottoms', 'Shoes'])
+  it('lists headings in the order they first appear', () => {
+    expect(sectionsOf(startersFor('clothing')).slice(0, 2)).toEqual(['Tops', 'Trousers and skirts'])
   })
 
-  it('marks an item as having a photo exactly when its file exists', () => {
-    const files = new Set(readdirSync('public/catalogue').map((f) => f.replace(/\.jpg$/, '')))
+  it('says it has a photo exactly when the file is there', () => {
     for (const i of STARTER_ITEMS)
-      expect(Boolean(i.photo), i.slug).toBe(existsSync(`public/catalogue/${i.slug}.jpg`))
-    for (const f of files)
+      expect(i.photo, i.slug).toBe(existsSync(`public/catalogue/${i.slug}.jpg`))
+    for (const f of readdirSync('public/catalogue'))
       expect(
-        STARTER_ITEMS.some((i) => i.slug === f),
-        `${f}.jpg has no item`,
+        STARTER_ITEMS.some((i) => `${i.slug}.jpg` === f),
+        `${f} has no item`,
       ).toBe(true)
   })
 })

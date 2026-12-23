@@ -6,16 +6,19 @@ import { Icon } from '@/components/ui/icons'
 
 export type Point = { lat: number; lng: number }
 
-/** Move the map until the pin stands on the house. The pin stays in the middle, so it works with one thumb. */
+/** Move the map until the pin stands on the right building. The pin stays in the middle, so it works with one thumb. */
 export function PinMap({
   start,
   onMove,
   mapKey,
+  place = 'your house',
 }: {
   /** Where the map opens. A new object moves the map there. */
   start: Point
   onMove: (p: Point) => void
   mapKey?: string | null
+  /** what the pin should stand on */
+  place?: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<import('leaflet').Map | null>(null)
@@ -58,7 +61,7 @@ export function PinMap({
         <div
           ref={box}
           role="application"
-          aria-label="Map. Move it until the pin stands on your house."
+          aria-label={`Map. Move it until the pin stands on ${place}.`}
           className="h-72 w-full overflow-hidden rounded-[var(--radius-card)] bg-plum-950"
         />
         <span
@@ -79,7 +82,7 @@ export function PinMap({
       <p className="mt-1.5 flex items-start gap-1.5 text-sm text-muted">
         <Icon name="pin" size={16} className="mt-0.5 shrink-0" />
         <span>
-          Move the map until the pin stands on your house.{' '}
+          Move the map until the pin stands on {place}.{' '}
           {streets ? TILE_CREDIT.streets : TILE_CREDIT.satellite}
         </span>
       </p>

@@ -11,7 +11,7 @@ type RiderMap =
       shop: { lat: number; lng: number } | null
     }
 
-/** For the shop, while a rider is on the way to collect an order: the rider and the shop on one map. */
+/** For the shop, while a rider is on the way to collect: both on one map. */
 export function ShopRiderMap({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
   const [m, setM] = useState<RiderMap | null>(null)
   useEffect(() => {
@@ -32,22 +32,18 @@ export function ShopRiderMap({ orderId, mapKey }: { orderId: string; mapKey?: st
     }
   }, [orderId])
 
-  if (!m || !m.active) return null
-  const who = m.rider_name ?? 'Your rider'
+  if (!m || !m.active || !m.rider) return null
+  const who = m.rider_name ?? 'The rider'
   const pins: MapPin[] = []
   if (m.shop) pins.push({ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: 'Your shop' })
-  if (m.rider) pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: who })
+  pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: who })
   return (
-    <div className="space-y-1">
-      {pins.length > 0 && (
-        <LiveMap pins={pins} mapKey={mapKey} label={`Map showing ${who} on the way`} height={220} />
-      )}
-      <p className="text-sm">
-        {m.rider
-          ? m.rider.stale
-            ? `${who} shared their position ${m.rider.age_seconds}s ago (out of date).`
-            : `${who} is on the way to you (the rider pin).`
-          : `${who} has not shared a position yet.`}
+    <div className="space-y-1.5">
+      <LiveMap pins={pins} mapKey={mapKey} label={`Map with ${who} and your shop`} height={220} />
+      <p className="text-sm text-muted">
+        {m.rider.stale
+          ? `${who} was here ${Math.max(1, Math.round(m.rider.age_seconds / 60))} min ago.`
+          : `${who} is on the way to you.`}
       </p>
     </div>
   )

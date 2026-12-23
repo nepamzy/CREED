@@ -446,3 +446,20 @@ dialog::backdrop {
 .otp-pop {
   animation: otp-pop 0.35s ease-out;
 }
+
+/* A sheet of paper for a shop's wall: the colours are printed too, and nothing else is. */
+.poster {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+@media print {
+  @page {
+    size: A4;
+    margin: 0;
+  }
+  .poster {
+    width: 210mm;
+    max-width: none;
+    height: 296mm;
+  }
+}

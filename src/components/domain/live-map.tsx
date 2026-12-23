@@ -191,7 +191,7 @@ export function LiveMap({
   return (
     <div
       ref={wrap}
-      className={full ? 'fixed inset-0 z-[3000] flex flex-col bg-plum-950' : 'relative'}
+      className={full ? 'fixed inset-0 z-[3000] flex flex-col bg-plum-950' : 'relative isolate'}
     >
       <button
         type="button"

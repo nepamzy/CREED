@@ -1,125 +1,214 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
-import { GoActiveForm, GoInactiveForm, TermsForm } from '@/components/domain/rider-controls'
-import { Badge } from '@/components/ui/badge'
-import { RiderFreeNotice } from '@/components/domain/rider-free-notice'
-import { Card, PageHeader } from '@/components/ui/card'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
-import { EmptyState } from '@/components/ui/states'
-import { getMyRider, getMyShopLink } from '@/server/modules/riders/queries'
+import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { JobCard } from '@/components/rider/job-card'
+import { OfferCard } from '@/components/rider/offer-card'
+import { ShareLocation } from '@/components/rider/share-location'
+import { TermsForm } from '@/components/rider/terms-form'
+import { StartWork, StopWork } from '@/components/rider/work-switch'
+import { LinkList } from '@/components/shop/link-list'
+import { Alert } from '@/components/ui/alert'
+import { ButtonLink } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icons'
+import { Section } from '@/components/ui/section'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
+import { lagosTime } from '@/lib/time'
+import {
+  getAssignments,
+  getMyRider,
+  getOffers,
+  locationSettings,
+  type MyRider,
+} from '@/server/modules/riders/queries'
 
-export const metadata: Metadata = { title: 'Rider home' }
+export const metadata: Metadata = { title: 'Deliveries' }
+/** A rider carries at most this many parcels at a time (the database keeps to it too). */
+const MOST = 5
+
+/** The day so far: working or not, what it brought, and the one switch that matters. */
+function DayPanel({ me }: { me: MyRider }) {
+  const trips = `${me.today_deliveries} ${me.today_deliveries === 1 ? 'delivery' : 'deliveries'}`
+  return (
+    <section
+      aria-label="Your day"
+      className="on-dark zig-bottom mb-8 rounded-t-[1.75rem] bg-leaf-700 px-5 pb-11 pt-6 text-white sm:px-8 sm:pt-8"
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+        <div>
+          <p className="flex items-center gap-2.5 text-lg font-semibold">
+            <span
+              aria-hidden="true"
+              className={
+                me.active
+                  ? 'size-3 rounded-full bg-cuke-400'
+                  : 'size-3 rounded-full border-2 border-white/70'
+              }
+            />
+            {me.active
+              ? `You are working${me.shift_started_at ? ` since ${lagosTime(me.shift_started_at)}` : ''}`
+              : 'You are not working'}
+          </p>
+          {me.in_pool ? (
+            <>
+              <p className="display nums mt-3 text-[clamp(2.5rem,10.5vw,4rem)] font-extrabold leading-none tracking-tight">
+                {formatNaira(me.today_kobo)}
+              </p>
+              <p className="mt-2 text-white/85">earned today, {trips}</p>
+            </>
+          ) : (
+            <>
+              <p className="display mt-3 text-[clamp(1.8rem,7vw,2.75rem)] font-extrabold leading-tight">
+                {trips} today
+              </p>
+              {me.shop && <p className="mt-2 text-white/85">You ride for {me.shop}.</p>}
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {me.terms_acknowledged &&
+            (me.active ? <StopWork waiting={me.active_deliveries - me.carrying} /> : <StartWork />)}
+        </div>
+      </div>
+      {me.in_pool && (
+        <Link
+          href="/rider/payments"
+          className="mt-6 flex items-center justify-between gap-4 border-t border-white/25 pt-4 hover:underline"
+        >
+          <span>To be paid to you</span>
+          <span className="flex items-center gap-1.5">
+            <b className="display nums text-lg">{formatNaira(me.balance_kobo)}</b>
+            <Icon name="chevron-right" size={20} />
+          </span>
+        </Link>
+      )}
+    </section>
+  )
+}
 
 export default async function RiderHome() {
   const me = await getMyRider()
-  const shopLink = me ? await getMyShopLink() : null
   if (!me)
     return (
-      <EmptyState title="Your rider account is not available">
-        Contact an administrator if you think this is a mistake.
-      </EmptyState>
+      <ErrorState title="We could not open your rider account">
+        Reload the page. If it stays like this, contact us.
+      </ErrorState>
     )
+  const [jobs, offers, s] = me.active
+    ? await Promise.all([getAssignments(), getOffers(), locationSettings()])
+    : [[], [], null]
+  const nobody = !me.in_pool && !me.shop
   return (
     <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Rider', href: '/rider' }, { label: 'Home' }]}
-        title="Rider home"
-        subtitle={me.full_name}
-      />
-      <MetricGrid>
-        <MetricCard
-          label="Availability"
-          value={me.active ? 'Active' : 'Off duty'}
-          icon="truck"
-          accent={me.active ? 'success' : 'gold'}
-        />
-        <MetricCard
-          label="Active deliveries"
-          value={`${me.active_deliveries} of 5`}
-          note="You can carry up to five at once"
-          icon="package"
-          href="/rider/jobs"
-        />
-        <MetricCard
-          label="Location sharing"
-          value={me.active && me.active_deliveries > 0 ? 'On' : 'Off'}
-          note="Only while you carry a delivery"
-          icon="shield"
-        />
-      </MetricGrid>
-      {shopLink && (
-        <Card className="mb-5 max-w-3xl space-y-3" data-testid="shop-link">
-          {shopLink ? (
-            <>
-              <p className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-                <Badge tone="success">Linked</Badge> You are a rider for {shopLink.vendor_name}
-              </p>
-              <p className="text-sm text-muted">
-                You see and take only {shopLink.vendor_name}’s orders. The shop can remove the link
-                at any time.
-              </p>
-            </>
-          ) : null}
-        </Card>
+      <h1 className="sr-only">Deliveries</h1>
+      {me.active && <AutoRefresh everySeconds={jobs.some((a) => a.arrival_detected_at) ? 4 : 15} />}
+      <DayPanel me={me} />
+
+      {nobody && (
+        <Alert tone="warning" title="You do not ride for a shop at the moment" className="mb-8">
+          Type the code of a shop to ride for it, or ask us to give you deliveries from every shop.
+          <span className="mt-3 flex flex-wrap gap-2">
+            <ButtonLink href="/rider/join-shop" size="sm" variant="secondary">
+              I have a code
+            </ButtonLink>
+            <ButtonLink href="/contact" size="sm" variant="secondary">
+              Contact Creed
+            </ButtonLink>
+          </span>
+        </Alert>
       )}
-      <div className="mb-5 max-w-3xl">
-        <RiderFreeNotice extra="Delivery fees that are not collected online are paid to you directly by the customer." />
-        <p className="mt-2 text-sm">
-          <Link className="font-semibold text-brand-700 underline" href="/rider/payments">
-            Bank details and delivery fee payments
-          </Link>
-        </p>
-      </div>
-      <Card className="max-w-3xl space-y-4">
-        <p className="flex items-center gap-2 text-lg font-semibold">
-          Status:{' '}
-          <Badge tone={me.active ? 'success' : 'neutral'}>
-            {me.active ? 'Active' : 'Off duty'}
-          </Badge>
-        </p>
-        <p>
-          Location sharing is{' '}
-          <strong>
-            {me.active && me.active_deliveries > 0 ? 'ON while you carry a delivery' : 'OFF'}
-          </strong>
-          . This app never collects your location until you choose <strong>Go Active</strong>, and
-          only shares it while you hold an accepted delivery.
-        </p>
-        {!me.terms_approved ? (
-          <div role="status" className="space-y-2">
-            <p className="rounded-[var(--radius-control)] bg-warning-50 px-3 py-2 font-medium text-warning-700">
-              The rider terms are still awaiting approval, so you cannot go active or accept
-              deliveries yet. Please check back later.
-            </p>
-            <details>
-              <summary className="cursor-pointer font-semibold">Read the draft terms</summary>
-              <p className="mt-2 text-sm font-medium text-warning-700">
-                Draft only: not approved by AFIT or counsel.
-              </p>
-              <p className="mt-2 whitespace-pre-line text-sm">{me.terms_body}</p>
-            </details>
-          </div>
-        ) : !me.terms_acknowledged ? (
-          <TermsForm
-            version={me.terms_version}
-            title={me.terms_title}
-            body={me.terms_body}
-            placeholder={me.terms_is_placeholder}
-          />
-        ) : me.active ? (
-          <>
-            <p>
-              You have <strong>{me.active_deliveries}</strong> of 5 possible active deliveries.{' '}
-              <Link className="font-semibold text-brand-700 underline" href="/rider/jobs">
-                See jobs
-              </Link>
-            </p>
-            <GoInactiveForm />
-          </>
+
+      {!me.terms_acknowledged ? (
+        me.terms_approved ? (
+          <Card className="max-w-3xl">
+            <h2 className="mb-3 text-xl font-bold">{me.terms_title}</h2>
+            <TermsForm version={me.terms_version} body={me.terms_body} />
+          </Card>
         ) : (
-          <GoActiveForm />
-        )}
-      </Card>
+          <EmptyState icon="clock" title="We are finishing the rules for riders">
+            You can start work as soon as they are ready. We will tell you.
+          </EmptyState>
+        )
+      ) : (
+        <>
+          {me.active && s && jobs.length > 0 && (
+            <div className="mb-8">
+              <ShareLocation
+                minIntervalSeconds={Math.max(s.minIntervalSeconds, s.sendIntervalSeconds)}
+                maxAccuracyM={s.maxAccuracyM}
+                maxAgeSeconds={s.maxAgeSeconds}
+              />
+            </div>
+          )}
+          {jobs.length > 0 && (
+            <Section
+              title={jobs.length === 1 ? 'Your delivery' : `Your ${jobs.length} deliveries`}
+              id="mine"
+            >
+              <div className="grid items-start gap-5 xl:grid-cols-2">
+                {jobs.map((a, i) => (
+                  <JobCard key={a.assignment_id} a={a} first={i === 0} />
+                ))}
+              </div>
+            </Section>
+          )}
+          {me.active && !nobody && (
+            <Section
+              title="Waiting for a rider"
+              id="offers"
+              description={
+                jobs.length >= MOST
+                  ? `You have ${MOST} deliveries, which is the most at one time. Finish one first.`
+                  : undefined
+              }
+            >
+              {offers.length === 0 ? (
+                <EmptyState icon="bike" title="Nothing is waiting right now">
+                  Stay close to the shops. Your phone rings when the next delivery is ready.
+                </EmptyState>
+              ) : (
+                jobs.length < MOST && (
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {offers.map((o) => (
+                      <OfferCard key={o.order_id} o={o} />
+                    ))}
+                  </div>
+                )
+              )}
+            </Section>
+          )}
+          {!me.active && !nobody && (
+            <LinkList
+              title="Before you start"
+              rows={[
+                ...(me.in_pool && !me.bank_set
+                  ? [
+                      {
+                        href: '/rider/payments#bank',
+                        icon: 'bank' as const,
+                        title: 'Add your bank account',
+                        text: 'We need it to pay you.',
+                      },
+                    ]
+                  : []),
+                {
+                  href: '/account/phone',
+                  icon: 'bell',
+                  title: 'Let your phone ring',
+                  text: 'The first rider who takes a delivery gets it. Turn alerts on.',
+                },
+                {
+                  href: '/rider/profile',
+                  icon: 'bike',
+                  title: 'Check your details',
+                  text: 'Your ride, plate number and phone.',
+                },
+              ]}
+            />
+          )}
+        </>
+      )}
     </>
   )
 }

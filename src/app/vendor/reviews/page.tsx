@@ -1,20 +1,15 @@
-import { lagosDate } from '@/lib/time'
 import type { Metadata } from 'next'
-import { PageHeader } from '@/components/ui/card'
-import { DataTable } from '@/components/ui/data-table'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
+import { ReviewList, ReviewSummary } from '@/components/shop/reviews'
+import { Card, PageHeader } from '@/components/ui/card'
 import { Pager } from '@/components/ui/pager'
-import { EmptyState } from '@/components/ui/states'
+import { EmptyState, ErrorState } from '@/components/ui/states'
 import { pageParam, vendorReviews } from '@/server/modules/engagement/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
-export const metadata: Metadata = { title: 'Customer reviews' }
+export const metadata: Metadata = { title: 'Reviews' }
 
-/**
- * REAL data: the published reviews customers left for this shop (the same ones the public shop page shows).
- * Reviews are never edited or deleted here; reporting a review is done by support staff, not by the shop.
- */
-export default async function VendorReviews({
+/** The same reviews customers see on the shop's page. A shop cannot change or delete them. */
+export default async function ShopReviews({
   searchParams,
 }: {
   searchParams: Promise<{ page?: string }>
@@ -24,55 +19,27 @@ export default async function VendorReviews({
   const r = vendor ? await vendorReviews(vendor.slug, page) : null
   return (
     <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Reviews' }]}
-        title="Customer reviews"
-        subtitle="What customers said after their order. Reviews cannot be changed by the shop."
-      />
+      <PageHeader title="Reviews" subtitle="From people who bought from you." />
       {!r ? (
-        <EmptyState title="We could not load your reviews" icon="alert">
-          Please try again in a moment.
+        <ErrorState title="We could not load your reviews">Reload the page in a moment.</ErrorState>
+      ) : r.count === 0 ? (
+        <EmptyState icon="star" title="No reviews yet">
+          Customers can write one when their order is finished. A quick answer and a well-packed
+          parcel bring the best ones.
         </EmptyState>
       ) : (
-        <>
-          <MetricGrid>
-            <MetricCard
-              label="Average rating"
-              value={
-                r.count === 0 ? 'None yet' : `${((r.average_tenths ?? 0) / 10).toFixed(1)} / 5`
-              }
-              icon="star"
-              accent="gold"
-            />
-            <MetricCard label="Published reviews" value={r.count} icon="clipboard" />
-          </MetricGrid>
-          <DataTable
-            caption="Published reviews"
-            rows={r.reviews}
-            rowKey={(x) => x.id}
-            empty={
-              <EmptyState title="No reviews yet" icon="star">
-                Customers can leave a review after a completed order.
-              </EmptyState>
-            }
-            columns={[
-              {
-                header: 'Rating',
-                cell: (x) => (
-                  <span className="font-bold">
-                    {x.rating} / 5<span className="sr-only"> stars</span>
-                  </span>
-                ),
-              },
-              {
-                header: 'Comment',
-                cell: (x) => x.comment ?? <span className="text-muted">No comment</span>,
-              },
-              { header: 'Date', cell: (x) => lagosDate(x.created_at) },
-            ]}
-          />
+        <div className="max-w-3xl">
+          <Card>
+            <ReviewSummary tenths={r.average_tenths ?? 0} count={r.count} />
+            <div className="mt-4 border-t border-line">
+              <ReviewList items={r.reviews} />
+            </div>
+          </Card>
           <Pager basePath="/vendor/reviews" page={page} hasMore={page * 10 < r.count} />
-        </>
+          <p className="mt-4 text-sm text-muted">
+            Is a review abusive or not about your shop? Tell us, and we look at it.
+          </p>
+        </div>
       )}
     </>
   )

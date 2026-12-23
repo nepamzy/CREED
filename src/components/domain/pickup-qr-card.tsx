@@ -1,50 +1,39 @@
 'use client'
 import { useActionState } from 'react'
 import { QrImage } from '@/components/domain/qr-image'
+import { FormNote } from '@/components/forms/form-note'
 import { Button } from '@/components/ui/button'
 import { showPickupQrAction, type PickupTokenState } from '@/server/modules/riders/actions'
 
-/** The shop shows this to the rider collecting the order: a QR code and a short code, good for 15 minutes and for one use. */
+/** The shop shows this to the rider who collects: a picture to scan and a short code, good for 15 minutes and for one use. */
 export function PickupQrCard({ orderId }: { orderId: string }) {
   const [state, action, pending] = useActionState<PickupTokenState, FormData>(
     showPickupQrAction,
     {},
   )
   return (
-    <form action={action} className="space-y-3">
+    <form action={action} className="space-y-4">
       <input type="hidden" name="orderId" value={orderId} />
-      {state.error && (
-        <p
-          role="alert"
-          className="rounded-[var(--radius-control)] bg-danger-50 px-3 py-2 font-medium text-danger-700"
-        >
-          {state.error}
-        </p>
-      )}
+      <FormNote error={state.error} />
       {state.token && (
-        <div
-          role="status"
-          className="space-y-2 rounded-[var(--radius-control)] bg-brand-50 p-3 text-center"
-        >
-          <p className="text-sm font-semibold">Let the rider scan this with their phone</p>
-          <QrImage value={`creed-pickup:${state.token}`} label="QR code for the rider to scan" />
-          <p className="text-sm">
-            Or the rider types:{' '}
+        <div role="status" className="rounded-[1.35rem] bg-brand-50 p-4 text-center">
+          <p className="mb-2 font-bold">The rider scans this with their phone</p>
+          <QrImage value={`creed-pickup:${state.token}`} label="Code for the rider to scan" />
+          <p className="mt-3">
+            or types{' '}
             <strong
-              className="text-2xl tracking-widest"
+              className="display nums text-2xl tracking-widest"
               data-testid="pickup-code"
-              aria-label={`Hand-over code ${state.token.split('').join(' ')}`}
+              aria-label={`Handover code ${state.token.split('').join(' ')}`}
             >
               {state.token}
             </strong>
           </p>
-          <p className="text-sm text-muted">
-            Works once and for 15 minutes. When the rider scans it, the hand-over is done.
-          </p>
+          <p className="mt-1 text-sm text-muted">It works once, for 15 minutes.</p>
         </div>
       )}
-      <Button type="submit" variant="fresh" disabled={pending}>
-        {state.token ? 'Show a new code' : 'Show hand-over QR code'}
+      <Button type="submit" variant={state.token ? 'secondary' : 'fresh'} disabled={pending}>
+        {pending ? 'One moment…' : state.token ? 'Show a new code' : 'Show the code'}
       </Button>
     </form>
   )

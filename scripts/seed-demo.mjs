@@ -49,15 +49,18 @@ async function person(key, name, role) {
   if (error) throw new Error(`${email}: ${error.message}`)
   await q(`update public.profiles set display_name = $2 where id = $1`, [data.user.id, name])
   if (role)
-    await q(`insert into public.role_assignments (user_id, role) values ($1, $2) on conflict do nothing`, [
-      data.user.id,
-      role,
-    ])
+    await q(
+      `insert into public.role_assignments (user_id, role) values ($1, $2) on conflict do nothing`,
+      [data.user.id, role],
+    )
   return data.user.id
 }
 /** Shops, riders and staff do not buy. */
 const notCustomer = (id) =>
-  q(`update public.role_assignments set status = 'revoked', revoked_at = now() where user_id = $1 and role = 'customer'`, [id])
+  q(
+    `update public.role_assignments set status = 'revoked', revoked_at = now() where user_id = $1 and role = 'customer'`,
+    [id],
+  )
 
 const people = {
   customer: await person('customer', 'Aisha Bello', null),
@@ -69,7 +72,8 @@ await notCustomer(people.support)
 
 const area = async (name) =>
   one(`select id, lat, lng from public.areas where name = $1 and zone <> 'Zaria'`, [name])
-const category = async (slug) => (await one(`select id from public.categories where slug = $1`, [slug])).id
+const category = async (slug) =>
+  (await one(`select id from public.categories where slug = $1`, [slug])).id
 
 // ---- shops and items -------------------------------------------------------------------------------------------------
 const items = []
@@ -84,34 +88,72 @@ for (const [i, s] of SHOPS.entries()) {
         area_id, lat, lng, delivery_by, free_delivery_over_kobo, created_at, approved_at)
      values ($1, $2, 'approved', $3, $4, $5, $6, $7, '08000000000', $8, $9, $10, 'creed', $11, now() - interval '70 days', now() - interval '69 days') returning id`,
     [
-      s.name, s.slug, main, owner, s.about, `Shop ${i + 3}, main road, ${s.area}`, s.category === 'food' ? 30 : 20,
-      a.id, a.lat + (chance() - 0.5) / 180, a.lng + (chance() - 0.5) / 180, s.free ? s.free * 100 : null,
+      s.name,
+      s.slug,
+      main,
+      owner,
+      s.about,
+      `Shop ${i + 3}, main road, ${s.area}`,
+      s.category === 'food' ? 30 : 20,
+      a.id,
+      a.lat + (chance() - 0.5) / 180,
+      a.lng + (chance() - 0.5) / 180,
+      s.free ? s.free * 100 : null,
     ],
   )
-  await q(`insert into public.vendor_staff (vendor_id, user_id, staff_role) values ($1, $2, 'owner')`, [id, owner])
+  await q(
+    `insert into public.vendor_staff (vendor_id, user_id, staff_role) values ($1, $2, 'owner')`,
+    [id, owner],
+  )
   for (const c of s.extra ?? [])
-    await q(`insert into public.vendor_categories (vendor_id, category_id) values ($1, $2) on conflict do nothing`, [id, await category(c)])
+    await q(
+      `insert into public.vendor_categories (vendor_id, category_id) values ($1, $2) on conflict do nothing`,
+      [id, await category(c)],
+    )
   for (let d = 0; d < 7; d++)
-    await q(`insert into public.store_hours (vendor_id, weekday, opens, closes) values ($1, $2, $3, $4)`, [id, d, process.env.DEMO_ALWAYS_OPEN ? '00:00' : s.hours[0], process.env.DEMO_ALWAYS_OPEN ? '23:59:59' : s.hours[1]])
+    await q(
+      `insert into public.store_hours (vendor_id, weekday, opens, closes) values ($1, $2, '00:00', '23:59:59')`,
+      [id, d],
+    )
   // the picture at the top of the shop: three of its items side by side
   const strip = await Promise.all(
     s.items.slice(0, 3).map(async (it, n) => ({
-      input: await sharp(`public/catalogue/${it[2]}.jpg`).resize(500, 480, { fit: 'cover' }).toBuffer(),
+      input: await sharp(`public/catalogue/${it[2]}.jpg`)
+        .resize(500, 480, { fit: 'cover' })
+        .toBuffer(),
       left: n * 500,
       top: 0,
     })),
   )
-  const banner = await sharp({ create: { width: 1500, height: 480, channels: 3, background: '#fef3f7' } })
-    .composite(strip).jpeg({ quality: 80 }).toBuffer()
+  const banner = await sharp({
+    create: { width: 1500, height: 480, channels: 3, background: '#fef3f7' },
+  })
+    .composite(strip)
+    .jpeg({ quality: 80 })
+    .toBuffer()
   await q(`insert into public.vendor_banners (vendor_id, jpeg) values ($1, $2)`, [id, banner])
 
   for (const [n, [name, naira, photo, o = {}]] of s.items.entries()) {
     const p = await one(
       `insert into public.products (vendor_id, name, description, section, price_kobo, stock_quantity, sort_order, category_id, unit, created_at)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() - make_interval(hours => $10)) returning id`,
-      [id, name, o.text ?? null, o.section ?? null, naira * 100, o.stock ?? null, n, o.category ? await category(o.category) : main, o.unit ?? null, Math.round(20 + chance() * 1400)],
+      [
+        id,
+        name,
+        o.text ?? null,
+        o.section ?? null,
+        naira * 100,
+        o.stock ?? null,
+        n,
+        o.category ? await category(o.category) : main,
+        o.unit ?? null,
+        Math.round(20 + chance() * 1400),
+      ],
     )
-    const jpeg = await sharp(readFileSync(`public/catalogue/${photo}.jpg`)).resize(900, 900, { fit: 'cover' }).jpeg({ quality: 82 }).toBuffer()
+    const jpeg = await sharp(readFileSync(`public/catalogue/${photo}.jpg`))
+      .resize(900, 900, { fit: 'cover' })
+      .jpeg({ quality: 82 })
+      .toBuffer()
     await q(`insert into public.product_images (product_id, jpeg) values ($1, $2)`, [p.id, jpeg])
     if (o.deal)
       await q(
@@ -119,23 +161,40 @@ for (const [i, s] of SHOPS.entries()) {
         [p.id, o.deal * 100, Math.round(9 + chance() * 90)],
       )
     for (const [min, price] of o.bulk ?? [])
-      await q(`insert into public.product_bulk_prices (product_id, min_qty, unit_price_kobo) values ($1, $2, $3)`, [p.id, min, price * 100])
+      await q(
+        `insert into public.product_bulk_prices (product_id, min_qty, unit_price_kobo) values ($1, $2, $3)`,
+        [p.id, min, price * 100],
+      )
     for (const [g, group] of (o.options ?? []).entries()) {
       const made = await one(
         `insert into public.product_option_groups (product_id, name, min_select, max_select, sort_order) values ($1, $2, $3, $4, $5) returning id`,
         [p.id, group.name, group.min, group.max, g],
       )
       for (const [x, [label, extra]] of group.options.entries())
-        await q(`insert into public.product_options (group_id, name, price_delta_kobo, sort_order) values ($1, $2, $3, $4)`, [made.id, label, extra, x])
+        await q(
+          `insert into public.product_options (group_id, name, price_delta_kobo, sort_order) values ($1, $2, $3, $4)`,
+          [made.id, label, extra, x],
+        )
     }
-    items.push({ id: p.id, vendor: id, shop: s, name, kobo: naira * 100, sold: o.sold ?? 0 })
+    items.push({
+      id: p.id,
+      vendor: id,
+      owner,
+      shop: s,
+      name,
+      kobo: naira * 100,
+      sold: o.sold ?? 0,
+      plain: !o.options?.length,
+    })
   }
 }
 
 // ---- people who bought, and what they said ----------------------------------------------------------------------------
 const buyers = []
 for (const [i, name] of BUYERS.entries()) buyers.push(await person(`buyer${i + 1}`, name, null))
-const areas = await q(`select id, name, zone from public.areas where is_active and zone <> 'Zaria' order by sort_order limit 18`)
+const areas = await q(
+  `select id, name, zone from public.areas where is_active and zone <> 'Zaria' order by sort_order limit 18`,
+)
 let number = 0
 async function finishedOrder(who, vendor, shopName, lines, daysAgo, place) {
   const total = lines.reduce((n, l) => n + l.kobo * l.quantity, 0)
@@ -149,8 +208,22 @@ async function finishedOrder(who, vendor, shopName, lines, daysAgo, place) {
         commission_bps, commission_kobo, vendor_due_kobo, created_at)
      values ($1, $2, $3, $4, 'delivery', $5, 'COMPLETED', $6, $7, 0, $8, $9, $10, $11, $12, 'creed', $13, $7, $14, 500, $15, $16, ${when}) returning id`,
     [
-      `CRD-D${String(number).padStart(5, '0')}`, who, vendor, shopName, place.name, total, fee, total + fee, `demo-${randomUUID()}`,
-      chance() > 0.45 ? 'on_delivery' : 'now', randomUUID(), place.id, Math.round(1200 + chance() * 9000), Math.round(fee * 0.8), commission, total - commission,
+      `CRD-D${String(number).padStart(5, '0')}`,
+      who,
+      vendor,
+      shopName,
+      place.name,
+      total,
+      fee,
+      total + fee,
+      `demo-${randomUUID()}`,
+      chance() > 0.45 ? 'on_delivery' : 'now',
+      randomUUID(),
+      place.id,
+      Math.round(1200 + chance() * 9000),
+      Math.round(fee * 0.8),
+      commission,
+      total - commission,
     ],
   )
   for (const l of lines)
@@ -158,6 +231,11 @@ async function finishedOrder(who, vendor, shopName, lines, daysAgo, place) {
       `insert into public.order_items (order_id, product_id, product_name, base_price_kobo, unit_price_kobo, quantity, line_total_kobo) values ($1, $2, $3, $4, $4, $5, $6)`,
       [order.id, l.id, l.name, l.kobo, l.quantity, l.kobo * l.quantity],
     )
+  await q(
+    `insert into public.order_settlement_lines (order_id, vendor_id, base_kobo, commission_bps, commission_kobo, delivery_fee_kobo, due_kobo, created_at)
+     select id, vendor_id, items_total_kobo, 500, commission_kobo, delivery_fee_kobo, vendor_due_kobo, created_at from public.orders where id = $1`,
+    [order.id],
+  )
   return order.id
 }
 for (let day = 59; day >= 0; day--) {
@@ -176,16 +254,25 @@ for (const s of SHOPS) {
   for (const [n, [rating, comment]] of s.reviews.entries()) {
     const it = own[n % Math.min(own.length, 3)]
     const who = buyers[(n * 5 + s.name.length) % buyers.length]
-    const order = await finishedOrder(who, it.vendor, s.name, [{ ...it, quantity: 1 }], 3 + n * 6, pick(areas))
+    const order = await finishedOrder(
+      who,
+      it.vendor,
+      s.name,
+      [{ ...it, quantity: 1 }],
+      3 + n * 6,
+      pick(areas),
+    )
     await q(
       `insert into public.reviews (order_id, vendor_id, customer_id, rating, comment, created_at) values ($1, $2, $3, $4, $5, now() - make_interval(days => $6))`,
       [order, it.vendor, who, rating, comment, 2 + n * 6],
     )
   }
 }
-for (const x of items) await q(`update public.products set sold_count = $2 where id = $1`, [x.id, x.sold])
+for (const x of items)
+  await q(`update public.products set sold_count = $2 where id = $1`, [x.id, x.sold])
 
-// ---- two riders, a second address, a promo code -----------------------------------------------------------------------
+// ---- two riders, what they carried and what everybody was paid ---------------------------------------------------------
+const riders = []
 for (const [key, name, vehicle, plate, where] of [
   ['rider', 'Sani Garba', 'motorcycle', 'KAD 412 QK', 'Kawo'],
   ['rider2', 'John Peter', 'tricycle', 'KAD 220 XA', 'Barnawa'],
@@ -196,8 +283,40 @@ for (const [key, name, vehicle, plate, where] of [
     `insert into public.rider_profiles (user_id, status, full_name, contact_phone, in_pool, vehicle_type, plate, area_id) values ($1, 'approved', $2, '08000000001', true, $3, $4, $5)`,
     [id, name, vehicle, plate, (await area(where)).id],
   )
+  riders.push(id)
   if (key === 'rider') people.rider = id
 }
+for (const [n, id] of riders.entries()) {
+  const shift = await one(
+    `insert into public.rider_shifts (rider_id, started_at, ended_at, end_reason) values ($1, now() - interval '61 days', now() - interval '1 hour', 'rider') returning id`,
+    [id],
+  )
+  await q(
+    `insert into public.delivery_assignments (order_id, rider_id, shift_id, slot, status, accepted_at, picked_up_at, en_route_at, arrival_detected_at, completed_at, arrival_source)
+     select id, $1, $2, 1, 'completed', created_at + interval '35 min', created_at + interval '52 min', created_at + interval '55 min', created_at + interval '78 min',
+            created_at + make_interval(mins => 80 + (distance_m / 400)), 'rider_tap'
+       from public.orders where status = 'COMPLETED' and created_at < now() - interval '3 hours' and (hashtext(order_number) & 1) = $3`,
+    [id, shift.id, n],
+  )
+  await q(
+    `insert into public.rider_earnings (rider_id, order_id, assignment_id, kind, amount_kobo, created_at)
+     select d.rider_id, o.id, d.id, 'delivery', o.rider_pay_kobo, d.completed_at from public.delivery_assignments d join public.orders o on o.id = d.order_id where d.rider_id = $1`,
+    [id],
+  )
+}
+const LAST_WEEK = `date_trunc('week', now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos'`
+for (const [paid, earned, who, kobo] of [
+  ['shop_payments', 'order_settlement_lines', 'vendor_id', 'due_kobo'],
+  ['rider_payments', 'rider_earnings', 'rider_id', 'amount_kobo'],
+])
+  await q(
+    `insert into public.${paid} (${who}, amount_kobo, note, paid_by, created_at)
+     select ${who}, sum(${kobo}), 'Week of ' || to_char(date_trunc('week', created_at), 'DD Mon'), $1, date_trunc('week', created_at) + interval '7 days 10 hours'
+       from public.${earned} where created_at < ${LAST_WEEK} group by ${who}, date_trunc('week', created_at)`,
+    [people.admin],
+  )
+
+// ---- an address and a promo code ----------------------------------------------------------------------------------------
 const malali = await area('Malali')
 await q(
   `insert into public.customer_addresses (user_id, label, area_id, street, landmark, lat, lng, is_default) values ($1, 'Home', $2, '14 Rabah Road, blue gate', 'Behind the filling station', $3, $4, true)`,
@@ -207,6 +326,122 @@ await q(
   `insert into public.promo_codes (code, kind, percent_bps, max_discount_kobo, min_spend_kobo, first_order_only, created_by) values ('WELCOME10', 'percent', 1000, 200000, 300000, true, $1)`,
   [people.admin],
 )
+
+// ---- orders that are under way, made the way the app makes them ------------------------------------------------------------
+async function as(id, sql, args = []) {
+  await q('begin')
+  try {
+    await q(`select set_config('request.jwt.claims', $1, true)`, [
+      JSON.stringify({ sub: id, role: 'authenticated', aal: 'aal2' }),
+    ])
+    await q(`set local role authenticated`)
+    const row = await one(sql, args)
+    await q('commit')
+    return row
+  } catch (e) {
+    await q('rollback')
+    throw e
+  }
+}
+async function buy(who, slug, place, street, landmark, note = null) {
+  const own = items.filter((x) => x.shop.slug === slug && x.plain && x.kobo <= 1500000)
+  const a = await area(place)
+  const { id } = await one(
+    `insert into public.customer_addresses (user_id, label, area_id, street, landmark, lat, lng, is_default) values ($1, 'Home', $2, $3, $4, $5, $6, true) returning id`,
+    [
+      buyers[who],
+      a.id,
+      street,
+      landmark,
+      a.lat + (chance() - 0.5) / 200,
+      a.lng + (chance() - 0.5) / 200,
+    ],
+  )
+  for (const x of own.slice(0, 2))
+    await as(buyers[who], `select public.cart_add_item($1, 1, null, false)`, [x.id])
+  const { made } = await as(
+    buyers[who],
+    `select public.create_orders($1::jsonb, $2, $3, true, $4) as made`,
+    [JSON.stringify({ [own[0].vendor]: 'delivery' }), id, `demo-${randomUUID()}`, note],
+  )
+  return { id: made.orders[0].id, owner: own[0].owner }
+}
+const step = (o, action) =>
+  as(o.owner, `select public.vendor_transition_order($1, $2)`, [o.id, action])
+const ready = async (...order) => {
+  const o = await buy(...order)
+  await step(o, 'accept')
+  await step(o, 'mark_ready')
+  return o
+}
+await buy(
+  5,
+  'kawo-phone-corner',
+  'Malali',
+  '3 Yakubu Avenue, second floor',
+  'Opposite the pharmacy',
+)
+await step(
+  await buy(
+    6,
+    'kawo-phone-corner',
+    'Ungwan Rimi',
+    '27 Aliyu Makama Road',
+    'White gate with flowers',
+  ),
+  'accept',
+)
+const collect = await ready(
+  7,
+  'kawo-phone-corner',
+  'Kakuri',
+  '8 Station Road',
+  'Beside the water tank',
+  'Please call me at the junction, the street has no sign.',
+)
+const riding = await ready(
+  8,
+  'turare-and-gold',
+  'Sabon Tasha',
+  '51 Church Street',
+  'Close to the primary school',
+)
+await ready(9, 'zainab-style-house', 'Narayi', '12 Bayan Dutse', 'After the second speed bump')
+await ready(
+  10,
+  'kakuri-books-and-print',
+  'Barnawa',
+  '5 Ahmadu Chanchangi Road',
+  'Shopping complex, first gate',
+)
+await ready(11, 'fit-and-play', 'Kawo', '19 Jirgi Street', 'Behind the mosque')
+await as(
+  people.rider,
+  `select public.rider_ack_terms((select value #>> '{}' from public.platform_settings where key = 'rider_terms_current_version'))`,
+).catch(async () => as(people.rider, `select public.rider_ack_terms('creed-1')`))
+await as(people.rider, `select public.rider_go_active()`)
+for (const o of [collect, riding])
+  await as(people.rider, `select public.rider_accept_order($1)`, [o.id])
+const scribble = await sharp(
+  Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="440"><rect width="600" height="440" fill="#fff"/><path d="M60 280C120 80 200 80 190 260S300 420 330 180s60 160 110 60 60-60 110 20" fill="none" stroke="#111" stroke-width="5"/></svg>',
+  ),
+)
+  .png()
+  .toBuffer()
+await q(`select public.vendor_rider_pickup_signed($1, $2, $3)`, [riding.owner, riding.id, scribble])
+await as(
+  people.rider,
+  `select public.rider_start_route((select id from public.delivery_assignments where order_id = $1))`,
+  [riding.id],
+)
+
+if (!process.env.DEMO_ALWAYS_OPEN)
+  for (const s of SHOPS)
+    await q(
+      `update public.store_hours h set opens = $2, closes = $3 from public.vendors v where v.id = h.vendor_id and v.slug = $1`,
+      [s.slug, s.hours[0], s.hours[1]],
+    )
 await db.end()
 
 const logins = Object.fromEntries(Object.keys(people).map((k) => [k, `${k}@demo.creed.test`]))

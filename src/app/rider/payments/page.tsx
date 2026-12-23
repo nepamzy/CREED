@@ -1,116 +1,165 @@
 import type { Metadata } from 'next'
-import {
-  BANK_NOTE,
-  statusHelp,
-  History,
-  ReceiptCard,
-  StatusBadge,
-} from '@/components/domain/delivery-fee-view'
-import { RiderBankForm, RiderRespondForm } from '@/components/domain/delivery-fee-forms'
-import { RiderFreeNotice } from '@/components/domain/rider-free-notice'
-import { Card, PageHeader } from '@/components/ui/card'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
-import { Money } from '@/components/ui/money'
-import { myDeliveryFeePayments, myRiderBankDetails } from '@/server/modules/delivery-fee/queries'
+import { BankCard } from '@/components/domain/bank-account'
+import { ButtonLink } from '@/components/ui/button'
+import { PageHeader } from '@/components/ui/card'
+import { Section } from '@/components/ui/section'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
+import { lagosDate, lagosDateTime } from '@/lib/time'
+import { bankChoices } from '@/server/modules/payments/bank-account'
+import { lookupRiderBankAction, saveRiderBankAction } from '@/server/modules/riders/bank-actions'
+import { getMyBank, getMyPay, getMyRider, type RiderPay } from '@/server/modules/riders/queries'
 
-export const metadata: Metadata = { title: 'Rider payments' }
+export const metadata: Metadata = { title: 'My pay' }
+
+const what = (e: RiderPay['earnings'][number]) =>
+  e.kind === 'delivery'
+    ? `${e.vendor_name ?? 'Delivery'}${e.area ? ` to ${e.area}` : ''}`
+    : e.kind === 'bonus'
+      ? 'Bonus'
+      : 'Correction'
 
 export default async function RiderPayments() {
-  const [bank, payments] = await Promise.all([myRiderBankDetails(), myDeliveryFeePayments()])
-  const mine = payments.filter((p) => p.viewer === 'rider')
+  const [me, pay, bank, banks] = await Promise.all([
+    getMyRider(),
+    getMyPay(),
+    getMyBank(),
+    bankChoices(),
+  ])
+  if (!me || !pay)
+    return <ErrorState title="We could not load your pay">Reload the page in a moment.</ErrorState>
+  if (!me.in_pool && pay.total_kobo === 0)
+    return (
+      <>
+        <PageHeader title="My pay" />
+        <EmptyState
+          icon="store"
+          title={me.shop ? `${me.shop} pays you` : 'The shop you ride for pays you'}
+          action={
+            <ButtonLink href="/rider/history" variant="secondary">
+              See your deliveries
+            </ButtonLink>
+          }
+        >
+          You ride for one shop, so you agree your pay with them. History shows every delivery you
+          made, with the distance.
+        </EmptyState>
+      </>
+    )
   return (
     <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Rider', href: '/rider' }, { label: 'Payments' }]}
-        title="Payments"
-        subtitle="Delivery fees paid to you directly by bank transfer"
-      />
-      <MetricGrid>
-        <MetricCard
-          label="Waiting for your answer"
-          value={mine.filter((p) => p.status === 'customer_reported').length}
-          note="Customer says they sent the fee"
-          icon="clock"
-          accent="gold"
+      <PageHeader title="My pay" />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <section
+          aria-labelledby="due-h"
+          className="zig-bottom rounded-t-[1.75rem] bg-cuke-400 px-5 pb-11 pt-6 sm:px-8 sm:pt-8"
+        >
+          <h2 id="due-h" className="text-lg font-semibold">
+            To be paid to you
+          </h2>
+          <p className="display nums mt-1 text-[clamp(2.5rem,10.5vw,4rem)] font-extrabold leading-none tracking-tight">
+            {formatNaira(pay.balance_kobo)}
+          </p>
+          <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 border-t border-ink/25 pt-4 sm:grid-cols-3">
+            <div>
+              <dt>Today</dt>
+              <dd className="nums text-lg font-bold">{formatNaira(pay.today_kobo)}</dd>
+            </div>
+            <div>
+              <dt>This week</dt>
+              <dd className="nums text-lg font-bold">{formatNaira(pay.week_kobo)}</dd>
+            </div>
+            <div className="col-span-2 sm:col-span-1">
+              <dt>Since you started</dt>
+              <dd className="nums text-lg font-bold">{formatNaira(pay.total_kobo)}</dd>
+              <dd className="text-sm">
+                {pay.deliveries} {pay.deliveries === 1 ? 'delivery' : 'deliveries'}
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <BankCard
+          account={bank}
+          banks={banks}
+          lookup={lookupRiderBankAction}
+          save={saveRiderBankAction}
         />
-        <MetricCard
-          label="Confirmed by you"
-          value={
-            mine.filter((p) => ['rider_confirmed', 'resolved_received'].includes(p.status)).length
-          }
-          icon="check-circle"
-          accent="success"
-        />
-        <MetricCard
-          label="Bank details"
-          value={bank?.set ? 'Saved' : 'Not added'}
-          note={
-            bank?.set ? 'Shown to customers only while paying you' : 'Customers cannot pay you yet'
-          }
-          icon="card"
-        />
-      </MetricGrid>
-      <div className="mb-5 max-w-3xl">
-        <RiderFreeNotice extra="When a delivery fee is not collected with the online payment, the customer pays you directly and you confirm when it arrives. Your confirmation is manual: Creed does not verify bank transfers." />
       </div>
-      <section aria-labelledby="bank" className="mb-6 max-w-3xl space-y-3">
-        <h2 id="bank" className="text-lg font-bold">
-          Your bank details
-        </h2>
-        {bank?.set ? (
-          <p>
-            {bank.bank_name} · {bank.account_name} · <strong>{bank.account_masked}</strong>
+      <p className="mt-5 max-w-3xl text-muted">
+        You see what a delivery pays before you take it. The money is yours when the customer has
+        signed.
+      </p>
+
+      <Section title="Payments to you" id="payments" className="mt-10">
+        {pay.payments.length === 0 ? (
+          <p className="rounded-[1.35rem] border border-line bg-card px-5 py-5 text-muted">
+            None yet. Your first payment shows here with its date.
           </p>
         ) : (
-          <p className="font-medium text-warning-700">
-            No bank details yet. Customers cannot pay a delivery fee to you until you add them.
-          </p>
-        )}
-        <Card className="space-y-2">
-          <p className="text-sm text-muted">
-            Changing these affects only future payments. Payments already opened keep the details
-            the customer was shown.
-          </p>
-          <RiderBankForm defaults={bank?.set ? bank : undefined} />
-        </Card>
-      </section>
-      <section aria-labelledby="pay" className="max-w-3xl space-y-3">
-        <h2 id="pay" className="text-lg font-bold">
-          Delivery fee payments
-        </h2>
-        {mine.length === 0 ? (
-          <p className="text-muted">No direct delivery fee payments yet.</p>
-        ) : (
-          <ul className="space-y-4">
-            {mine.map((p) => (
-              <li key={p.id}>
-                <Card className="space-y-3">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <strong>{p.order_number}</strong> · <Money kobo={p.amount_kobo} /> ·{' '}
-                    <StatusBadge status={p.status} />
-                  </p>
-                  <p className="text-sm text-muted">{statusHelp(p.status, 'rider')}</p>
-                  {p.status === 'customer_reported' && (
-                    <>
-                      <p className="font-medium">
-                        {p.customer_name} says they sent {<Money kobo={p.amount_kobo} />} to{' '}
-                        {p.bank_name}. Check your own bank account before answering.
-                      </p>
-                      {p.customer_note && (
-                        <p className="text-sm">Their note: “{p.customer_note}”</p>
-                      )}
-                      <RiderRespondForm paymentId={p.id} />
-                    </>
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {pay.payments.map((p) => (
+              <li
+                key={p.id}
+                className="flex items-center justify-between gap-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="min-w-0">
+                  <span className="block font-bold">{lagosDate(p.created_at)}</span>
+                  {p.note && (
+                    <span className="block text-sm text-muted [overflow-wrap:anywhere]">
+                      {p.note}
+                    </span>
                   )}
-                  {p.receipt && <ReceiptCard p={p} />}
-                  <History items={p.history ?? []} />
-                </Card>
+                </span>
+                <span className="display nums shrink-0 font-bold">
+                  {formatNaira(p.amount_kobo)}
+                </span>
               </li>
             ))}
           </ul>
         )}
-        <p className="text-sm text-muted">{BANK_NOTE}</p>
-      </section>
+      </Section>
+
+      <Section title="What you earned" id="earned">
+        {pay.earnings.length === 0 ? (
+          <EmptyState
+            icon="naira"
+            title="Your first delivery shows here"
+            action={<ButtonLink href="/rider">See the deliveries</ButtonLink>}
+          />
+        ) : (
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {pay.earnings.map((e) => (
+              <li
+                key={e.id}
+                className="flex items-center justify-between gap-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="min-w-0">
+                  <span className="block font-bold [overflow-wrap:anywhere]">{what(e)}</span>
+                  <span className="block text-sm text-muted [overflow-wrap:anywhere]">
+                    {lagosDateTime(e.created_at)}
+                    {e.order_number && (
+                      <>
+                        , <span className="nums whitespace-nowrap">{e.order_number}</span>
+                      </>
+                    )}
+                    {e.note && `. ${e.note}`}
+                  </span>
+                </span>
+                <span
+                  className={
+                    e.amount_kobo < 0
+                      ? 'display nums shrink-0 font-bold text-danger-700'
+                      : 'display nums shrink-0 font-bold'
+                  }
+                >
+                  {e.amount_kobo < 0 ? '−' : ''}
+                  {formatNaira(Math.abs(e.amount_kobo))}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
     </>
   )
 }

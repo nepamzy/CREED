@@ -10,7 +10,7 @@ import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { EmptyState } from '@/components/ui/states'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { UnlockVendorBankForm } from '@/components/domain/vendor-bank-form'
+import { UnlockVendorBankForm } from '@/components/admin/unlock-bank'
 import { setVendorStatusAction } from '@/server/modules/vendors-and-catalogue/actions'
 
 export const metadata: Metadata = { title: 'Vendors' }

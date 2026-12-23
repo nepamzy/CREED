@@ -691,6 +691,8 @@ begin
   insert into public.vendor_categories (vendor_id, category_id)
     select v_vendor, x from unnest(array[new.category_id] || coalesce(new.extra_category_ids, '{}')) as x on conflict do nothing;
   insert into public.vendor_staff (vendor_id, user_id, staff_role) values (v_vendor, new.applicant_id, 'owner');
+  -- without opening hours a shop counts as closed, so it starts with ordinary ones; the owner changes them in My shop
+  insert into public.store_hours (vendor_id, weekday, opens, closes) select v_vendor, d, '08:00', '20:00' from generate_series(0, 6) d;
   insert into public.role_assignments (user_id, role, granted_by) values (new.applicant_id, 'vendor_owner', new.applicant_id)
   on conflict (user_id, role) where status = 'active' do nothing;
   update public.vendor_applications set vendor_id = v_vendor where id = new.id;
@@ -4959,7 +4961,7 @@ begin
   select * into v_a from public.delivery_assignments where id = p_assignment;
   if not found or v_a.rider_id <> v_actor or v_a.status not in ('accepted', 'picked_up', 'en_route') then return null; end if;
   select * into v_o from public.orders where id = v_a.order_id;
-  select d.phone_cipher, d.full_name into v_cipher, v_name from public.profile_details d where d.user_id = v_o.customer_id;
+  select d.phone_cipher, coalesce(d.full_name, p.display_name) into v_cipher, v_name from public.profiles p left join public.profile_details d on d.user_id = p.id where p.id = v_o.customer_id;
   return jsonb_build_object('phone_cipher', v_cipher, 'name', v_name, 'clothing_note', v_o.clothing_note);
 end $$;
 
@@ -5841,7 +5843,7 @@ begin
   if p_rider is not null then
     begin
       perform app_private.notify(p_rider, 'order', 'Delivery for you', 'Your shop chose you to deliver order ' || v_o.order_number || '. Open Jobs to take it.',
-                                 '/rider/jobs', 'assign:' || p_order::text || ':' || p_rider::text);
+                                 '/rider', 'assign:' || p_order::text || ':' || p_rider::text);
     exception when others then null;
     end;
   end if;

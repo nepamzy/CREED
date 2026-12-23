@@ -1,267 +1,178 @@
-import { lagosDate, lagosDateTime } from '@/lib/time'
 import type { Metadata } from 'next'
-import { Alert } from '@/components/ui/alert'
+import { BankCard } from '@/components/domain/bank-account'
 import { BarChart } from '@/components/ui/bar-chart'
-import { Badge } from '@/components/ui/badge'
+import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
-import { DataTable } from '@/components/ui/data-table'
-import { MetricCard, MetricGrid } from '@/components/ui/metric-card'
 import { Section } from '@/components/ui/section'
-import { Money } from '@/components/ui/money'
-import { EmptyState } from '@/components/ui/states'
-import { vendorSettlement } from '@/server/modules/settlement/queries'
-import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
-import { VendorBankForm } from '@/components/domain/vendor-bank-form'
+import { EmptyState, ErrorState } from '@/components/ui/states'
+import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
-import { vendorBankChoices } from '@/server/modules/vendors-and-catalogue/bank-choices'
+import { lagosDate, lagosDay } from '@/lib/time'
+import { bankChoices } from '@/server/modules/payments/bank-account'
+import {
+  lookupVendorBankAction,
+  saveVendorBankAction,
+} from '@/server/modules/vendors-and-catalogue/bank-actions'
+import { shopHome, shopMoney } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Earnings' }
 
-const pct = (bps: number) => `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 1)}%`
-const day = (v: string) => lagosDate(v)
-// payments are sent by a run every morning at 7:00 am (Nigeria time); a payment whose time has passed is simply waiting for it
-const isPast = (v: string) => new Date(v).getTime() <= Date.now()
+type Bank = {
+  set: boolean
+  bank_name?: string
+  account_name?: string
+  account_masked?: string
+}
 
 export default async function Earnings() {
   const vendor = await getMyVendor()
-  const s = vendor ? await vendorSettlement(vendor.id) : null
-  if (!vendor || !s)
-    return <EmptyState title="Unavailable">Your earnings could not be loaded.</EmptyState>
-  const f = s.finalised
-  const sb = await createSupabaseServerClient()
-  const bank = (await sb.rpc('my_vendor_bank', { p_vendor: vendor.id })).data as {
-    set: boolean
-    bank_name?: string
-    account_name?: string
-    account_masked?: string
-  } | null
+  if (!vendor) return <ErrorState title="We could not load your shop" />
   const owner = vendor.staff_role === 'owner'
-  // the list is needed both to add an account and to change it
-  const banks = owner ? await vendorBankChoices() : []
+  const sb = await createSupabaseServerClient()
+  const [m, home, { data }, banks] = await Promise.all([
+    shopMoney(vendor.id),
+    shopHome(vendor.id),
+    sb.rpc('my_vendor_bank', { p_vendor: vendor.id }),
+    // needed both to add an account and to change it
+    owner ? bankChoices() : Promise.resolve([]),
+  ])
+  if (!m)
+    return (
+      <ErrorState title="We could not load your earnings">Reload the page in a moment.</ErrorState>
+    )
+  const share = `${m.rates.commission_bps / 100}%`
   return (
     <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Shop', href: '/vendor' }, { label: 'Earnings' }]}
-        title="Earnings"
-        subtitle="What your completed orders add up to after Creed's commission."
-      />
-      <Alert tone="info" plain title="Your share is split to your bank">
-        When a customer pays, Paystack splits the payment: your share goes straight to your bank
-        account and Creed keeps its commission. It reaches your bank on Paystack&apos;s
-        settlement day, usually the next working day. You get a message in the app when a split has
-        been made.
-        {s.payout.status === 'automatic' && (
-          <span className="mt-1 block" data-testid="payout-summary">
-            Split to you so far: <Money kobo={s.payout.paid_kobo ?? 0} /> (
-            {s.payout.paid_orders ?? 0} order(s)). Waiting: {s.payout.scheduled_orders ?? 0}. On
-            hold for a complaint: {s.payout.held_orders ?? 0}.
-            {(s.payout.failed_orders ?? 0) > 0 &&
-              ` ${s.payout.failed_orders} split(s) did not go through and will be tried again. Check your bank account below.`}
-            {s.payout.next_at ? ` Next split from ${day(s.payout.next_at)}.` : ''}
-          </span>
-        )}
-      </Alert>
-
-      <Section title="Your bank account for splits" className="mt-4">
-        <Card className="space-y-3" data-testid="payout-account">
-          {bank?.set ? (
-            <>
-              <p>
-                <span className="block text-sm text-muted">{bank.bank_name}</span>
-                <strong className="text-xl uppercase tracking-wide">{bank.account_name}</strong>
-                <span className="block font-mono">{bank.account_masked}</span>
-              </p>
-              <Badge tone="success">Verified</Badge>
-              {owner ? (
-                <details className="rounded-lg border border-line p-3">
-                  <summary className="cursor-pointer font-semibold text-brand-700">
-                    Change bank account
-                  </summary>
-                  <div className="mt-3 space-y-2">
-                    <p className="text-sm text-muted">
-                      Your old account is removed and new payments go to the new one.
-                    </p>
-                    <VendorBankForm banks={banks} />
-                  </div>
-                </details>
-              ) : (
-                <p className="text-sm text-muted">Only the shop owner can change this account.</p>
-              )}
-            </>
-          ) : owner ? (
-            <>
-              <p>Add the bank account where your earnings will be paid.</p>
-              <VendorBankForm banks={banks} />
-            </>
-          ) : (
-            <p className="text-muted">The shop owner has not added a bank account yet.</p>
-          )}
-        </Card>
-      </Section>
-
-      <div className="mt-4">
-        <MetricGrid>
-          <MetricCard label="Completed orders" value={f.orders} icon="check-circle" />
-          <MetricCard
-            label="Product sales"
-            value={<Money kobo={f.gross_sales_kobo} />}
-            icon="chart"
-            accent="success"
-          />
-          <MetricCard
-            label="Commission"
-            value={<Money kobo={f.commission_kobo} />}
-            note={`${pct(s.rates.commission_bps)} of product value`}
-            icon="coins"
-            accent="gold"
-          />
-          <MetricCard
-            label="Calculated amount due"
-            value={<Money kobo={f.payable_kobo} />}
-            note="Paid out automatically after the waiting time"
-            icon="card"
-          />
-        </MetricGrid>
+      <PageHeader title="Earnings" />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <section
+          aria-labelledby="due-h"
+          className="zig-bottom rounded-t-[1.75rem] bg-cuke-400 px-5 pb-11 pt-6 sm:px-8 sm:pt-8"
+        >
+          <h2 id="due-h" className="text-lg font-semibold">
+            To be paid to you
+          </h2>
+          <p className="display nums mt-1 text-[clamp(2.5rem,10.5vw,4rem)] font-extrabold leading-none tracking-tight">
+            {formatNaira(m.balance_kobo)}
+          </p>
+          <dl className="mt-6 grid gap-x-8 gap-y-3 border-t border-ink/25 pt-4 sm:grid-cols-2">
+            <div>
+              <dt>On the way</dt>
+              <dd className="nums text-lg font-bold">{formatNaira(m.pending.due_kobo)}</dd>
+              <dd className="text-sm">
+                {m.pending.orders === 0
+                  ? 'No open orders'
+                  : `${m.pending.orders} open ${m.pending.orders === 1 ? 'order' : 'orders'}, yours once the customer has it`}
+              </dd>
+            </div>
+            <div>
+              <dt>Paid to you so far</dt>
+              <dd className="nums text-lg font-bold">
+                {formatNaira(m.paid_kobo + m.finalised.sent_kobo)}
+              </dd>
+              <dd className="text-sm">
+                from {m.finalised.orders} finished {m.finalised.orders === 1 ? 'order' : 'orders'}
+              </dd>
+            </div>
+          </dl>
+        </section>
+        <BankCard
+          account={(data as Bank | null) ?? { set: false }}
+          banks={banks}
+          lookup={lookupVendorBankAction}
+          save={saveVendorBankAction}
+          locked={owner ? undefined : 'The owner of the shop still has to add a bank account.'}
+        />
       </div>
 
-      <Card className="mb-6 space-y-2">
-        <h2 className="text-lg font-bold">How the commission works</h2>
-        <p>
-          Creed keeps a commission of <strong>{pct(s.rates.commission_bps)}</strong> of the
-          total of each completed order (items after any product discount, plus the delivery fee
-          when delivery is chosen). The rate in force when an order completes is saved with that
-          order and does not change later.
-        </p>
-      </Card>
+      <p className="mt-5 max-w-3xl text-muted">
+        Money from an order is yours when the customer has it. Creed keeps {share} of what you sold,
+        after discounts, and nothing else: no monthly fee, no fee for adding items.
+        {m.finalised.commission_reversed_kobo > 0 &&
+          ` When an order is refunded, our share goes back too (${formatNaira(m.finalised.commission_reversed_kobo)} so far).`}
+      </p>
 
-      <Section title="Completed orders (final)" id="final">
-        <Card>
-          <dl className="grid grid-cols-[1fr_auto] gap-y-1">
-            <dt>Orders</dt>
-            <dd className="font-semibold">{f.orders}</dd>
-            <dt>Product sales</dt>
-            <dd className="font-semibold">
-              <Money kobo={f.gross_sales_kobo} />
-            </dd>
-            <dt>Commission</dt>
-            <dd className="font-semibold">
-              − <Money kobo={f.commission_kobo} />
-            </dd>
-            <dt className="font-bold">Calculated amount due to you</dt>
-            <dd className="font-bold">
-              <Money kobo={f.payable_kobo} />
-            </dd>
-            <dt className="text-sm text-muted">
-              Delivery fees on these orders (not yours, not in the commission)
-            </dt>
-            <dd className="text-sm text-muted">
-              <Money kobo={f.delivery_fees_kobo} />
-            </dd>
-          </dl>
-        </Card>
-      </Section>
-
-      <Section title="Paid orders not yet completed (estimate)" id="pending">
-        <Card>
-          <p>
-            {s.pending.orders} order(s) worth <Money kobo={s.pending.gross_sales_kobo} />. Estimated
-            commission <Money kobo={s.pending.estimated_commission_kobo} />.{' '}
-            <span className="text-muted">{s.pending.note}</span>
-          </p>
-        </Card>
-      </Section>
-
-      {s.recent.length > 0 && (
-        <Section
-          title="Amount due per completed order"
-          description="The most recent completed orders, oldest to newest."
-          id="chart"
-        >
+      {home && (
+        <Section title="Sales, last two weeks" id="sales" className="mt-10">
           <Card>
             <BarChart
-              label="Calculated amount due per recent completed order, in naira"
-              data={[...s.recent].reverse().map((o) => ({
-                label: o.order_number.slice(-4),
-                value: Math.round(o.payable_kobo / 100),
+              data={home.by_day.map((d) => ({
+                label: lagosDay(d.day),
+                value: d.sales_kobo,
+                note: `${d.orders} ${d.orders === 1 ? 'order' : 'orders'}`,
               }))}
-              format={(n) => `₦${n.toLocaleString('en-NG')}`}
+              label="Sales per day in the last two weeks"
+              unit="naira"
             />
           </Card>
         </Section>
       )}
 
-      <Section
-        title="Settlement history"
-        description="Your most recent completed orders and how each amount was worked out."
-        id="history"
-      >
-        <DataTable
-          caption="Recent completed orders"
-          rows={s.recent}
-          rowKey={(o) => o.order_id}
-          empty={
-            <EmptyState title="No completed orders yet">
-              Orders appear here once they are completed.
-            </EmptyState>
-          }
-          columns={[
-            {
-              header: 'Order',
-              cell: (o) => (
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-bold">{o.order_number}</span>
-                  <Badge tone="success">Completed {day(o.completed_at)}</Badge>
-                </span>
-              ),
-            },
-            {
-              header: 'Product sales',
-              align: 'right',
-              cell: (o) => <Money kobo={o.gross_kobo} />,
-            },
-            {
-              header: 'Commission',
-              align: 'right',
-              cell: (o) => (
-                <>
-                  <Money kobo={o.commission_kobo} />{' '}
-                  <span className="text-muted">({pct(o.commission_bps)})</span>
-                </>
-              ),
-            },
-            {
-              header: 'Amount due',
-              align: 'right',
-              cell: (o) => <Money kobo={o.payable_kobo} className="font-bold" />,
-            },
-            {
-              header: 'Payment',
-              cell: (o) =>
-                o.payout_status === 'paid' ? (
-                  <span className="space-y-1">
-                    <Badge tone="success">Split {o.payout_at ? day(o.payout_at) : ''}</Badge>
-                    <span className="block text-xs text-muted">
-                      Your bank may show it on the next working day.
+      <Section title="Payments to you" id="payments">
+        {m.payments.length === 0 ? (
+          <p className="rounded-[1.35rem] border border-line bg-card px-5 py-5 text-muted">
+            {m.finalised.sent_kobo > 0
+              ? `${formatNaira(m.finalised.sent_kobo)} went straight from the customers’ payments to your bank.`
+              : 'None yet. Your first payment shows here with its date.'}
+          </p>
+        ) : (
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {m.payments.map((p) => (
+              <li
+                key={p.id}
+                className="flex items-center justify-between gap-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="min-w-0">
+                  <span className="block font-bold">{lagosDate(p.created_at)}</span>
+                  {p.note && (
+                    <span className="block text-sm text-muted [overflow-wrap:anywhere]">
+                      {p.note}
                     </span>
+                  )}
+                </span>
+                <span className="display nums shrink-0 font-bold">
+                  {formatNaira(p.amount_kobo)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Finished orders" id="orders" description="What each one brought you.">
+        {m.recent.length === 0 ? (
+          <EmptyState
+            icon="receipt"
+            title="No finished order yet"
+            action={<ButtonLink href="/vendor/promote">Tell people about your shop</ButtonLink>}
+          />
+        ) : (
+          <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {m.recent.map((r) => (
+              <li
+                key={r.order_id}
+                className="flex items-center justify-between gap-4 border-line px-4 py-3 not-first:border-t sm:px-5"
+              >
+                <span className="min-w-0">
+                  <span className="nums block font-bold">{r.order_number}</span>
+                  <span className="block text-sm text-muted">
+                    {lagosDate(r.completed_at)}. Sold {formatNaira(r.gross_kobo)}, Creed{' '}
+                    {formatNaira(r.commission_kobo - r.commission_reversed_kobo)}
+                    {r.shop_delivery_kobo > 0 &&
+                      `, delivery ${formatNaira(r.shop_delivery_kobo)} to you`}
+                    {r.shop_delivery_kobo < 0 &&
+                      `, free delivery ${formatNaira(-r.shop_delivery_kobo)}`}
+                    {r.refunded_kobo > 0 && `, refunded ${formatNaira(r.refunded_kobo)}`}
                   </span>
-                ) : o.payout_status === 'held' ? (
-                  <Badge tone="warning">On hold: complaint open</Badge>
-                ) : o.payout_status === 'failed' ? (
-                  <Badge tone="danger">Not split, will be tried again</Badge>
-                ) : o.payout_status === 'skipped' ? (
-                  <Badge tone="neutral">Nothing to pay</Badge>
-                ) : o.payout_status ? (
-                  <Badge tone="neutral">
-                    {o.payout_at && isPast(o.payout_at)
-                      ? 'Being split: next morning run, 7:00 am'
-                      : `Due ${o.payout_at ? lagosDateTime(o.payout_at) : 'soon'}`}
-                  </Badge>
-                ) : (
-                  <span className="text-muted">Before splits</span>
-                ),
-            },
-          ]}
-        />
+                </span>
+                <span className="display nums shrink-0 font-bold">
+                  {formatNaira(r.payable_kobo)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </Section>
     </>
   )

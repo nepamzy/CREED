@@ -1,36 +1,34 @@
 import { Alert } from '@/components/ui/alert'
-import { Money } from '@/components/ui/money'
+import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 
+const paymentOf = async (order: string) =>
+  (await (await createSupabaseServerClient()).rpc('order_payment_view', { p_order: order }))
+    .data as PaymentView
+
 /**
- * For the person handing an order over (the rider at the door, or the shop at the counter): when the customer pays on
- * delivery, say so, and say whether the payment has arrived. The hand-over itself is refused by the database until it has.
+ * For the person who hands an order over: when the customer pays on the spot, say so, and say whether the money has come in.
+ * The database refuses the handover until it has.
  */
 export async function PayAtDoorNotice({ orderId }: { orderId: string }) {
-  const { data } = await (
-    await createSupabaseServerClient()
-  ).rpc('order_payment_view', {
-    p_order: orderId,
-  })
-  const v = data as PaymentView
+  const v = await paymentOf(orderId)
   if (!v?.pay_at_door) return null
   return v.paid ? (
     <Alert tone="success" title="Paid">
-      The customer has paid <Money kobo={v.amount_kobo} />. You can hand the order over.
+      We have the customer’s {formatNaira(v.amount_kobo)}. You can hand it over.
     </Alert>
   ) : (
-    <Alert tone="warning" title="The customer pays now">
-      This order is paid on delivery (<Money kobo={v.amount_kobo} />
-      ). Ask the customer to pay in the app. Do not hand the order over until this says Paid. This
-      page updates by itself.
+    <Alert tone="warning" title={`The customer pays ${formatNaira(v.amount_kobo)} now`}>
+      They open the order in their app and tap Pay. Keep the parcel until this turns into “Paid”; it
+      changes by itself.
     </Alert>
   )
 }
 
 /**
- * On the rider's phone: when the customer pays on delivery, the hand-over (signature or QR code) stays hidden until the
- * payment has arrived. The page refreshes by itself, so the hand-over appears as soon as the customer has paid.
+ * On the rider's phone: the handover stays hidden until the customer has paid. The page looks again by itself, so the steps appear
+ * as soon as the money is in.
  */
 export async function RiderPaymentGate({
   orderId,
@@ -39,27 +37,19 @@ export async function RiderPaymentGate({
   orderId: string
   children: React.ReactNode
 }) {
-  const { data } = await (
-    await createSupabaseServerClient()
-  ).rpc('order_payment_view', {
-    p_order: orderId,
-  })
-  const v = data as PaymentView
-  if (v?.pay_at_door && !v.paid) {
+  const v = await paymentOf(orderId)
+  if (v?.pay_at_door && !v.paid)
     return (
-      <Alert tone="warning" title="Waiting for the customer to pay">
-        This order is paid when it is received (<Money kobo={v.amount_kobo} />
-        ). Ask the customer to open their order and pay with Paystack. The signature and QR code
-        steps appear here as soon as the payment arrives. Do not hand the order over before that.
+      <Alert tone="warning" title={`The customer pays ${formatNaira(v.amount_kobo)} now`}>
+        They open the order in their app and tap Pay. Take no cash. Keep the parcel until the
+        signature appears here; it comes by itself when the money is in.
       </Alert>
     )
-  }
   return (
     <>
       {v?.pay_at_door && (
         <Alert tone="success" title="Paid">
-          The customer has paid <Money kobo={v.amount_kobo} />. Now the customer confirms they
-          received the order.
+          We have the customer’s {formatNaira(v.amount_kobo)}. Now they sign for the parcel.
         </Alert>
       )}
       {children}

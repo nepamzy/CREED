@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { WhatsAppLogo } from '@/components/domain/whatsapp'
+import { WhatsAppLogo } from '@/components/domain/whatsapp-logo'
 import { BuiltByBadge } from '@/components/ui/built-by-badge'
 import { Logo } from '@/components/ui/logo'
 import { supportEmail, whatsappChannelUrl, whatsappDisplay, whatsappUrl } from '@/lib/contact'

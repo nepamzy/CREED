@@ -44,6 +44,7 @@ export async function ConfirmReceived({ code, by }: { code: string; by: 'rider' 
         {order.vendor_name}, {formatNaira(order.total_kobo)}, order {order.order_number}
       </p>
       <ActionForm
+        announce
         action={by === 'rider' ? confirmDeliveryByQrAction : confirmPickupByQrAction}
         submitLabel="Yes, I have my order"
         pendingLabel="One moment…"

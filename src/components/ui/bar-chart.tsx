@@ -1,83 +1,74 @@
+'use client'
+import { useState } from 'react'
+import { formatNaira } from '@/lib/money'
+import { Bars } from './bars'
+
+export type BarDay = { label: string; value: number; note?: string }
+
 /**
- * A small accessible bar chart drawn as SVG. The same numbers are also in a visually hidden table for screen readers.
- * Only real data goes in; an empty or all-zero series shows a plain note instead of an empty plot.
+ * One row of numbers over time, with the chosen day written out above the bars and every number in a table that can be opened.
+ * An empty row says so instead of showing an empty plot.
  */
 export function BarChart({
   data,
   label,
-  format = (n) => String(n),
+  unit = 'count',
 }: {
-  data: { label: string; value: number }[]
+  data: BarDay[]
   label: string
-  format?: (n: number) => string
+  unit?: 'count' | 'naira'
 }) {
-  const max = Math.max(0, ...data.map((d) => d.value))
-  if (data.length === 0 || max === 0)
+  const last = data.length - 1
+  const [at, setAt] = useState(last)
+  const show = (n: number) => (unit === 'naira' ? formatNaira(n) : n.toLocaleString('en-NG'))
+  if (data.length === 0 || data.every((d) => d.value === 0))
     return (
-      <p className="rounded-[var(--radius-control)] bg-surface px-3 py-6 text-center text-sm text-muted">
-        No activity in this period yet.
+      <p className="rounded-[1.1rem] bg-surface px-4 py-8 text-center text-muted">
+        Nothing in this period yet.
       </p>
     )
-  const W = 600
-  const H = 170
-  const gap = 4
-  const bw = (W - gap * (data.length - 1)) / data.length
+  const day = data[Math.min(at, last)]!
   return (
     <figure>
-      <svg viewBox={`0 0 ${W} ${H + 22}`} role="img" aria-label={label} className="w-full">
-        <line x1="0" y1={H} x2={W} y2={H} stroke="var(--color-line)" />
-        {data.map((d, i) => {
-          const h = Math.max(2, (d.value / max) * (H - 18))
-          const x = i * (bw + gap)
-          return (
-            <g key={d.label + i}>
-              <rect x={x} y={H - h} width={bw} height={h} rx="3" fill="var(--color-plum-900)" />
-              {d.value > 0 && data.length <= 16 && (
-                <text
-                  x={x + bw / 2}
-                  y={H - h - 4}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fill="var(--color-ink)"
-                >
-                  {format(d.value)}
-                </text>
-              )}
-              {(i === 0 || i === data.length - 1 || i % Math.ceil(data.length / 6) === 0) && (
-                <text
-                  x={x + bw / 2}
-                  y={H + 16}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fill="var(--color-muted)"
-                >
-                  {d.label}
-                </text>
-              )}
-            </g>
-          )
-        })}
-      </svg>
       <figcaption className="sr-only">{label}</figcaption>
-      <div className="sr-only">
-        <table>
-          <caption>{label}</caption>
-          <thead>
-            <tr>
-              <th>Day</th>
-              <th>Value</th>
-            </tr>
-          </thead>
+      <p aria-live="polite" className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold text-muted">{day.label}</span>
+        <span>
+          <span className="display nums text-lg font-bold">{show(day.value)}</span>
+          {day.note && <span className="ml-2 text-sm text-muted">{day.note}</span>}
+        </span>
+      </p>
+      <Bars
+        values={data.map((d) => d.value)}
+        chosen={Math.min(at, last)}
+        onChoose={setAt}
+        rest={last}
+        label={label}
+        className="mt-3 h-36 border-b border-line-strong"
+      />
+      <p aria-hidden="true" className="mt-1.5 flex justify-between text-sm text-muted">
+        <span>{data[0]!.label}</span>
+        {data.length > 4 && <span>{data[Math.floor(last / 2)]!.label}</span>}
+        <span>{data[last]!.label}</span>
+      </p>
+      <details className="mt-2 text-sm">
+        <summary className="touch-target inline-flex cursor-pointer items-center font-semibold text-brand-700">
+          Show the numbers
+        </summary>
+        <table className="nums w-full">
+          <caption className="sr-only">{label}</caption>
           <tbody>
             {data.map((d, i) => (
-              <tr key={d.label + i}>
-                <td>{d.label}</td>
-                <td>{format(d.value)}</td>
+              <tr key={d.label + i} className="border-t border-line">
+                <th scope="row" className="py-1.5 text-left font-normal">
+                  {d.label}
+                </th>
+                <td className="py-1.5 text-right font-semibold">{show(d.value)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
+      </details>
     </figure>
   )
 }

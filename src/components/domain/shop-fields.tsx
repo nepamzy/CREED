@@ -1,15 +1,12 @@
 'use client'
-import { useState } from 'react'
 import { AreaSelect } from '@/components/domain/area-select'
-import { Chip, ChoiceCard, ChoiceGroup } from '@/components/ui/choice'
+import { CategoryPicker, type ShopCategory } from '@/components/domain/category-picker'
+import { ChoiceCard, ChoiceGroup } from '@/components/ui/choice'
 import { Input, Textarea } from '@/components/ui/fields'
 import type { Area } from '@/server/modules/shop/types'
-import {
-  MAX_CATEGORIES,
-  type ShopDetails,
-} from '@/server/modules/vendors-and-catalogue/shop-details'
+import type { ShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
 
-export type ShopCategory = { id: string; slug: string; name: string }
+export type { ShopCategory }
 export const SHOP_FIELDS = [
   'businessName',
   'category',
@@ -33,16 +30,7 @@ export function ShopFields({
   /** What we already know, for someone who applies again. */
   start?: Partial<ShopDetails>
 }) {
-  // kept in the order they were tapped: the first one is the shop's main category
-  const [chosen, setChosen] = useState<string[]>(() =>
-    [start?.main, ...(start?.extras ?? [])].filter((id): id is string =>
-      categories.some((c) => c.id === id),
-    ),
-  )
   const at = (field: string) => (state.field === field ? state.error : undefined)
-  const other = categories.find((c) => c.slug === 'other')
-  const toggle = (id: string) =>
-    setChosen((all) => (all.includes(id) ? all.filter((x) => x !== id) : [...all, id]))
   return (
     <>
       <Input
@@ -55,44 +43,12 @@ export function ShopFields({
         defaultValue={start?.businessName}
         error={at('businessName')}
       />
-      <ChoiceGroup
-        field="category"
-        legend="What do you sell?"
-        hint={`Tap everything that fits, up to ${MAX_CATEGORIES}. The first one you tap is your main one.`}
-        error={at('category')}
-      >
-        <div className="flex flex-wrap gap-2">
-          {categories.map((c) => (
-            <Chip
-              key={c.id}
-              type="checkbox"
-              checked={chosen.includes(c.id)}
-              disabled={!chosen.includes(c.id) && chosen.length >= MAX_CATEGORIES}
-              onChange={() => toggle(c.id)}
-            >
-              {c.name}
-              {chosen[0] === c.id && chosen.length > 1 && (
-                <span className="rounded-full bg-cuke-400 px-2 py-0.5 text-xs font-bold text-ink">
-                  Main
-                </span>
-              )}
-            </Chip>
-          ))}
-        </div>
-        {chosen.map((id) => (
-          <input key={id} type="hidden" name="category" value={id} />
-        ))}
-      </ChoiceGroup>
-      {other && chosen.includes(other.id) && (
-        <Input
-          label="What else do you sell?"
-          name="otherCategory"
-          maxLength={60}
-          required
-          defaultValue={start?.other ?? undefined}
-          error={at('otherCategory')}
-        />
-      )}
+      <CategoryPicker
+        categories={categories}
+        state={state}
+        start={[start?.main, ...(start?.extras ?? [])]}
+        startOther={start?.other}
+      />
       <Textarea
         label="Tell customers about your shop"
         name="description"

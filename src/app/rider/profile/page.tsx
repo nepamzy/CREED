@@ -1,45 +1,62 @@
 import type { Metadata } from 'next'
-import { Badge } from '@/components/ui/badge'
-import { RiderFreeNotice } from '@/components/domain/rider-free-notice'
+import { RiderDetailsForm } from '@/components/rider/details-form'
+import { LinkList } from '@/components/shop/link-list'
 import { Card, PageHeader } from '@/components/ui/card'
-import { EmptyState } from '@/components/ui/states'
+import { ErrorState } from '@/components/ui/states'
+import { showPhone } from '@/lib/phone'
+import { listAreas } from '@/server/modules/shop/queries'
 import { getMyRider } from '@/server/modules/riders/queries'
 
-export const metadata: Metadata = { title: 'Rider profile' }
+export const metadata: Metadata = { title: 'My details' }
 
 export default async function RiderProfile() {
-  const me = await getMyRider()
+  const [me, areas] = await Promise.all([getMyRider(), listAreas()])
   if (!me)
     return (
-      <EmptyState title="Your rider account is not available">Contact an administrator.</EmptyState>
+      <ErrorState title="We could not load your details">Reload the page in a moment.</ErrorState>
     )
   return (
-    <>
-      <PageHeader
-        breadcrumbs={[{ label: 'Rider', href: '/rider' }, { label: 'Profile' }]}
-        title="Rider profile"
-        subtitle={me.full_name}
-      />
-      <div className="mb-5 max-w-3xl">
-        <RiderFreeNotice />
-      </div>
-      <Card className="max-w-3xl space-y-3">
-        <p>
-          Rider terms: <strong>{me.terms_version}</strong>{' '}
-          <Badge tone={me.terms_acknowledged ? 'success' : 'warning'}>
-            {me.terms_acknowledged ? 'Accepted' : 'Not yet accepted'}
-          </Badge>
-        </p>
-        <details>
-          <summary className="cursor-pointer font-semibold">Read the terms</summary>
-          {me.terms_is_placeholder && (
-            <p className="mt-2 font-medium text-warning-700">
-              Development placeholder: not approved by AFIT or counsel.
-            </p>
-          )}
-          <p className="mt-2 whitespace-pre-line text-sm">{me.terms_body}</p>
-        </details>
+    <div className="max-w-2xl">
+      <PageHeader title="My details" subtitle={me.full_name} />
+      <Card className="mb-8">
+        <RiderDetailsForm
+          areas={areas}
+          phone={showPhone(me.phone)}
+          start={{ vehicle: me.vehicle_type, plate: me.plate, areaId: me.area_id }}
+        />
       </Card>
-    </>
+      <LinkList
+        title="More"
+        rows={[
+          me.shop
+            ? {
+                href: '/rider/history',
+                icon: 'store',
+                title: `You ride for ${me.shop}`,
+                text: 'You see their deliveries, and they pay you.',
+              }
+            : {
+                href: '/rider/join-shop',
+                icon: 'store',
+                title: 'Ride for one shop',
+                text: 'A shop that wants its own rider gives you a code.',
+              },
+          {
+            href: '/account/profile',
+            icon: 'user',
+            title: 'Your name and e-mail',
+            text: 'What you gave us when you signed up.',
+          },
+        ]}
+      />
+      {me.terms_approved && (
+        <details className="mt-8 rounded-[1.35rem] border border-line bg-card px-5 py-3">
+          <summary className="touch-target flex cursor-pointer items-center font-bold">
+            {me.terms_title}
+          </summary>
+          <p className="whitespace-pre-line pb-3 pt-2">{me.terms_body}</p>
+        </details>
+      )}
+    </div>
   )
 }

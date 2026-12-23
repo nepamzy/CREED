@@ -1,9 +1,9 @@
 import type { Metadata } from 'next'
-import { NavMenu } from '@/components/shells/nav-menu'
 import { VENDOR_NAV } from '@/components/shells/nav-config'
+import { NavMenu } from '@/components/shells/nav-menu'
 
-export const metadata: Metadata = { title: 'All sections' }
+export const metadata: Metadata = { title: 'More' }
 
-export default function VendorMenu() {
-  return <NavMenu title="All sections" items={VENDOR_NAV} />
+export default function ShopMenu() {
+  return <NavMenu title="More" items={VENDOR_NAV} />
 }

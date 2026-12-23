@@ -2,11 +2,25 @@ import 'server-only'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { decryptField } from '@/server/security/field-crypto'
 
-export type CustomerContact = { name: string | null; phone: string | null; clothing: string | null }
+type Person = { name: string | null; phone: string | null }
+export type CustomerContact = Person & {
+  /** What the customer wrote for the rider. */
+  note: string | null
+  /** Set when somebody else receives the parcel: the person who paid for it. */
+  buyer: Person | null
+}
+
+const open = (cipher: string | null): string | null => {
+  try {
+    return cipher ? decryptField(cipher) : null
+  } catch {
+    return null
+  }
+}
 
 /**
- * How the assigned rider can reach the customer on a live delivery: phone number and what the customer is wearing. The database
- * only answers for the rider who holds the delivery, and only while it is live; the phone number is decrypted here.
+ * How the rider reaches the people at the door. The database only answers for the rider who has the delivery, and only while it is
+ * going on; the phone numbers are decrypted here.
  */
 export async function riderCustomerContact(assignmentId: string): Promise<CustomerContact | null> {
   const sb = await createSupabaseServerClient()
@@ -15,13 +29,15 @@ export async function riderCustomerContact(assignmentId: string): Promise<Custom
   const d = data as {
     phone_cipher: string | null
     name: string | null
-    clothing_note: string | null
+    note: string | null
+    buyer_phone_cipher: string | null
+    buyer_name: string | null
   }
-  let phone: string | null = null
-  try {
-    phone = d.phone_cipher ? decryptField(d.phone_cipher) : null
-  } catch {
-    phone = null
+  const buyer = { name: d.buyer_name, phone: open(d.buyer_phone_cipher) }
+  return {
+    name: d.name,
+    phone: open(d.phone_cipher),
+    note: d.note,
+    buyer: buyer.phone ? buyer : null,
   }
-  return { name: d.name, phone, clothing: d.clothing_note }
 }

@@ -1,31 +1,28 @@
 import type { Metadata } from 'next'
-import { ProductForm } from '@/components/domain/product-form'
-import { Card, PageHeader } from '@/components/ui/card'
-import { EmptyState } from '@/components/ui/states'
+import { PageHeader } from '@/components/ui/card'
+import { ErrorState } from '@/components/ui/states'
+import { ItemForm } from '@/components/vendor/item-form'
+import { itemFormData } from '@/server/modules/vendors-and-catalogue/item-page'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Add an item' }
-export default async function NewProduct() {
+
+export default async function NewItem({
+  searchParams,
+}: {
+  searchParams: Promise<{ name?: string }>
+}) {
   const vendor = await getMyVendor()
-  if (!vendor || (vendor.status !== 'approved' && vendor.status !== 'pending'))
-    return <EmptyState title="You cannot add items right now" />
+  if (!vendor) return <ErrorState title="We could not load your shop" />
+  const name = String((await searchParams).name ?? '').slice(0, 80)
+  const { boost: _, ...data } = await itemFormData(vendor)
   return (
     <>
       <PageHeader
-        breadcrumbs={[
-          { label: 'Shop', href: '/vendor' },
-          { label: 'Catalogue', href: '/vendor/catalogue' },
-          { label: 'Add an item' },
-        ]}
+        breadcrumbs={[{ label: 'Items', href: '/vendor/catalogue' }, { label: 'Add an item' }]}
         title="Add an item"
-        subtitle="Name, photo, price and options."
       />
-      <Card className="max-w-2xl">
-        <ProductForm
-          vendorId={vendor.id}
-          categorySlugs={vendor.category_slugs ?? vendor.category_slug}
-        />
-      </Card>
+      <ItemForm {...data} startName={name ? name[0]!.toUpperCase() + name.slice(1) : undefined} />
     </>
   )
 }

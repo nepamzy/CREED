@@ -115,8 +115,8 @@ export function QrScanButton({
           ref={video}
           muted
           playsInline
-          className="aspect-square w-full max-w-xs rounded-[var(--radius-control)] bg-black object-cover"
-          aria-label="Camera view. Point it at the QR code."
+          className="aspect-square w-full max-w-xs rounded-[1.35rem] bg-black object-cover"
+          aria-label="Camera. Point it at the code."
         />
       )}
       {msg && (

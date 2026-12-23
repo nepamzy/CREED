@@ -36,13 +36,11 @@ export async function riderCompleteDeliveryAction(
   const riderId = g.who.userId
   if (!riderId) return failed('Please sign in again.')
   const recipient = text(fd, 'recipient', 80)
-  if (recipient.length < 2) return failed('Enter the customer’s name.')
-  if (fd.get('confirm') !== 'on') return failed('Please tick the box to confirm the hand-over.')
+  if (recipient.length < 2) return failed('Write the name of the person who takes it.', 'recipient')
   const customer = parseSignature(String(fd.get('customer_signature') ?? ''))
-  if (!customer.ok) return failed('The customer must sign in the first box.')
+  if (!customer.ok) return failed('The customer signs first.')
   const rider = parseSignature(String(fd.get('rider_signature') ?? ''))
-  if (!rider.ok)
-    return failed('Please sign in the second box, after the customer’s signature is accepted.')
+  if (!rider.ok) return failed('Now you sign, in the second box.')
   if (!(await rateLimit(`rider-handoff:${riderId}`, 600, 30)))
     return failed('Too many attempts. Please wait a few minutes.')
 
@@ -77,14 +75,14 @@ export async function riderCompleteDeliveryAction(
       error,
       'This delivery cannot be confirmed right now. Refresh and check its status.',
     )
-  revalidatePath('/rider/jobs')
+  revalidatePath('/rider')
   revalidatePath(`/orders/${orderId}`)
   const r = data as { ok: boolean; reason?: string }
   if (!r.ok)
     return r.reason === 'already_completed'
       ? done('This delivery was already confirmed.')
       : failed('This delivery cannot be confirmed right now. Refresh and check its status.')
-  return done('Delivery confirmed. Thank you.')
+  return done('Delivered. Well done.')
 }
 
 export type QrOpen =
@@ -99,8 +97,7 @@ export async function riderOpenQrAction(orderId: string): Promise<QrOpen> {
     return { ok: false, error: 'Too many codes. Please wait a few minutes.' }
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('rider_qr_open', { p_order: orderId })
-  if (error)
-    return { ok: false, error: 'A code cannot be made yet. Wait for arrival to be detected.' }
+  if (error) return { ok: false, error: 'Tap “I am there” first, then make the code.' }
   const r = data as { token: string; expires_at: string }
   const url = `${serverEnv().SITE_URL}/confirm/${orderId}.${r.token}`
   const qr = await QRCode.toDataURL(url, { margin: 1, width: 320, errorCorrectionLevel: 'M' })
@@ -114,7 +111,7 @@ export async function riderScanDeliveryAction(_p: ActionState, fd: FormData): Pr
   const g = await gate(RIDER)
   if ('state' in g) return g.state
   const token = text(fd, 'token', 40)
-  if (!token) return failed('Scan the customer’s QR code or type its code.')
+  if (!token) return failed('Scan the customer’s code or type it.', 'token')
   if (!(await rateLimit(`rider-scan:${g.who.userId}`, 600, 20)))
     return failed(
       'Too many tries. Please wait a few minutes, then ask the customer for a new code.',
@@ -126,17 +123,19 @@ export async function riderScanDeliveryAction(_p: ActionState, fd: FormData): Pr
       error,
       'This delivery cannot be confirmed right now. Refresh and check its status.',
     )
-  revalidatePath('/rider/jobs')
+  revalidatePath('/rider')
   revalidatePath(`/orders/${orderId}`)
   const r = data as { ok: boolean; reason?: string }
-  if (r.ok) return done('Delivery confirmed. Thank you.')
+  if (r.ok) return done('Delivered. Well done.')
   if (r.reason === 'already_completed') return done('This delivery was already confirmed.')
   if (r.reason === 'qr_expired')
     return failed('That code has expired. Ask the customer to show a new one.')
   if (r.reason === 'qr_locked')
     return failed('Too many wrong tries. Ask the customer to show a new code.')
   if (r.reason === 'wrong_qr') return failed('That code is not right. Check it and try again.')
-  return failed('The customer has not shown a code yet. Ask them to tap “Show my QR code”.')
+  return failed(
+    'The customer has not shown a code yet. They open the order and tap “Show my code”.',
+  )
 }
 
 /**
@@ -176,6 +175,6 @@ export async function vendorRiderPickupSignedAction(
   const r = data as { ok: boolean }
   if (!r.ok) return failed('There is no rider waiting to collect this order any more.')
   revalidatePath('/vendor/handover')
-  revalidatePath('/rider/jobs')
+  revalidatePath('/rider')
   return done('Handed to the rider. The order is on its way.')
 }
