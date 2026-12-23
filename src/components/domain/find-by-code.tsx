@@ -38,7 +38,10 @@ export function FindByCode() {
         {result &&
           (result.found ? (
             <p className="mt-3">
-              <a className="font-bold text-brand-700 underline" href={`#order-${result.orderId}`}>
+              <a
+                className="font-bold text-brand-700 underline"
+                href={`/vendor/handover?order=${result.orderId}#order-${result.orderId}`}
+              >
                 {result.orderNumber}
               </a>
               : {result.items.map((i) => `${i.quantity} × ${i.name}`).join(', ')}

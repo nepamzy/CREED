@@ -1,11 +1,12 @@
 'use client'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { cn } from './cn'
 import { Icon } from './icons'
 
 /**
  * A panel over the page: from the bottom on phones, in the middle on larger screens. It is a native <dialog>, so the browser
- * keeps the keyboard inside, closes it with Escape and hides the page behind it from screen readers.
+ * keeps the keyboard inside, closes it with Escape and hides the page behind it from screen readers. What is inside is only made
+ * when it opens for the first time, so a page with many of them stays small.
  */
 export function Sheet({
   open,
@@ -24,6 +25,8 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
+  const [made, setMade] = useState(open)
+  if (open && !made) setMade(true)
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -58,9 +61,9 @@ export function Sheet({
           </button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
-          {children}
+          {made && children}
         </div>
-        {footer && <div className="border-t border-line px-5 py-3.5">{footer}</div>}
+        {made && footer && <div className="border-t border-line px-5 py-3.5">{footer}</div>}
       </div>
     </dialog>
   )

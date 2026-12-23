@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { answer } from '@/server/modules/shared/answer'
 
 export type ItemBalance = {
   id: string
@@ -70,9 +71,7 @@ export type CaseView = {
 const uuid = z.uuid()
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T | null> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc(fn, args)
-  if (error) return null
-  return data as T
+  return answer<T>(await sb.rpc(fn, args), fn)
 }
 
 export const getItemBalances = (order: string) =>

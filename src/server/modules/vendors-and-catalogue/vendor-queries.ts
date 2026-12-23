@@ -1,12 +1,12 @@
 import 'server-only'
 import { cache } from 'react'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { answer } from '@/server/modules/shared/answer'
 import type { MyVendor } from './types'
 
 export const getMyVendor = cache(async (): Promise<MyVendor | null> => {
   const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('my_vendor')
-  return (data as MyVendor | null) ?? null
+  return answer<MyVendor>(await sb.rpc('my_vendor'), 'my_vendor')
 })
 
 export type ProductRow = {
@@ -52,13 +52,21 @@ export type RiderTeamMember = {
 /** The shop's own riders, who is on shift, and where each last was. */
 export async function listRiderTeam(vendorId: string): Promise<RiderTeamMember[]> {
   const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('vendor_rider_locations', { p_vendor: vendorId })
-  return (data as RiderTeamMember[] | null) ?? []
+  return (
+    answer<RiderTeamMember[]>(
+      await sb.rpc('vendor_rider_locations', { p_vendor: vendorId }),
+      'vendor_rider_locations',
+    ) ?? []
+  )
 }
 export async function activeRiderCodes(
   vendorId: string,
 ): Promise<{ code: string; expires_at: string }[]> {
   const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('vendor_rider_codes_active', { p_vendor: vendorId })
-  return (data as { code: string; expires_at: string }[] | null) ?? []
+  return (
+    answer<{ code: string; expires_at: string }[]>(
+      await sb.rpc('vendor_rider_codes_active', { p_vendor: vendorId }),
+      'vendor_rider_codes_active',
+    ) ?? []
+  )
 }

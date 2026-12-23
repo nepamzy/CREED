@@ -41,3 +41,29 @@ test('the whole way with a keyboard: skip the menu, choose an area, close it aga
   await expect(list).toHaveCount(0)
   await expect(area).toBeFocused()
 })
+
+test('search engines find the way: every list opens, and so does what stands in it', async ({
+  request,
+  baseURL,
+}) => {
+  const read = async (path: string) => {
+    const r = await request.get(path)
+    expect(r.status(), path).toBe(200)
+    // the lists carry the address of the real site; the test looks at the same pages here
+    return [...(await r.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => {
+      const url = new URL(m[1]!.replaceAll('&amp;', '&'))
+      return `${baseURL}${url.pathname}${url.search}`
+    })
+  }
+  expect(await (await request.get('/robots.txt')).text()).toMatch(/Sitemap: \S+\/sitemap\.xml/)
+  const lists = await read('/sitemap.xml')
+  expect(lists[0]).toMatch(/\/sitemap\/0\.xml$/)
+  for (const list of lists) {
+    const pages = await read(list)
+    expect(pages.length, list).toBeGreaterThan(0)
+    for (const page of [pages[0]!, pages.at(-1)!])
+      expect((await request.get(page)).status(), page).toBe(200)
+  }
+  for (const no of ['/sitemap/998.xml', '/sitemap/abc', '/sitemap/01.xml'])
+    expect((await request.get(no)).status(), no).toBe(404)
+})

@@ -78,7 +78,7 @@ end $$;
 -- The shop's orders as cards. 'open' lists every unfinished order, oldest first, so none can be lost; 'done' lists the rest, newest first.
 create function public.shop_orders(p_vendor uuid, p_view text default 'open', p_page integer default 1, p_search text default null) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
-declare v public.vendors%rowtype; v_size int := case when p_view = 'done' then 20 else 200 end; v_off int; v_rows jsonb; v_n int; v_q text := nullif(btrim(coalesce(p_search, '')), '');
+declare v public.vendors%rowtype; v_size int := case when p_view = 'done' then 20 else 60 end; v_off int; v_rows jsonb; v_n int; v_q text := nullif(btrim(coalesce(p_search, '')), '');
 begin
   perform app_private.require_shop_reader(p_vendor);
   select * into v from public.vendors where id = p_vendor;
@@ -90,7 +90,7 @@ begin
        and (o.status <> 'CANCELLED' or app_private.order_reached_shop(o.id))
        and (v_q is null or o.order_number ilike '%' || replace(replace(v_q, '%', ''), '_', '') || '%'
             or exists (select 1 from public.order_items i where i.order_id = o.id and i.product_name ilike '%' || replace(replace(v_q, '%', ''), '_', '') || '%'))
-     order by case when p_view = 'done' then null else o.created_at end, o.created_at desc offset v_off limit v_size + 1)
+     order by case when p_view = 'done' then null else o.status <> 'PAID' end, case when p_view = 'done' then null else o.created_at end, o.created_at desc offset v_off limit v_size + 1)
   select count(*), coalesce(jsonb_agg(jsonb_build_object(
       'id', o.id, 'number', o.order_number, 'status', o.status, 'fulfilment', o.fulfilment, 'placed_at', o.created_at,
       'paid_at', (select max(h.created_at) from public.order_status_history h where h.order_id = o.id and h.to_status = 'PAID'),
@@ -112,8 +112,12 @@ begin
       'items', (select jsonb_agg(jsonb_build_object('id', i.id, 'product_id', i.product_id, 'name', i.product_name, 'quantity', i.quantity, 'line_kobo', i.line_total_kobo, 'photo', app_private.photo_version(i.product_id),
                    'options', (select coalesce(jsonb_agg(x ->> 'name'), '[]'::jsonb) from jsonb_array_elements(case when jsonb_typeof(i.options) = 'array' then i.options else '[]'::jsonb end) x)) order by i.product_name)
                  from public.order_items i where i.order_id = o.id)
-    ) order by case when p_view = 'done' then null else o.created_at end, o.created_at desc), '[]'::jsonb) into v_n, v_rows from picked o;
+    ) order by case when p_view = 'done' then null else o.status <> 'PAID' end, case when p_view = 'done' then null else o.created_at end, o.created_at desc), '[]'::jsonb) into v_n, v_rows from picked o;
   return jsonb_build_object('rows', case when v_n > v_size then v_rows - v_size else v_rows end, 'more', v_n > v_size,
+    -- all of them, whatever page is open: for the bell and for "how many are left"
+    'new_ids', case when p_view = 'done' then '[]'::jsonb else (select coalesce(jsonb_agg(x.id), '[]'::jsonb) from (select o.id from public.orders o where o.vendor_id = p_vendor and o.status = 'PAID' order by o.created_at desc limit 200) x) end,
+    'to_do', case when p_view = 'done' then 0 else (select count(*) from public.orders o where o.vendor_id = p_vendor
+                and o.status not in ('PENDING_PAYMENT', 'COMPLETED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED', 'RETURNED_TO_VENDOR')) end,
     'auto_ready', v.auto_ready_enabled);
 end $$;
 

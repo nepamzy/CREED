@@ -4,6 +4,7 @@ import type { RiderMap } from '@/components/domain/shop-rider-map'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { answer } from '@/server/modules/shared/answer'
 
 export type MyRider = {
   full_name: string
@@ -90,18 +91,15 @@ export type RiderIssue = {
 
 export const getMyRider = cache(async (): Promise<MyRider | null> => {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('my_rider')
-  return error ? null : (data as MyRider)
+  return answer<MyRider>(await sb.rpc('my_rider'), 'my_rider')
 })
 export async function getOffers(): Promise<Offer[]> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('list_delivery_offers')
-  return error ? [] : ((data as Offer[]) ?? [])
+  return answer<Offer[]>(await sb.rpc('list_delivery_offers'), 'list_delivery_offers') ?? []
 }
 export async function getAssignments(): Promise<Assignment[]> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('my_assignments')
-  return error ? [] : ((data as Assignment[]) ?? [])
+  return answer<Assignment[]>(await sb.rpc('my_assignments'), 'my_assignments') ?? []
 }
 
 export type HistoryRow = {
@@ -120,11 +118,12 @@ export type DeliveryHistory = { completed: number; released: number; rows: Histo
 /** The signed-in rider's own finished assignments (the database function only ever returns the caller's). */
 export async function getDeliveryHistory(limit: number, offset: number): Promise<DeliveryHistory> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('rider_delivery_history', {
-    p_limit: limit,
-    p_offset: offset,
-  })
-  return error || !data ? { completed: 0, released: 0, rows: [] } : (data as DeliveryHistory)
+  return (
+    answer<DeliveryHistory>(
+      await sb.rpc('rider_delivery_history', { p_limit: limit, p_offset: offset }),
+      'rider_delivery_history',
+    ) ?? { completed: 0, released: 0, rows: [] }
+  )
 }
 
 /** Thresholds the browser needs for its own pre-checks and polling cadence (the database stays authoritative). */
@@ -148,20 +147,16 @@ export async function locationSettings() {
 }
 export async function listOpenRiderIssues(): Promise<RiderIssue[]> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('list_rider_issues')
-  return error ? [] : ((data as RiderIssue[]) ?? [])
+  return answer<RiderIssue[]>(await sb.rpc('list_rider_issues'), 'list_rider_issues') ?? []
 }
 export async function listPendingRiderPickups() {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('vendor_pending_rider_pickups')
-  return error
-    ? []
-    : ((data as {
-        order_id: string
-        order_number: string
-        rider_name: string
-        assignment_no: number
-      }[]) ?? [])
+  return (
+    answer<{ order_id: string; order_number: string; rider_name: string; assignment_no: number }[]>(
+      await sb.rpc('vendor_pending_rider_pickups'),
+      'vendor_pending_rider_pickups',
+    ) ?? []
+  )
 }
 
 export type RiderPay = {
@@ -185,8 +180,7 @@ export type RiderPay = {
 }
 export async function getMyPay(): Promise<RiderPay | null> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('my_rider_pay')
-  return error ? null : (data as RiderPay)
+  return answer<RiderPay>(await sb.rpc('my_rider_pay'), 'my_rider_pay')
 }
 
 export type RiderBank = {
@@ -197,8 +191,11 @@ export type RiderBank = {
 }
 export async function getMyBank(): Promise<RiderBank> {
   const sb = await createSupabaseServerClient()
-  const { data } = await sb.rpc('my_rider_bank_details')
-  return (data as RiderBank | null) ?? { set: false }
+  return (
+    answer<RiderBank>(await sb.rpc('my_rider_bank_details'), 'my_rider_bank_details') ?? {
+      set: false,
+    }
+  )
 }
 
 /** Has this person asked to ride with Creed, without being a rider yet? */

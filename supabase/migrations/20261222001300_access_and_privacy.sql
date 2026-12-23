@@ -2,7 +2,7 @@
 
 -- Personal details follow the same rule as every other table: a person who set up an authenticator must use it first.
 create policy profile_details_mfa on public.profile_details as restrictive for all to authenticated
-  using (app_private.mfa_satisfied()) with check (app_private.mfa_satisfied());
+  using ((select app_private.mfa_satisfied())) with check ((select app_private.mfa_satisfied()));
 
 -- These answer with an address, a phone number, a payment or an order, so they ask for the second step too.
 do $$

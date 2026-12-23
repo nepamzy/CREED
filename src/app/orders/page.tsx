@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { orderStage } from '@/lib/order-view'
 import { lagosDate } from '@/lib/time'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { currentArea } from '@/server/modules/location/areas'
 import {
   listItemsForOrders,
@@ -106,8 +107,9 @@ export default async function OrdersPage({
   const n = Number(sp.page)
   const page = Number.isInteger(n) && n >= 1 ? n : 1
   const view = VIEWS.some(([v]) => v === sp.view) ? sp.view! : 'all'
-  const area = await currentArea()
+  const [area, who] = await Promise.all([currentArea(), loadPrincipal()])
   const { orders, hasMore } = await listOrdersPage({
+    customerId: who.userId!,
     page,
     pageSize: 15,
     ...(view === 'active' ? { finished: false } : view === 'finished' ? { finished: true } : {}),

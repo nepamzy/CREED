@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { decryptField } from '@/server/security/field-crypto'
+import { answer } from '@/server/modules/shared/answer'
 import { derivePickupCode, hashPickupCode } from './pickup-code'
 
 export type OrderRow = {
@@ -79,6 +80,8 @@ export const FINISHED_ORDER_STATUSES = [
 ] as const
 
 export type ListOrdersOpts = {
+  /** Only the orders this person placed. Staff may see everybody's, so "my orders" always says whose. */
+  customerId?: string
   vendorId?: string
   /** Newest first, at most this many (default 50). Ignored when `page` is given. */
   limit?: number
@@ -105,6 +108,7 @@ export async function listOrdersPage(
     .from('orders')
     .select(COLS)
     .order('created_at', { ascending: Boolean(opts.oldestFirst) })
+  if (opts.customerId) q = q.eq('customer_id', opts.customerId)
   if (opts.vendorId) q = q.eq('vendor_id', opts.vendorId)
   const finished = `(${FINISHED_ORDER_STATUSES.join(',')})`
   if (opts.statuses) q = q.in('status', opts.statuses)
@@ -113,8 +117,8 @@ export async function listOrdersPage(
   const needle = (opts.q ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30)
   if (needle) q = q.ilike('order_number', `%${needle}%`)
   const from = (page - 1) * pageSize
-  const { data } = await q.range(from, from + pageSize) // one extra row tells whether another page exists
-  const rows = (data as OrderRow[] | null) ?? []
+  // one extra row tells whether another page exists
+  const rows = answer<OrderRow[]>(await q.range(from, from + pageSize), 'orders') ?? []
   return { orders: rows.slice(0, pageSize), hasMore: rows.length > pageSize }
 }
 
@@ -126,18 +130,21 @@ export async function listOrders(opts: ListOrdersOpts = {}): Promise<OrderRow[]>
     .select(COLS)
     .order('created_at', { ascending: Boolean(opts.oldestFirst) })
     .limit(opts.limit ?? 50)
+  if (opts.customerId) q = q.eq('customer_id', opts.customerId)
   if (opts.vendorId) q = q.eq('vendor_id', opts.vendorId)
   if (opts.statuses) q = q.in('status', opts.statuses)
   if (opts.finished === true) q = q.in('status', [...FINISHED_ORDER_STATUSES])
   if (opts.finished === false) q = q.not('status', 'in', `(${FINISHED_ORDER_STATUSES.join(',')})`)
-  const { data } = await q
-  return (data as OrderRow[] | null) ?? []
+  return answer<OrderRow[]>(await q, 'orders') ?? []
 }
 
 export async function getOrder(id: string) {
   if (!z.uuid().safeParse(id).success) return null
   const sb = await createSupabaseServerClient()
-  const { data: order } = await sb.from('orders').select(COLS).eq('id', id).maybeSingle()
+  const order = answer<OrderRow>(
+    await sb.from('orders').select(COLS).eq('id', id).maybeSingle(),
+    'order',
+  )
   if (!order) return null
   const [items, history, pay] = await Promise.all([
     sb.from('order_items').select(ITEM_COLS).eq('order_id', id).order('product_name'),
@@ -152,13 +159,14 @@ export async function getOrder(id: string) {
       .eq('order_id', id),
   ])
   return {
-    order: order as OrderRow,
-    items: (items.data as OrderItemRow[] | null) ?? [],
-    history: (history.data as HistoryRow[] | null) ?? [],
+    order,
+    items: answer<OrderItemRow[]>(items, 'order items') ?? [],
+    history: answer<HistoryRow[]>(history, 'order history') ?? [],
     payments:
-      (pay.data as
-        { provider: string; status: string; amount_kobo: number; created_at: string }[] | null) ??
-      [],
+      answer<{ provider: string; status: string; amount_kobo: number; created_at: string }[]>(
+        pay,
+        'order payments',
+      ) ?? [],
   }
 }
 
@@ -180,13 +188,14 @@ export type Destination = {
 /** Where a delivery goes. The database decides who may see it; the receiver's number is stored encrypted and opened here. */
 export async function getDestination(orderId: string): Promise<Destination | null> {
   if (!z.uuid().safeParse(orderId).success) return null
-  const { data, error } = await (
-    await createSupabaseServerClient()
-  ).rpc('order_destination', { p_order: orderId })
-  if (error || !data) return null
-  const { receiver_phone_cipher, ...d } = data as Omit<Destination, 'receiver_phone'> & {
-    receiver_phone_cipher: string | null
-  }
+  const data = answer<
+    Omit<Destination, 'receiver_phone'> & { receiver_phone_cipher: string | null }
+  >(
+    await (await createSupabaseServerClient()).rpc('order_destination', { p_order: orderId }),
+    'where an order goes',
+  )
+  if (!data) return null
+  const { receiver_phone_cipher, ...d } = data
   let receiver_phone: string | null = null
   try {
     receiver_phone = receiver_phone_cipher ? decryptField(receiver_phone_cipher) : null
@@ -314,12 +323,11 @@ export async function listItemsForOrders(orderIds: string[]) {
   const map = new Map<string, OrderItemRow[]>()
   if (orderIds.length === 0) return map
   const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('order_items')
-    .select(ITEM_COLS)
-    .in('order_id', orderIds)
-    .order('product_name')
-  for (const r of (data as (OrderItemRow & { order_id: string })[] | null) ?? []) {
+  const rows = answer<(OrderItemRow & { order_id: string })[]>(
+    await sb.from('order_items').select(ITEM_COLS).in('order_id', orderIds).order('product_name'),
+    'items of orders',
+  )
+  for (const r of rows ?? []) {
     map.set(r.order_id, [...(map.get(r.order_id) ?? []), r])
   }
   return map

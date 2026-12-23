@@ -10,30 +10,40 @@ import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
-import { listOrders } from '@/server/modules/orders-and-state-machine/queries'
+import { getOrder, listOrders } from '@/server/modules/orders-and-state-machine/queries'
 import { listPendingRiderPickups, riderOnTheWay } from '@/server/modules/riders/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Handover' }
 
-export default async function Handover({
+const WAITING = 'PICKUP_AWAITING_HANDOVER'
+/** Customers on one page. An order that was opened from its card or found by its code is always there. */
+const CARDS = 40
+
+export default async function ShopHandover({
   searchParams,
 }: {
-  searchParams: Promise<{ done?: string }>
+  searchParams: Promise<{ done?: string; order?: string }>
 }) {
-  const [{ done }, vendor] = await Promise.all([searchParams, getMyVendor()])
-  const [customers, riders] = vendor
+  const [{ done, order }, vendor] = await Promise.all([searchParams, getMyVendor()])
+  const [listed, riders] = vendor
     ? await Promise.all([
         listOrders({
           vendorId: vendor.id,
-          statuses: ['PICKUP_AWAITING_HANDOVER'],
+          statuses: [WAITING],
           oldestFirst: true,
-          limit: 200,
+          limit: CARDS + 1,
         }),
         listPendingRiderPickups(),
       ])
     : [[], []]
-  const places = await Promise.all(riders.map((r) => riderOnTheWay(r.order_id)))
+  const customers = listed.slice(0, CARDS)
+  if (order && vendor && !customers.some((o) => o.id === order)) {
+    const asked = (await getOrder(order))?.order
+    if (asked?.vendor_id === vendor.id && asked.status === WAITING) customers.unshift(asked)
+  }
+  // the maps further down ask for themselves
+  const places = await Promise.all(riders.slice(0, 12).map((r) => riderOnTheWay(r.order_id)))
   return (
     <>
       <AutoRefresh everySeconds={5} />
@@ -87,11 +97,17 @@ export default async function Handover({
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
-                <PayAtDoorNotice orderId={o.id} />
+                {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
                 <PickupHandoverCard orderId={o.id} />
               </Card>
             ))}
           </div>
+          {listed.length > CARDS && (
+            <p className="mt-5 rounded-[1.1rem] bg-surface px-4 py-3 text-muted">
+              More customers are waiting than fit here. Type their code above, or open the order on
+              your Orders page.
+            </p>
+          )}
         </Section>
       )}
     </>

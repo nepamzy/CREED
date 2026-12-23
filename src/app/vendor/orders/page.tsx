@@ -19,8 +19,8 @@ import { getMyVendor, listRiderTeam } from '@/server/modules/vendors-and-catalog
 export const metadata: Metadata = { title: 'Orders' }
 
 /**
- * Unfinished orders are all on one page, the oldest first, so a busy shop can never lose one that still needs something.
- * Finished orders are on the second tab, a page at a time.
+ * What still needs something: new orders first, then the oldest, sixty on a page. Finished orders are on the second tab.
+ * The bell rings for every new order, whatever page is open.
  */
 export default async function ShopOrders({
   searchParams,
@@ -31,7 +31,7 @@ export default async function ShopOrders({
   const view = p.view === 'done' ? 'done' : 'open'
   const q = String(p.q ?? '').slice(0, 60)
   const n = Number(p.page)
-  const page = view === 'done' && Number.isInteger(n) && n >= 1 ? n : 1
+  const page = Number.isInteger(n) && n >= 1 ? n : 1
   const vendor = await getMyVendor()
   const [found, riders] = await Promise.all([
     vendor ? shopOrders(vendor.id, view, page, q) : null,
@@ -53,9 +53,7 @@ export default async function ShopOrders({
   return (
     <>
       {view === 'open' && <AutoRefresh everySeconds={15} />}
-      {view === 'open' && !q && (
-        <NewOrderChime ids={rows.filter((o) => shopStage(o).group === 'new').map((o) => o.id)} />
-      )}
+      {view === 'open' && !q && <NewOrderChime ids={found?.new_ids ?? []} />}
       <PageHeader title="Orders" />
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Which orders" className="flex rounded-full bg-neutral-100 p-1">
@@ -126,6 +124,11 @@ export default async function ShopOrders({
         </EmptyState>
       ) : view === 'open' ? (
         <div className="space-y-9">
+          {(found.more || page > 1) && !q && (
+            <p className="rounded-[1.1rem] bg-warning-50 px-4 py-3 font-semibold text-warning-700">
+              {found.to_do} orders still need something. New ones and the oldest come first.
+            </p>
+          )}
           {groups.map((g) => (
             <section key={g.id} aria-labelledby={`g-${g.id}`}>
               <h2 id={`g-${g.id}`} className="mb-3 text-xl font-bold">
@@ -136,6 +139,12 @@ export default async function ShopOrders({
               </div>
             </section>
           ))}
+          <Pager
+            basePath="/vendor/orders"
+            page={page}
+            hasMore={found.more}
+            params={q ? { q } : {}}
+          />
         </div>
       ) : (
         <>

@@ -2,11 +2,11 @@ import 'server-only'
 import { cache } from 'react'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { answer } from '@/server/modules/shared/answer'
 
 /** What the shop's own pages read. The database checks that the reader works in this shop. */
 async function ask<T>(name: string, args: Record<string, unknown>): Promise<T | null> {
-  const { data, error } = await (await createSupabaseServerClient()).rpc(name, args)
-  return error ? null : (data as T | null)
+  return answer<T>(await (await createSupabaseServerClient()).rpc(name, args), name)
 }
 
 export type SalesSum = { orders: number; sales_kobo: number }
@@ -95,7 +95,7 @@ export const shopOrders = async (
   view: 'open' | 'done',
   page = 1,
   search = '',
-): Promise<{ rows: ShopOrder[]; more: boolean } | null> =>
+): Promise<{ rows: ShopOrder[]; more: boolean; new_ids: string[]; to_do: number } | null> =>
   ask('shop_orders', { p_vendor: vendor, p_view: view, p_page: page, p_search: search || null })
 
 export type ShopItemRow = {

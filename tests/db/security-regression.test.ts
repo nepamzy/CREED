@@ -252,7 +252,6 @@ describe('boundedness: list functions that aggregate rows without a LIMIT are pi
     checkout_summary: 'the orders of one checkout',
     create_orders: 'one basket',
     get_case: 'one report',
-    home_feed: 'each row asks find_products for a fixed number',
     list_area_spots: 'the pickup spots of one area, managed by Creed',
     list_areas: 'small admin-managed reference table',
     list_my_cases:

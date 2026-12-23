@@ -80,10 +80,6 @@ language sql stable security definer set search_path to '' as $$
          || ' | ' || app_private.plain(coalesce(p_description, ''))
 $$;
 
--- The same without the description: the item, its category and its shop. A spelling mistake is only guessed from these.
-create function app_private.short_text(p text) returns text
-language sql immutable set search_path to '' as $$ select split_part(p, ' | ', 1) || ' ' || split_part(p, ' | ', 2) $$;
-
 create function app_private.product_text_keep() returns trigger
 language plpgsql security definer set search_path to '' as $$
 begin
@@ -199,64 +195,85 @@ end $$;
 
 -- ---------------------------------------------------------------- the finder behind every list
 -- Gives product ids in order. With words it ranks by how well the name fits; otherwise by what sells, what is near, what has a photo and what is on offer.
+-- Every open shop at once: whether it is open now, whether it sells food, how far it is and how far it delivers.
+create function app_private.shops_now(p_lat double precision, p_lng double precision)
+returns table (id uuid, open_now boolean, food boolean, metres double precision, reach double precision)
+language sql stable security definer set search_path to '' as $$
+  with t as materialized (select extract(dow from (now() at time zone 'Africa/Lagos'))::int as d, (now() at time zone 'Africa/Lagos')::time as at,
+                                 app_private.setting_int('delivery_max_km', 35) as max_km),
+  open as materialized (select distinct h.vendor_id from public.store_hours h, t
+     where (h.opens < h.closes and h.weekday = t.d and t.at >= h.opens and t.at < h.closes)
+        or (h.opens >= h.closes and ((h.weekday = t.d and t.at >= h.opens) or (h.weekday = (t.d + 6) % 7 and t.at < h.closes)))),
+  food as materialized (select distinct vc.vendor_id from public.vendor_categories vc join public.categories c on c.id = vc.category_id where c.is_food)
+  select v.id, not v.temporarily_closed and o.vendor_id is not null, coalesce(c.is_food, false) or f.vendor_id is not null,
+         case when p_lat is not null then app_private.road_metres(coalesce(v.lat, a.lat, 10.5175), coalesce(v.lng, a.lng, 7.4306), p_lat, p_lng) end,
+         least(coalesce(v.max_delivery_km, 1000), t.max_km) * 1000.0
+    from public.vendors v cross join t left join public.areas a on a.id = v.area_id left join public.categories c on c.id = v.category_id
+         left join open o on o.vendor_id = v.id left join food f on f.vendor_id = v.id
+   where v.status = 'approved'
+$$;
+
 create function app_private.find_products(p_words text[], p_patterns text[], p_close boolean, p_category uuid, p_vendor uuid, p_lat double precision, p_lng double precision,
     p_deals boolean, p_open_only boolean, p_min bigint, p_max bigint, p_condition text, p_sort text, p_ads boolean, p_skip uuid[], p_limit int, p_offset int)
 returns table (id uuid, ord bigint, boost uuid)
-language plpgsql stable security definer set search_path to '' as $$
-declare v_has boolean := coalesce(cardinality(p_patterns), 0) > 0;
+language plpgsql stable security definer set search_path to '' set plan_cache_mode to 'force_custom_plan' as $$
+declare v_has boolean := coalesce(cardinality(p_patterns), 0) > 0; v_from bigint := greatest(coalesce(p_offset, 0), 0);
 begin
+  -- how alike a word must be to count as a spelling mistake (lets the index do that search)
+  if v_has and p_close then perform set_config('pg_trgm.word_similarity_threshold', '0.45', true); end if;
   return query
-  with cand as materialized (
-    select p.id, p.vendor_id, p.name, p.created_at, p.sold_count, p.rating_count, p.rating_sum, app_private.deal_on(p) as deal,
-           p.is_available and (p.stock_quantity is null or p.stock_quantity > 0) as available, app_private.unit_price(p, 1) as price,
+  with shops as materialized (select * from app_private.shops_now(p_lat, p_lng)), cand as materialized (
+    select p.id, p.vendor_id, p.name, p.created_at, p.sold_count, p.rating_count, p.rating_sum, d.deal,
+           p.is_available and (p.stock_quantity is null or p.stock_quantity > 0) as available,
+           case when d.deal then least(p.price_kobo, p.deal_price_kobo) else p.price_kobo end as price,
            case when not v_has then 0
-                when p_close then (select sum(extensions.word_similarity(w, app_private.short_text(p.search_text))) * 6 from unnest(p_words) w)
-                else (select sum(case when app_private.plain(p.name) ~ ('^' || w) then 14 when app_private.plain(p.name) ~ ('\m' || w) then 11
-                                      when position(w in app_private.plain(p.name)) > 0 then 8 when split_part(p.search_text, ' | ', 2) ~ ('\m' || w) then 5 else 3 end)
+                when p_close then (select sum(extensions.word_similarity(w, t.short)) * 6 from unnest(p_words) w)
+                else (select sum(case when t.name ~ ('^' || w) then 14 when t.name ~ ('\m' || w) then 11
+                                      when position(w in t.name) > 0 then 8 when t.place ~ ('\m' || w) then 5 else 3 end)
                         from unnest(p_words) w) end::double precision as fit
-      from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved'
+      from public.products p,
+           lateral (select p.deal_price_kobo is not null and now() >= p.deal_starts_at and now() < p.deal_ends_at as deal) d,
+           lateral (select split_part(p.search_text, ' | ', 1) as name, split_part(p.search_text, ' | ', 2) as place,
+                           split_part(p.search_text, ' | ', 1) || ' ' || split_part(p.search_text, ' | ', 2) as short) t
      where p.status = 'active'
        and (p_vendor is null or p.vendor_id = p_vendor)
        and (p_skip is null or p.id <> all (p_skip))
        and (p_condition is null or p.condition = p_condition)
-       and (not coalesce(p_deals, false) or app_private.deal_on(p))
+       and (not coalesce(p_deals, false) or d.deal)
        and (p_category is null or p.category_id = p_category
             or (p.category_id is null and exists (select 1 from public.vendor_categories vc where vc.vendor_id = p.vendor_id and vc.category_id = p_category)))
-       and (not v_has or (p_close and (select bool_and(extensions.word_similarity(w, app_private.short_text(p.search_text)) >= 0.45) from unnest(p_words) w))
+       and (not v_has
+            or (p_close and p.search_text operator(extensions.%>) p_words[1] and (select bool_and(extensions.word_similarity(w, t.short) >= 0.45) from unnest(p_words) w))
             or (not p_close and p.search_text ~ p_patterns[1] and (p_patterns[2] is null or p.search_text ~ p_patterns[2]) and (p_patterns[3] is null or p.search_text ~ p_patterns[3])
                 and (p_patterns[4] is null or p.search_text ~ p_patterns[4]) and (p_patterns[5] is null or p.search_text ~ p_patterns[5]) and (p_patterns[6] is null or p.search_text ~ p_patterns[6])))
-  ), shops as materialized (
-    select v.id, app_private.vendor_is_open(v.id) as open_now, app_private.vendor_sells_food(v.id) as food,
-           case when p_lat is not null then app_private.road_metres(coalesce(v.lat, a.lat, 10.5175), coalesce(v.lng, a.lng, 7.4306), p_lat, p_lng) end as metres,
-           least(coalesce(v.max_delivery_km, 1000), app_private.setting_int('delivery_max_km', 35)) * 1000.0 as reach
-      from (select distinct c.vendor_id from cand c) x join public.vendors v on v.id = x.vendor_id left join public.areas a on a.id = v.area_id
   ), scored as (
-    select c.*, s.metres, s.open_now,
+    select c.*, s.metres,
            (not c.available)::int + (coalesce(s.metres, 0) > s.reach)::int * 2 as behind,
            c.fit * 3 + ln(1 + c.sold_count) * 2.2 + case when c.deal then 2.5 else 0 end
              + case when c.rating_count >= 3 then (c.rating_sum::double precision / c.rating_count - 3.5) * 2 else 0 end
-             + case when exists (select 1 from public.product_images i where i.product_id = c.id) then 4 else 0 end
+             + case when i.product_id is not null then 4 else 0 end
              + case when c.created_at > now() - interval '14 days' then 1.5 else 0 end
              + case when s.food and not s.open_now then -6 when s.open_now then 1 else 0 end
              - least(coalesce(s.metres, 0) / 1000.0, 40) * 0.12 as score
-      from cand c join shops s on s.id = c.vendor_id
+      from cand c join shops s on s.id = c.vendor_id left join public.product_images i on i.product_id = c.id
      where (not coalesce(p_open_only, false) or s.open_now) and (p_min is null or c.price >= p_min) and (p_max is null or c.price <= p_max)
   ), ads as (
     select t.id, t.boost, row_number() over (order by t.r) as place from (
       select distinct on (s.vendor_id) s.id, b.id as boost, random() as r from scored s join public.boosts b on b.product_id = s.id and b.status = 'active' and now() between b.starts_at and b.ends_at
-       where coalesce(p_ads, false) and coalesce(p_offset, 0) = 0 and s.behind = 0 order by s.vendor_id, random()) t
+       where coalesce(p_ads, false) and v_from = 0 and s.behind = 0 order by s.vendor_id, random()) t
      order by t.r limit 2
-  ), lined as (
-    select s.id, null::uuid as boost, row_number() over (order by
-             s.behind,
-             case when p_sort = 'price_asc' then s.price end, case when p_sort = 'price_desc' then s.price end desc,
-             case when p_sort = 'newest' then s.created_at end desc, case when p_sort = 'nearest' then s.metres end,
-             case when p_sort = 'popular' then s.sold_count end desc,
-             s.score desc, lower(s.name), s.id) + (select count(*) from ads) as place
+  ), rest as (
+    -- only as many as are asked for are sorted
+    select s.id, s.behind, s.score, lower(s.name) as low,
+           case when p_sort = 'price_asc' then s.price when p_sort = 'price_desc' then -s.price when p_sort = 'nearest' then s.metres
+                when p_sort = 'popular' then -s.sold_count when p_sort = 'newest' then -extract(epoch from s.created_at) end::double precision as wish
       from scored s where not exists (select 1 from ads where ads.id = s.id)
+     order by s.behind, wish, s.score desc, low, s.id limit v_from + p_limit
+  ), lined as (
+    select r.id, null::uuid as boost, row_number() over (order by r.behind, r.wish, r.score desc, r.low, r.id) + (select count(*) from ads) as place from rest r
   )
   select q.id, q.place, q.boost from (select a.id, a.boost, a.place from ads a union all select l.id, l.boost, l.place from lined l) q
-   where q.place > greatest(coalesce(p_offset, 0), 0) and q.place <= greatest(coalesce(p_offset, 0), 0) + p_limit order by q.place;
+   where q.place > v_from and q.place <= v_from + p_limit order by q.place;
 end $$;
 
 -- ---------------------------------------------------------------- lists for everyone
@@ -297,7 +314,7 @@ end $$;
 create function public.browse_vendors(p_q text default null, p_category text default null, p_area uuid default null, p_open_only boolean default false,
     p_sort text default 'recommended', p_limit integer default 24, p_offset integer default 0) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
-declare v_patterns text[]; v_cat uuid; v_pt record; v_items jsonb; v_limit int := least(greatest(coalesce(p_limit, 24), 1), 60); v_offset int := least(greatest(coalesce(p_offset, 0), 0), 2000);
+declare v_patterns text[]; v_sellers uuid[]; v_cat uuid; v_pt record; v_items jsonb; v_limit int := least(greatest(coalesce(p_limit, 24), 1), 60); v_offset int := least(greatest(coalesce(p_offset, 0), 0), 2000);
 begin
   if p_category is not null then select c.id into v_cat from public.categories c where c.slug = p_category; if v_cat is null then return jsonb_build_object('items', '[]'::jsonb, 'more', false); end if; end if;
   select * into v_pt from app_private.area_point(p_area);
@@ -305,24 +322,36 @@ begin
     select array_agg(w.pattern order by w.n) into v_patterns from app_private.search_words(p_q) w;
     if v_patterns is null then return jsonb_build_object('items', '[]'::jsonb, 'more', false); end if;
   end if;
+  if v_patterns is not null then
+    -- shops that sell what was typed
+    select array_agg(distinct p.vendor_id) into v_sellers from public.products p
+     where p.status = 'active' and p.search_text ~ v_patterns[1] and (select bool_and(p.search_text ~ r) from unnest(v_patterns) r);
+  end if;
   select jsonb_agg(app_private.shop_card(t.id, v_pt.lat, v_pt.lng) order by t.place) into v_items from (
     select x.id, row_number() over (order by x.far, case when p_sort = 'nearest' then x.metres end, case when p_sort = 'name' then lower(x.name) end,
-              (not x.open_now)::int, x.named desc, x.rating desc nulls last, x.metres nulls last, lower(x.name)) as place from (
-      select v.id, v.name, app_private.vendor_is_open(v.id) as open_now, case when v.rating_count >= 3 then round(v.rating_sum::numeric / v.rating_count, 1) end as rating,
-             d.metres, coalesce(d.metres, 0) > least(coalesce(v.max_delivery_km, 1000), app_private.setting_int('delivery_max_km', 35)) * 1000.0 as far,
+              (not x.open_now)::int, x.named desc, x.rating desc nulls last, x.metres nulls last, lower(x.name), x.id) as place from (
+      select v.id, v.name, s.open_now, case when v.rating_count >= 3 then round(v.rating_sum::numeric / v.rating_count, 1) end as rating,
+             s.metres, coalesce(s.metres, 0) > s.reach as far,
              case when v_patterns is null then 0 else (select count(*) from unnest(v_patterns) r where app_private.plain(v.name) ~ r) end as named
-        from public.vendors v left join public.areas a on a.id = v.area_id,
-             lateral (select case when v_pt.lat is not null then app_private.road_metres(coalesce(v.lat, a.lat, 10.5175), coalesce(v.lng, a.lng, 7.4306), v_pt.lat, v_pt.lng) end as metres) d
-       where v.status = 'approved'
-         and (v_cat is null or exists (select 1 from public.vendor_categories vc where vc.vendor_id = v.id and vc.category_id = v_cat))
-         and (v_patterns is null
-              or (select bool_and(app_private.plain(v.name || ' | ' || concat_ws(' ', v.description, a.name, app_private.vendor_cat_text(v.id))) ~ r) from unnest(v_patterns) r)
-              or exists (select 1 from public.products p where p.vendor_id = v.id and p.status = 'active' and (select bool_and(p.search_text ~ r) from unnest(v_patterns) r)))
+        from app_private.shops_now(v_pt.lat, v_pt.lng) s join public.vendors v on v.id = s.id left join public.areas a on a.id = v.area_id
+       where (v_cat is null or exists (select 1 from public.vendor_categories vc where vc.vendor_id = v.id and vc.category_id = v_cat))
+         and (v_patterns is null or v.id = any (v_sellers)
+              or (select bool_and(app_private.plain(v.name || ' | ' || concat_ws(' ', v.description, a.name, app_private.vendor_cat_text(v.id))) ~ r) from unnest(v_patterns) r))
     ) x where not coalesce(p_open_only, false) or x.open_now
   ) t where t.place > v_offset and t.place <= v_offset + v_limit + 1;
   v_items := coalesce(v_items, '[]'::jsonb);
   return jsonb_build_object('items', case when jsonb_array_length(v_items) > v_limit then v_items - v_limit else v_items end, 'more', jsonb_array_length(v_items) > v_limit);
 end $$;
+
+-- A row on the front page: the same order, but no more than a few items of one shop come first, so that people see many shops.
+create function app_private.many_shops(p_ids uuid[], p_each integer, p_limit integer) returns uuid[]
+language sql stable security definer set search_path to '' as $$
+  select array_agg(t.id order by t.place) from (
+    select y.id, row_number() over (order by y.nth > p_each, y.i) as place from (
+      select x.id, x.i, row_number() over (partition by p.vendor_id order by x.i) as nth
+        from unnest(p_ids) with ordinality x(id, i) join public.products p on p.id = x.id) y) t
+   where t.place <= p_limit
+$$;
 
 -- Everything the front page shows, in one call.
 create function public.home_feed(p_area uuid default null) returns jsonb
@@ -330,11 +359,18 @@ language plpgsql stable security definer set search_path to '' as $$
 declare v_pt record; v_deals uuid[]; v_popular uuid[]; v_fresh uuid[]; v_ads jsonb := '{}'::jsonb;
 begin
   select * into v_pt from app_private.area_point(p_area);
-  select array_agg(f.id order by f.ord) into v_deals from app_private.find_products(null, null, false, null, null, v_pt.lat, v_pt.lng, true, false, null, null, null, 'recommended', false, null, 10, 0) f;
+  select array_agg(f.id order by f.ord) into v_deals from app_private.find_products(null, null, false, null, null, v_pt.lat, v_pt.lng, true, false, null, null, null, 'recommended', false, null, 40, 0) f;
+  v_deals := app_private.many_shops(v_deals, 3, 10);
   select array_agg(f.id order by f.ord), coalesce(jsonb_object_agg(f.id, f.boost) filter (where f.boost is not null), '{}'::jsonb) into v_popular, v_ads
-    from app_private.find_products(null, null, false, null, null, v_pt.lat, v_pt.lng, false, false, null, null, null, 'recommended', app_private.setting_on('boost_enabled'), v_deals, 12, 0) f;
-  select array_agg(f.id order by f.ord) into v_fresh
-    from app_private.find_products(null, null, false, null, null, v_pt.lat, v_pt.lng, false, false, null, null, null, 'newest', false, coalesce(v_deals, '{}') || coalesce(v_popular, '{}'), 10, 0) f;
+    from app_private.find_products(null, null, false, null, null, v_pt.lat, v_pt.lng, false, false, null, null, null, 'recommended', app_private.setting_on('boost_enabled'), v_deals, 60, 0) f;
+  v_popular := app_private.many_shops(v_popular, 3, 12);
+  -- the newest that can be bought and brought here
+  select array_agg(n.id order by n.created_at desc, n.id) into v_fresh from (
+      select p.id, p.vendor_id, p.created_at from public.products p
+       where p.status = 'active' and p.is_available and (p.stock_quantity is null or p.stock_quantity > 0) and p.id <> all (coalesce(v_deals, '{}') || coalesce(v_popular, '{}'))
+       order by p.created_at desc limit 300) n
+    join app_private.shops_now(v_pt.lat, v_pt.lng) s on s.id = n.vendor_id and coalesce(s.metres, 0) <= s.reach;
+  v_fresh := app_private.many_shops(v_fresh, 2, 10);
   return jsonb_build_object(
     'deals', coalesce((select jsonb_agg(app_private.product_card(p, v_pt.lat, v_pt.lng) order by x.i) from unnest(v_deals) with ordinality x(id, i) join public.products p on p.id = x.id), '[]'::jsonb),
     'popular', coalesce((select jsonb_agg(app_private.product_card(p, v_pt.lat, v_pt.lng) || jsonb_build_object('sponsored', v_ads -> p.id::text) order by x.i) from unnest(v_popular) with ordinality x(id, i) join public.products p on p.id = x.id), '[]'::jsonb),
@@ -386,7 +422,7 @@ begin
     'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'rating', t.rating, 'comment', t.comment, 'created_at', t.created_at, 'area', t.area) order by t.created_at desc) from (
         select r.id, r.rating, r.comment, r.created_at, (select a.name from public.areas a where a.id = o.area_id) as area
           from public.reviews r join public.orders o on o.id = r.order_id
-         where r.status = 'published' and exists (select 1 from public.order_items i where i.order_id = o.id and i.product_id = p.id) order by (r.comment is null), r.created_at desc limit 6) t), '[]'::jsonb),
+         where r.status = 'published' and r.order_id in (select i.order_id from public.order_items i where i.product_id = p.id) order by (r.comment is null), r.created_at desc limit 6) t), '[]'::jsonb),
     'more', coalesce((select jsonb_agg(app_private.product_card(q, v_pt.lat, v_pt.lng) order by x.i) from unnest(v_more) with ordinality x(id, i) join public.products q on q.id = x.id), '[]'::jsonb),
     'similar', coalesce((select jsonb_agg(app_private.product_card(q, v_pt.lat, v_pt.lng) order by x.i) from unnest(v_near) with ordinality x(id, i) join public.products q on q.id = x.id), '[]'::jsonb));
 end $$;
@@ -557,17 +593,22 @@ end $$;
 create trigger reviews_count after insert or update of status on public.reviews for each row execute function app_private.count_rating();
 
 -- ---------------------------------------------------------------- for search engines
-create function public.sitemap_entries() returns jsonb
+create function public.sitemap_entries(p_part integer default 0) returns jsonb
 language sql stable security definer set search_path to '' as $$
-  select jsonb_build_object(
-    'shops', coalesce((select jsonb_agg(jsonb_build_object('slug', t.slug, 'at', t.updated_at)) from (select v.slug, v.updated_at from public.vendors v where v.status = 'approved' order by v.updated_at desc limit 5000) t), '[]'::jsonb),
-    'products', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'at', t.updated_at)) from (select p.id, p.updated_at from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved'
-        where p.status = 'active' order by p.sold_count desc, p.updated_at desc limit 40000) t), '[]'::jsonb))
+  -- part 0: the shops, and how many parts of items there are. Part 1 and up: ten thousand items each, the oldest first, so that an item keeps its part
+  select case when coalesce(p_part, 0) < 1 then jsonb_build_object(
+      'parts', (select least(ceil(count(*) / 10000.0), 500)::int from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved' where p.status = 'active'),
+      'shops', coalesce((select jsonb_agg(jsonb_build_object('slug', t.slug, 'at', t.updated_at)) from (
+          select v.slug, v.updated_at from public.vendors v where v.status = 'approved' order by v.created_at, v.id limit 10000) t), '[]'::jsonb))
+    else jsonb_build_object(
+      'products', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'at', t.updated_at)) from (
+          select p.id, p.updated_at from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved'
+           where p.status = 'active' order by p.created_at, p.id limit 10000 offset (least(p_part, 500) - 1) * 10000) t), '[]'::jsonb)) end
 $$;
 
 grant execute on function public.browse_products(text, text, uuid, boolean, boolean, bigint, bigint, text, text, text, integer, integer),
   public.browse_vendors(text, text, uuid, boolean, text, integer, integer), public.home_feed(uuid), public.get_product(uuid, uuid), public.get_shop(text, uuid),
-  public.product_cards(uuid[], uuid), public.search_suggest(text), public.sitemap_entries() to anon, authenticated;
+  public.product_cards(uuid[], uuid), public.search_suggest(text), public.sitemap_entries(integer) to anon, authenticated;
 grant execute on function public.wishlist_list(uuid), public.wishlist_ids(), public.buy_again(uuid, integer),
   public.product_upsert(uuid, uuid, text, text, bigint, text, boolean, integer, jsonb, uuid, text, text), public.product_photo_set(uuid, integer, bytea), public.product_photo_remove(uuid, integer) to authenticated;
 -- written by the server only, after a search

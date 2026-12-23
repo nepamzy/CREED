@@ -61,8 +61,15 @@ describe('what a visitor sees', () => {
       ])
       expect(found.products.map((p) => p.name)).toEqual([`${tok} Rice`])
       expect(found.shops.map((p) => p.name)).toEqual([`${tok} Good`])
-      const map = JSON.stringify(await read(c, `public.sitemap_entries()`))
+      const first = await read<{ parts: number }>(c, `public.sitemap_entries()`)
+      const map = JSON.stringify([
+        first,
+        await read(c, `public.sitemap_entries($1)`, [first.parts]), // the newest items are in the last part
+        await read(c, `public.sitemap_entries($1)`, [first.parts + 1]),
+      ])
       expect(map).toContain(ok.slug)
+      expect(map).toContain(rice)
+      for (const id of [gone, p1, p2]) expect(map).not.toContain(id)
       expect(map).not.toContain(pend.slug)
       expect(map).not.toContain(susp.slug)
     })

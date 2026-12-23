@@ -15,8 +15,6 @@ drop function public.refund_record_outcome(uuid, text, text, text);
 
 alter table public.refunds drop constraint refunds_source_check;
 alter table public.refunds add constraint refunds_source_check check (source in ('customer', 'finance', 'case', 'auto', 'staff'));
--- who bears it: the shop (its earnings go down) or Creed (the shop keeps what it earned, for example when a rider lost the parcel)
-alter table public.refunds add column carried_by text not null default 'shop' check (carried_by in ('shop', 'creed'));
 
 create or replace function app_private.refunds_only_automatic() returns trigger
 language plpgsql set search_path to '' as $$
@@ -63,11 +61,6 @@ begin
   d := pg_get_functiondef('app_private.settle_refund(uuid)'::regprocedure);
   if position(a in d) = 0 then raise exception 'settle_refund changed'; end if;
   execute replace(d, a, a || E'\n  if r.carried_by = ''creed'' then return; end if;        -- Creed bears it: the shop keeps what it earned');
-  -- what Creed carries itself counts as given away
-  d := pg_get_functiondef('app_private.growth_block(timestamptz,timestamptz)'::regprocedure);
-  a := 'and c.created_at >= p_from and c.created_at < p_to)::bigint as k),';
-  if position(a in d) = 0 then raise exception 'growth_block changed'; end if;
-  execute replace(d, a, E'and c.created_at >= p_from and c.created_at < p_to)::bigint\n             + (select coalesce(sum(r.amount_kobo), 0) from public.refunds r where r.carried_by = ''creed'' and r.status = ''succeeded'' and r.outcome_at >= p_from and r.outcome_at < p_to)::bigint as k),');
 end $$;
 
 -- Sends money back to the customer: everything that is left, chosen items, or an amount. The app asks Paystack with what this returns.
@@ -310,10 +303,10 @@ begin
     'on_the_way', (select count(*) from public.orders o where o.status in ('PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF')),
     'riders_working', (select count(*) from public.rider_shifts s join public.rider_profiles r on r.user_id = s.rider_id and r.status = 'approved' where s.ended_at is null),
     'riders', (select count(*) from public.rider_profiles r where r.status = 'approved'),
-    'shops_open_now', (select count(*) from public.vendors v where v.status = 'approved' and app_private.vendor_is_open(v.id)),
+    'shops_open_now', (select count(*) from app_private.shops_now(null, null) s where s.open_now),
     'shops', (select count(*) from public.vendors v where v.status = 'approved'),
-    'owed_shops_kobo', case when v_money then (select coalesce(sum(greatest(app_private.shop_balance(v.id), 0)), 0) from public.vendors v where exists (select 1 from public.order_settlement_lines l where l.vendor_id = v.id)) end,
-    'owed_riders_kobo', case when v_money then (select coalesce(sum(greatest(app_private.rider_balance(r.user_id), 0)), 0) from public.rider_profiles r) end,
+    'owed_shops_kobo', case when v_money then (select coalesce(sum(greatest(b.balance_kobo, 0)), 0) from app_private.shop_balances() b) end,
+    'owed_riders_kobo', case when v_money then (select coalesce(sum(greatest(b.balance_kobo, 0)), 0) from app_private.rider_balances() b) end,
     'stuck', coalesce((select jsonb_agg(to_jsonb(s) order by s.rank, s.minutes desc) from (
         select l.id, l.order_number, l.vendor_id, l.vendor_name, l.what, l.minutes, l.total_kobo, l.delivery_by, v.contact_phone as shop_phone, ar.name as area, l.rider_id, rp.full_name as rider_name, rp.contact_phone as rider_phone,
                case l.what when 'trip' then 1 when 'rider' then 2 when 'shop' then 3 when 'pickup' then 4 when 'packing' then 5 else 6 end as rank
@@ -392,20 +385,33 @@ begin
          order by e.occurred_at desc limit 6) c), '[]'::jsonb));
 end $$;
 
-create function public.admin_riders() returns jsonb
+create function public.admin_riders(p_show text default 'all', p_q text default null, p_page integer default 1) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
-declare v_money boolean;
+declare v_money boolean; v_q text := nullif(lower(btrim(coalesce(p_q, ''))), ''); v_digits text; v_size int := 50; v_off int := (least(greatest(coalesce(p_page, 1), 1), 500) - 1) * 50;
 begin
   perform app_private.require_staff(array['platform_admin', 'support_agent', 'finance_admin']::public.app_role[]);
   v_money := app_private.has_any_role(array['platform_admin', 'finance_admin']::public.app_role[]);
-  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.status <> 'approved', x.working desc, x.name), '[]'::jsonb) from (
-    select r.user_id as id, r.full_name as name, r.contact_phone as phone, r.status, r.vehicle_type, r.plate, r.in_pool, a.name as area, r.created_at,
-           (select v.name from public.vendor_riders vr join public.vendors v on v.id = vr.vendor_id where vr.rider_user_id = r.user_id and vr.claimed_at is not null and vr.revoked_at is null limit 1) as shop,
-           exists (select 1 from public.rider_shifts s where s.rider_id = r.user_id and s.ended_at is null) as working,
-           (select count(*) from public.delivery_assignments d where d.rider_id = r.user_id and d.status in ('accepted', 'picked_up', 'en_route')) as carrying,
-           (select count(*) from public.delivery_assignments d where d.rider_id = r.user_id and d.status = 'completed') as deliveries,
-           case when v_money then app_private.rider_balance(r.user_id) end as balance_kobo
-      from public.rider_profiles r left join public.areas a on a.id = r.area_id limit 500) x);
+  v_digits := regexp_replace(regexp_replace(coalesce(v_q, ''), '\D', '', 'g'), '^0', '');
+  return (with r as materialized (
+      select p.user_id as id, p.full_name as name, p.contact_phone as phone, p.status, p.vehicle_type, p.plate, p.in_pool, a.name as area, p.created_at,
+             (select v.name from public.vendor_riders vr join public.vendors v on v.id = vr.vendor_id where vr.rider_user_id = p.user_id and vr.claimed_at is not null and vr.revoked_at is null limit 1) as shop,
+             exists (select 1 from public.rider_shifts s where s.rider_id = p.user_id and s.ended_at is null) as working
+        from public.rider_profiles p left join public.areas a on a.id = p.area_id),
+    found as (select r.* from r
+       where (v_q is null or position(v_q in lower(r.name)) > 0 or position(v_q in lower(coalesce(r.shop, ''))) > 0
+              or (char_length(v_digits) > 3 and position(v_digits in regexp_replace(coalesce(r.phone, ''), '\D', '', 'g')) > 0))
+         and case p_show when 'working' then r.working when 'creed' then r.in_pool and r.status = 'approved' when 'shop' then not r.in_pool and r.status = 'approved'
+                         when 'stopped' then r.status = 'suspended' else true end),
+    shown as (select f.* from found f order by (f.status <> 'approved'), f.working desc, f.name, f.id offset v_off limit v_size)
+    select jsonb_build_object(
+      'counts', (select jsonb_build_object('all', count(*), 'working', count(*) filter (where r.working), 'creed', count(*) filter (where r.in_pool and r.status = 'approved'),
+                          'shop', count(*) filter (where not r.in_pool and r.status = 'approved'), 'stopped', count(*) filter (where r.status = 'suspended')) from r),
+      'more', (select count(*) from found) > v_off + v_size,
+      'rows', coalesce((select jsonb_agg(to_jsonb(s) || jsonb_build_object(
+                  'carrying', (select count(*) from public.delivery_assignments d where d.rider_id = s.id and d.status in ('accepted', 'picked_up', 'en_route')),
+                  'deliveries', (select count(*) from public.delivery_assignments d where d.rider_id = s.id and d.status = 'completed'),
+                  'balance_kobo', case when v_money then app_private.rider_balance(s.id) end)
+                order by (s.status <> 'approved'), s.working desc, s.name, s.id) from shown s), '[]'::jsonb)));
 end $$;
 
 create function public.admin_rider(p_rider uuid) returns jsonb
@@ -586,7 +592,7 @@ end $$;
 
 grant execute on function
   public.staff_refund(uuid, jsonb, bigint, text, text, text, text, uuid), public.staff_cancel_order(uuid, text), public.staff_finish_order(uuid, text),
-  public.admin_today(), public.admin_shops(text, text, integer, integer), public.admin_shop(uuid), public.admin_riders(), public.admin_rider(uuid), public.admin_applications(text),
+  public.admin_today(), public.admin_shops(text, text, integer, integer), public.admin_shop(uuid), public.admin_riders(text, text, integer), public.admin_rider(uuid), public.admin_applications(text),
   public.admin_order(uuid), public.admin_staff(), public.admin_payments_made(text, integer), public.admin_credits(integer), public.admin_spots()
   to authenticated;
 

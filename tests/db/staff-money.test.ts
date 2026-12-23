@@ -97,11 +97,12 @@ describe('paying riders', () => {
         15000, 25000,
       ])
       const row = (
-        (await callJson(c, AAL2(t.finance), `select public.admin_rider_pay() r`)) as {
-          rider_id: string
-        }[]
+        (await c.query(`select * from app_private.rider_balances()`)).rows as { rider_id: string }[]
       ).find((r) => r.rider_id === x.r.id)
-      expect(row).toMatchObject({ balance_kobo: 0, paid_kobo: 40000, deliveries: 1 })
+      expect(row).toMatchObject({ balance_kobo: '0', paid_kobo: '40000', deliveries: '1' })
+      const waiting = await callJson(c, AAL2(t.finance), `select public.admin_rider_pay() r`)
+      // who has everything is not on the list of people to pay
+      expect(waiting.rows.map((r: { rider_id: string }) => r.rider_id)).not.toContain(x.r.id)
       await refused(c, [AAL2(t.support), AAL2(x.r.id)], `select public.admin_rider_pay()`, [])
     })
   })
@@ -180,9 +181,14 @@ describe('paying shops, and what Creed keeps', () => {
       await callJson(c, AAL2(t.finance), PAY, [x.vendor, 100000, 'First part'])
       expect(await owed()).toBe(due - 100000)
       const row = (
-        (await callJson(c, AAL2(t.admin), `select public.admin_shop_pay() r`)) as {
-          vendor_id: string
-        }[]
+        (
+          await callJson(
+            c,
+            AAL2(t.admin),
+            `select public.admin_shop_pay((select name from public.vendors where id = $1)) r`,
+            [x.vendor],
+          )
+        ).rows as { vendor_id: string }[]
       ).find((r) => r.vendor_id === x.vendor)
       expect(row).toMatchObject({ balance_kobo: due - 100000, paid_kobo: 100000, orders: 1 })
       await refused(c, [AAL2(t.support), AAL2(x.owner)], `select public.admin_shop_pay()`, [])

@@ -214,6 +214,15 @@ create function app_private.rider_balance(p_rider uuid) returns bigint language 
        - coalesce((select sum(amount_kobo) from public.rider_payments where rider_id = p_rider), 0)::bigint
 $$;
 
+-- The same for all riders at once: a list never asks one rider at a time.
+create function app_private.rider_balances() returns table (rider_id uuid, deliveries bigint, paid_kobo bigint, last_paid_at timestamptz, balance_kobo bigint)
+language sql stable security definer set search_path to '' as $$
+  with e as (select x.rider_id, sum(x.amount_kobo) as earned, count(*) filter (where x.kind = 'delivery') as n from public.rider_earnings x group by x.rider_id),
+  p as (select x.rider_id, sum(x.amount_kobo) as paid, max(x.created_at) as last_at from public.rider_payments x group by x.rider_id)
+  select r.user_id, coalesce(e.n, 0), coalesce(p.paid, 0)::bigint, p.last_at, (coalesce(e.earned, 0) - coalesce(p.paid, 0))::bigint
+    from public.rider_profiles r left join e on e.rider_id = r.user_id left join p on p.rider_id = r.user_id
+$$;
+
 create function public.my_rider_pay() returns jsonb language plpgsql stable security definer set search_path to '' as $$
 declare v_actor uuid := app_private.require_rider(); v_day timestamptz := date_trunc('day', now() at time zone 'Africa/Lagos') at time zone 'Africa/Lagos';
 begin
@@ -232,20 +241,22 @@ begin
 end $$;
 grant execute on function public.my_rider_pay() to authenticated;
 
-create function public.admin_rider_pay() returns jsonb language plpgsql stable security definer set search_path to '' as $$
+create function public.admin_rider_pay(p_q text default null, p_page integer default 1) returns jsonb language plpgsql stable security definer set search_path to '' as $$
+declare v_q text := nullif(lower(btrim(coalesce(p_q, ''))), ''); v_size int := 20; v_off int := (least(greatest(coalesce(p_page, 1), 1), 500) - 1) * 20;
 begin
   perform app_private.require_staff(array['platform_admin', 'finance_admin']::public.app_role[]);
-  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.balance_kobo desc, x.name), '[]'::jsonb) from (
-    select rp.user_id as rider_id, rp.full_name as name, rp.contact_phone as phone, rp.status, app_private.rider_balance(rp.user_id) as balance_kobo,
-           (select count(*) from public.rider_earnings e where e.rider_id = rp.user_id and e.kind = 'delivery') as deliveries,
-           coalesce((select sum(p.amount_kobo) from public.rider_payments p where p.rider_id = rp.user_id), 0) as paid_kobo,
-           (select max(p.created_at) from public.rider_payments p where p.rider_id = rp.user_id) as last_paid_at,
-           b.bank_name, b.account_cipher, b.account_last4, b.account_name
-      from public.rider_profiles rp left join public.rider_bank_accounts b on b.rider_id = rp.user_id
-     where rp.in_pool or exists (select 1 from public.rider_earnings e where e.rider_id = rp.user_id)
-     limit 500) x);
+  return (with b as materialized (select x.*, rp.full_name as name, rp.contact_phone as phone, rp.status from app_private.rider_balances() x join public.rider_profiles rp on rp.user_id = x.rider_id),
+    owed as (select b.* from b where b.balance_kobo > 0 and (v_q is null or position(v_q in lower(b.name)) > 0)),
+    shown as (select o.* from owed o order by o.balance_kobo desc, o.name, o.rider_id offset v_off limit v_size)
+    select jsonb_build_object(
+      'to_pay_kobo', (select coalesce(sum(b.balance_kobo), 0) from b where b.balance_kobo > 0), 'waiting', (select count(*) from b where b.balance_kobo > 0),
+      'paid_kobo', (select coalesce(sum(b.paid_kobo), 0) from b), 'deliveries', (select coalesce(sum(b.deliveries), 0) from b),
+      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size,
+      'rows', coalesce((select jsonb_agg(to_jsonb(s) || jsonb_build_object('bank_name', a.bank_name, 'account_cipher', a.account_cipher, 'account_last4', a.account_last4, 'account_name', a.account_name)
+                                         order by s.balance_kobo desc, s.name, s.rider_id)
+                          from shown s left join public.rider_bank_accounts a on a.rider_id = s.rider_id), '[]'::jsonb)));
 end $$;
-grant execute on function public.admin_rider_pay() to authenticated;
+grant execute on function public.admin_rider_pay(text, integer) to authenticated;
 
 create function public.admin_pay_rider(p_rider uuid, p_amount_kobo bigint, p_note text) returns uuid language plpgsql security definer set search_path to '' as $$
 declare v_actor uuid := app_private.require_staff(array['platform_admin', 'finance_admin']::public.app_role[]); v_id uuid; v_bal bigint;
@@ -315,22 +326,35 @@ create function app_private.shop_balance(p_vendor uuid) returns bigint language 
        - coalesce((select sum(p.amount_kobo) from public.shop_payments p where p.vendor_id = p_vendor), 0)::bigint
 $$;
 
-create function public.admin_shop_pay() returns jsonb language plpgsql stable security definer set search_path to '' as $$
+-- The same for all shops at once.
+create function app_private.shop_balances() returns table (vendor_id uuid, orders bigint, sales_kobo bigint, commission_kobo bigint, sent_kobo bigint, paid_kobo bigint, last_paid_at timestamptz, balance_kobo bigint)
+language sql stable security definer set search_path to '' as $$
+  with l as (select x.vendor_id, count(*) as n, sum(x.base_kobo) as base, sum(x.commission_kobo) as comm, sum(x.sent_kobo) as sent, sum(x.due_kobo) as due from public.order_settlement_lines x group by x.vendor_id),
+  j as (select x.vendor_id, sum(a.base_reversed_kobo - a.commission_reversed_kobo) as back from public.order_settlement_adjustments a join public.order_settlement_lines x on x.id = a.line_id group by x.vendor_id),
+  p as (select x.vendor_id, sum(x.amount_kobo) as paid, max(x.created_at) as last_at from public.shop_payments x group by x.vendor_id)
+  select v.id, coalesce(l.n, 0), coalesce(l.base, 0)::bigint, coalesce(l.comm, 0)::bigint, coalesce(l.sent, 0)::bigint, coalesce(p.paid, 0)::bigint, p.last_at,
+         (coalesce(l.due, 0) - coalesce(l.sent, 0) - coalesce(j.back, 0) - coalesce(p.paid, 0))::bigint
+    from public.vendors v left join l on l.vendor_id = v.id left join j on j.vendor_id = v.id left join p on p.vendor_id = v.id
+$$;
+
+create function public.admin_shop_pay(p_q text default null, p_page integer default 1) returns jsonb language plpgsql stable security definer set search_path to '' as $$
+declare v_q text := nullif(lower(btrim(coalesce(p_q, ''))), ''); v_size int := 20; v_off int := (least(greatest(coalesce(p_page, 1), 1), 500) - 1) * 20;
 begin
   perform app_private.require_staff(array['platform_admin', 'finance_admin']::public.app_role[]);
-  return (select coalesce(jsonb_agg(to_jsonb(x) order by x.balance_kobo desc, x.name), '[]'::jsonb) from (
-    select v.id as vendor_id, v.name, app_private.shop_balance(v.id) as balance_kobo,
-           s.orders, s.sales_kobo, s.commission_kobo, s.sent_kobo,
-           coalesce((select sum(p.amount_kobo) from public.shop_payments p where p.vendor_id = v.id), 0) as paid_kobo,
-           (select max(p.created_at) from public.shop_payments p where p.vendor_id = v.id) as last_paid_at,
-           b.bank_name, b.account_cipher, b.account_last4, b.account_name, b.paystack_subaccount_code is not null as has_subaccount
-      from public.vendors v
-      join lateral (select count(*) as orders, coalesce(sum(l.base_kobo), 0) as sales_kobo, coalesce(sum(l.commission_kobo), 0) as commission_kobo,
-                           coalesce(sum(l.sent_kobo), 0) as sent_kobo from public.order_settlement_lines l where l.vendor_id = v.id) s on s.orders > 0
-      left join public.vendor_bank_accounts b on b.vendor_id = v.id
-     limit 1000) x);
+  return (with b as materialized (select x.*, v.name from app_private.shop_balances() x join public.vendors v on v.id = x.vendor_id),
+    owed as (select b.* from b where b.balance_kobo > 0 and (v_q is null or position(v_q in lower(b.name)) > 0)),
+    shown as (select o.* from owed o order by o.balance_kobo desc, o.name, o.vendor_id offset v_off limit v_size)
+    select jsonb_build_object(
+      'to_pay_kobo', (select coalesce(sum(b.balance_kobo), 0) from b where b.balance_kobo > 0), 'waiting', (select count(*) from b where b.balance_kobo > 0),
+      'paid_kobo', (select coalesce(sum(b.paid_kobo + b.sent_kobo), 0) from b), 'kept_kobo', (select coalesce(sum(b.commission_kobo), 0) from b),
+      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size,
+      'rows', coalesce((select jsonb_agg(to_jsonb(s) || jsonb_build_object('bank_name', a.bank_name, 'account_cipher', a.account_cipher, 'account_last4', a.account_last4, 'account_name', a.account_name)
+                                         order by s.balance_kobo desc, s.name, s.vendor_id)
+                          from shown s left join public.vendor_bank_accounts a on a.vendor_id = s.vendor_id), '[]'::jsonb),
+      'behind', coalesce((select jsonb_agg(jsonb_build_object('vendor_id', t.vendor_id, 'name', t.name, 'balance_kobo', t.balance_kobo) order by t.balance_kobo)
+                            from (select b.vendor_id, b.name, b.balance_kobo from b where b.balance_kobo < 0 order by b.balance_kobo limit 50) t), '[]'::jsonb)));
 end $$;
-grant execute on function public.admin_shop_pay() to authenticated;
+grant execute on function public.admin_shop_pay(text, integer) to authenticated;
 
 create function public.admin_pay_shop(p_vendor uuid, p_amount_kobo bigint, p_note text) returns uuid language plpgsql security definer set search_path to '' as $$
 declare v_actor uuid := app_private.require_staff(array['platform_admin', 'finance_admin']::public.app_role[]); v_id uuid; v_bal bigint;

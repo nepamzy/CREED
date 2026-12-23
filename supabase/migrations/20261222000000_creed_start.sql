@@ -381,6 +381,12 @@ CREATE FUNCTION app_private.is_vendor_member(p_vendor uuid) RETURNS boolean
   )
 $$;
 
+-- function: my_shop_ids(), for access rules: one question per request instead of one per row
+CREATE FUNCTION app_private.my_shop_ids() RETURNS SETOF uuid
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path TO ''
+    AS $$ select vs.vendor_id from public.vendor_staff vs where vs.user_id = (select auth.uid()) $$;
+
 -- function: job_expectations()
 CREATE FUNCTION app_private.job_expectations() RETURNS TABLE(job text, max_age_minutes integer)
     LANGUAGE sql IMMUTABLE
@@ -2234,9 +2240,9 @@ begin
     'vendors', (select coalesce(jsonb_agg(jsonb_build_object('vendor_id', x.vendor_id, 'vendor_name', x.name, 'orders', x.n, 'gross_sales_kobo', x.base,
                  'commission_kobo', x.comm, 'payable_kobo', x.base - x.comm - x.rb + x.rc) order by x.base desc), '[]'::jsonb)
                 from (select l.vendor_id, v.name, count(*) as n, sum(l.base_kobo) as base, sum(l.commission_kobo) as comm,
-                             coalesce(sum((select sum(base_reversed_kobo) from public.order_settlement_adjustments j where j.line_id = l.id)), 0) as rb,
-                             coalesce(sum((select sum(commission_reversed_kobo) from public.order_settlement_adjustments j where j.line_id = l.id)), 0) as rc
+                             coalesce(sum(j.rb), 0) as rb, coalesce(sum(j.rc), 0) as rc
                         from public.order_settlement_lines l join public.vendors v on v.id = l.vendor_id
+                        left join (select a.line_id, sum(a.base_reversed_kobo) as rb, sum(a.commission_reversed_kobo) as rc from public.order_settlement_adjustments a group by a.line_id) j on j.line_id = l.id
                        group by l.vendor_id, v.name order by sum(l.base_kobo) desc limit 100) x));
 end $$;
 
@@ -9073,7 +9079,7 @@ ALTER TABLE app_private.rate_limit_events ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.account_erasures ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY account_erasures_aal2 ON public.account_erasures AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY account_erasures_aal2 ON public.account_erasures AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.analytics_events ENABLE ROW LEVEL SECURITY;
 
@@ -9081,17 +9087,17 @@ ALTER TABLE public.approved_delivery_points ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.assignment_tokens ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY assignment_tokens_aal2 ON public.assignment_tokens AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY assignment_tokens_aal2 ON public.assignment_tokens AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY audit_events_mfa ON public.audit_events AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY audit_events_mfa ON public.audit_events AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY audit_events_select_staff ON public.audit_events FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]));
+CREATE POLICY audit_events_select_staff ON public.audit_events FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
 
 ALTER TABLE public.cart_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY cart_items_mfa ON public.cart_items AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY cart_items_mfa ON public.cart_items AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY cart_items_select ON public.cart_items FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.carts c
@@ -9099,21 +9105,21 @@ CREATE POLICY cart_items_select ON public.cart_items FOR SELECT TO authenticated
 
 ALTER TABLE public.carts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY carts_mfa ON public.carts AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY carts_mfa ON public.carts AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY carts_select ON public.carts FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
 ALTER TABLE public.case_events ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY case_events_aal2 ON public.case_events AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY case_events_aal2 ON public.case_events AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY case_events_select ON public.case_events FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]));
+CREATE POLICY case_events_select ON public.case_events FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
 
 ALTER TABLE public.case_statements ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY case_statements_aal2 ON public.case_statements AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY case_statements_aal2 ON public.case_statements AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY case_statements_select ON public.case_statements FOR SELECT TO authenticated USING ((app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]) OR ((visibility = 'parties'::text) AND (party = ANY (ARRAY['customer'::text, 'support'::text])) AND (EXISTS ( SELECT 1
+CREATE POLICY case_statements_select ON public.case_statements FOR SELECT TO authenticated USING (((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])) OR ((visibility = 'parties'::text) AND (party = ANY (ARRAY['customer'::text, 'support'::text])) AND (EXISTS ( SELECT 1
    FROM public.support_cases c
   WHERE ((c.id = case_statements.case_id) AND (c.reporter_id = ( SELECT auth.uid() AS uid))))))));
 
@@ -9121,98 +9127,98 @@ ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.code_lookup_attempts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY code_lookup_attempts_aal2 ON public.code_lookup_attempts AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY code_lookup_attempts_aal2 ON public.code_lookup_attempts AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.contact_messages ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.customer_location_current ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY customer_location_current_aal2 ON public.customer_location_current AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY customer_location_current_aal2 ON public.customer_location_current AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.data_requests ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY data_requests_aal2 ON public.data_requests AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY data_requests_aal2 ON public.data_requests AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.delivery_assignments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY delivery_assignments_aal2 ON public.delivery_assignments AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY delivery_assignments_aal2 ON public.delivery_assignments AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY delivery_assignments_select ON public.delivery_assignments FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY delivery_assignments_select ON public.delivery_assignments FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.delivery_locations ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY delivery_points_mfa ON public.approved_delivery_points AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY delivery_points_mfa ON public.approved_delivery_points AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY delivery_points_select ON public.approved_delivery_points FOR SELECT TO authenticated USING (app_private.is_platform_admin());
+CREATE POLICY delivery_points_select ON public.approved_delivery_points FOR SELECT TO authenticated USING ((select app_private.is_platform_admin()));
 
 ALTER TABLE public.delivery_proof_sessions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY delivery_proof_sessions_aal2 ON public.delivery_proof_sessions AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY delivery_proof_sessions_aal2 ON public.delivery_proof_sessions AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.delivery_qr_codes ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.handover_evidence ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY handover_evidence_aal2 ON public.handover_evidence AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY handover_evidence_aal2 ON public.handover_evidence AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY handover_evidence_select ON public.handover_evidence FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.orders o
-  WHERE ((o.id = handover_evidence.order_id) AND ((o.customer_id = ( SELECT auth.uid() AS uid)) OR ((handover_evidence.evidence_kind = 'pickup'::text) AND app_private.is_vendor_member(o.vendor_id)))))));
+  WHERE ((o.id = handover_evidence.order_id) AND ((o.customer_id = ( SELECT auth.uid() AS uid)) OR ((handover_evidence.evidence_kind = 'pickup'::text) AND (o.vendor_id in (select app_private.my_shop_ids()))))))));
 
 ALTER TABLE public.job_runs ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY job_runs_aal2 ON public.job_runs AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY job_runs_aal2 ON public.job_runs AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.ledger_entries ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY ledger_entries_aal2 ON public.ledger_entries AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY ledger_entries_aal2 ON public.ledger_entries AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY ledger_select ON public.ledger_entries FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]));
+CREATE POLICY ledger_select ON public.ledger_entries FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])));
 
 ALTER TABLE public.notification_deliveries ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notification_deliveries_aal2 ON public.notification_deliveries AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notification_deliveries_aal2 ON public.notification_deliveries AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.notification_dispatch ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.notification_errors ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notification_errors_aal2 ON public.notification_errors AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notification_errors_aal2 ON public.notification_errors AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.notification_outbox ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notification_outbox_aal2 ON public.notification_outbox AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notification_outbox_aal2 ON public.notification_outbox AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.notification_preferences ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notification_preferences_aal2 ON public.notification_preferences AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notification_preferences_aal2 ON public.notification_preferences AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY notification_preferences_select ON public.notification_preferences FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
 ALTER TABLE public.notification_requeues ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notification_requeues_aal2 ON public.notification_requeues AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notification_requeues_aal2 ON public.notification_requeues AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY notifications_aal2 ON public.notifications AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY notifications_aal2 ON public.notifications AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY notifications_select ON public.notifications FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
-CREATE POLICY option_groups_mfa ON public.product_option_groups AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY option_groups_mfa ON public.product_option_groups AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY option_groups_select ON public.product_option_groups FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.products p
-  WHERE ((p.id = product_option_groups.product_id) AND (app_private.is_vendor_member(p.vendor_id) OR app_private.is_platform_admin())))));
+  WHERE ((p.id = product_option_groups.product_id) AND ((p.vendor_id in (select app_private.my_shop_ids())) OR (select app_private.is_platform_admin()))))));
 
-CREATE POLICY options_mfa ON public.product_options AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY options_mfa ON public.product_options AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY options_select ON public.product_options FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM (public.product_option_groups g
      JOIN public.products p ON ((p.id = g.product_id)))
-  WHERE ((g.id = product_options.group_id) AND (app_private.is_vendor_member(p.vendor_id) OR app_private.is_platform_admin())))));
+  WHERE ((g.id = product_options.group_id) AND ((p.vendor_id in (select app_private.my_shop_ids())) OR (select app_private.is_platform_admin()))))));
 
-CREATE POLICY order_history_aal2 ON public.order_status_history AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY order_history_aal2 ON public.order_status_history AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY order_history_select ON public.order_status_history FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.orders o
@@ -9220,7 +9226,7 @@ CREATE POLICY order_history_select ON public.order_status_history FOR SELECT TO 
 
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY order_items_aal2 ON public.order_items AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY order_items_aal2 ON public.order_items AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY order_items_select ON public.order_items FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.orders o
@@ -9228,35 +9234,35 @@ CREATE POLICY order_items_select ON public.order_items FOR SELECT TO authenticat
 
 ALTER TABLE public.order_settlement_adjustments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY order_settlement_adjustments_aal2 ON public.order_settlement_adjustments AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY order_settlement_adjustments_aal2 ON public.order_settlement_adjustments AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.order_settlement_lines ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY order_settlement_lines_aal2 ON public.order_settlement_lines AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY order_settlement_lines_aal2 ON public.order_settlement_lines AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.order_status_history ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY orders_aal2 ON public.orders AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY orders_aal2 ON public.orders AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY orders_select ON public.orders FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR app_private.is_vendor_member(vendor_id) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role, 'finance_admin'::public.app_role])));
+CREATE POLICY orders_select ON public.orders FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR (vendor_id in (select app_private.my_shop_ids())) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role, 'finance_admin'::public.app_role]))));
 
 ALTER TABLE public.password_reset_codes ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.payment_attempts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY payment_attempts_aal2 ON public.payment_attempts AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY payment_attempts_aal2 ON public.payment_attempts AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY payment_attempts_select ON public.payment_attempts FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.orders o
-  WHERE ((o.id = payment_attempts.order_id) AND ((o.customer_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]))))));
+  WHERE ((o.id = payment_attempts.order_id) AND ((o.customer_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])))))));
 
 ALTER TABLE public.payment_events ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY payment_events_aal2 ON public.payment_events AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY payment_events_aal2 ON public.payment_events AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY payment_events_select ON public.payment_events FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]));
+CREATE POLICY payment_events_select ON public.payment_events FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])));
 
 ALTER TABLE public.payment_group_orders ENABLE ROW LEVEL SECURITY;
 
@@ -9264,23 +9270,23 @@ ALTER TABLE public.payment_groups ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.payment_transactions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY payment_transactions_aal2 ON public.payment_transactions AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY payment_transactions_aal2 ON public.payment_transactions AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY payment_transactions_select ON public.payment_transactions FOR SELECT TO authenticated USING (((EXISTS ( SELECT 1
    FROM public.orders o
-  WHERE ((o.id = payment_transactions.order_id) AND (o.customer_id = ( SELECT auth.uid() AS uid))))) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])));
+  WHERE ((o.id = payment_transactions.order_id) AND (o.customer_id = ( SELECT auth.uid() AS uid))))) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]))));
 
 ALTER TABLE public.pickup_codes ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY pickup_codes_aal2 ON public.pickup_codes AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY pickup_codes_aal2 ON public.pickup_codes AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.pickup_qr_codes ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY platform_settings_mfa ON public.platform_settings AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY platform_settings_mfa ON public.platform_settings AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY platform_settings_select_staff ON public.platform_settings FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]));
+CREATE POLICY platform_settings_select_staff ON public.platform_settings FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])));
 
 ALTER TABLE public.product_images ENABLE ROW LEVEL SECURITY;
 
@@ -9290,9 +9296,9 @@ ALTER TABLE public.product_options ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY products_mfa ON public.products AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY products_mfa ON public.products AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY products_select ON public.products FOR SELECT TO authenticated USING ((app_private.is_vendor_member(vendor_id) OR app_private.is_platform_admin()));
+CREATE POLICY products_select ON public.products FOR SELECT TO authenticated USING (((vendor_id in (select app_private.my_shop_ids())) OR (select app_private.is_platform_admin())));
 
 ALTER TABLE public.profile_details ENABLE ROW LEVEL SECURITY;
 
@@ -9300,13 +9306,13 @@ CREATE POLICY profile_details_own ON public.profile_details FOR SELECT TO authen
 
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY profiles_mfa_privileged ON public.profiles AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY profiles_mfa_privileged ON public.profiles AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY profiles_select_self ON public.profiles FOR SELECT TO authenticated USING ((id = ( SELECT auth.uid() AS uid)));
 
-CREATE POLICY profiles_select_staff ON public.profiles FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]));
+CREATE POLICY profiles_select_staff ON public.profiles FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
 
-CREATE POLICY profiles_update_needs_aal2 ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING (app_private.is_aal2()) WITH CHECK (app_private.is_aal2());
+CREATE POLICY profiles_update_needs_aal2 ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING ((select app_private.is_aal2())) WITH CHECK ((select app_private.is_aal2()));
 
 CREATE POLICY profiles_update_self ON public.profiles FOR UPDATE TO authenticated USING ((id = ( SELECT auth.uid() AS uid))) WITH CHECK ((id = ( SELECT auth.uid() AS uid)));
 
@@ -9314,19 +9320,19 @@ ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.reconciliation_flags ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY reconciliation_flags_aal2 ON public.reconciliation_flags AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY reconciliation_flags_aal2 ON public.reconciliation_flags AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY reconciliation_select ON public.reconciliation_flags FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role]));
+CREATE POLICY reconciliation_select ON public.reconciliation_flags FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role])));
 
 ALTER TABLE public.refund_events ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY refund_events_aal2 ON public.refund_events AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY refund_events_aal2 ON public.refund_events AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY refund_events_select ON public.refund_events FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role, 'support_agent'::public.app_role]));
+CREATE POLICY refund_events_select ON public.refund_events FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role, 'support_agent'::public.app_role])));
 
 ALTER TABLE public.refund_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY refund_items_aal2 ON public.refund_items AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY refund_items_aal2 ON public.refund_items AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY refund_items_select ON public.refund_items FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.refunds r
@@ -9334,11 +9340,11 @@ CREATE POLICY refund_items_select ON public.refund_items FOR SELECT TO authentic
 
 ALTER TABLE public.refunds ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY refunds_aal2 ON public.refunds AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY refunds_aal2 ON public.refunds AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY refunds_select ON public.refunds FOR SELECT TO authenticated USING (((EXISTS ( SELECT 1
    FROM public.orders o
-  WHERE ((o.id = refunds.order_id) AND (o.customer_id = ( SELECT auth.uid() AS uid))))) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role, 'support_agent'::public.app_role])));
+  WHERE ((o.id = refunds.order_id) AND (o.customer_id = ( SELECT auth.uid() AS uid))))) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'finance_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 CREATE POLICY return_items_select ON public.return_request_items FOR SELECT TO authenticated USING ((EXISTS ( SELECT 1
    FROM public.return_requests r
@@ -9346,111 +9352,111 @@ CREATE POLICY return_items_select ON public.return_request_items FOR SELECT TO a
 
 ALTER TABLE public.return_request_items ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY return_request_items_aal2 ON public.return_request_items AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY return_request_items_aal2 ON public.return_request_items AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.return_requests ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY return_requests_aal2 ON public.return_requests AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY return_requests_aal2 ON public.return_requests AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY return_requests_select ON public.return_requests FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]) OR (EXISTS ( SELECT 1
+CREATE POLICY return_requests_select ON public.return_requests FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])) OR (EXISTS ( SELECT 1
    FROM public.orders o
-  WHERE ((o.id = return_requests.order_id) AND app_private.is_vendor_member(o.vendor_id))))));
+  WHERE ((o.id = return_requests.order_id) AND (o.vendor_id in (select app_private.my_shop_ids())))))));
 
 ALTER TABLE public.review_reports ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY review_reports_aal2 ON public.review_reports AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY review_reports_aal2 ON public.review_reports AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY review_reports_select ON public.review_reports FOR SELECT TO authenticated USING (((reporter_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY review_reports_select ON public.review_reports FOR SELECT TO authenticated USING (((reporter_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY reviews_aal2 ON public.reviews AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY reviews_aal2 ON public.reviews AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY reviews_select ON public.reviews FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY reviews_select ON public.reviews FOR SELECT TO authenticated USING (((customer_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.rider_applications ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_applications_aal2 ON public.rider_applications AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_applications_aal2 ON public.rider_applications AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY rider_applications_select ON public.rider_applications FOR SELECT TO authenticated USING (((applicant_id = ( SELECT auth.uid() AS uid)) OR app_private.is_platform_admin()));
+CREATE POLICY rider_applications_select ON public.rider_applications FOR SELECT TO authenticated USING (((applicant_id = ( SELECT auth.uid() AS uid)) OR (select app_private.is_platform_admin())));
 
 ALTER TABLE public.rider_bank_accounts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_bank_accounts_aal2 ON public.rider_bank_accounts AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_bank_accounts_aal2 ON public.rider_bank_accounts AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.rider_issues ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_issues_aal2 ON public.rider_issues AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_issues_aal2 ON public.rider_issues AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY rider_issues_select ON public.rider_issues FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY rider_issues_select ON public.rider_issues FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.rider_join_codes ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.rider_location_current ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_location_current_aal2 ON public.rider_location_current AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_location_current_aal2 ON public.rider_location_current AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.rider_location_history ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_location_history_aal2 ON public.rider_location_history AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_location_history_aal2 ON public.rider_location_history AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.rider_pickup_signatures ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.rider_profiles ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_profiles_aal2 ON public.rider_profiles AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_profiles_aal2 ON public.rider_profiles AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY rider_profiles_mfa ON public.rider_profiles AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY rider_profiles_mfa ON public.rider_profiles AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY rider_profiles_select ON public.rider_profiles FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY rider_profiles_select ON public.rider_profiles FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.rider_shifts ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_shifts_aal2 ON public.rider_shifts AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_shifts_aal2 ON public.rider_shifts AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY rider_shifts_select ON public.rider_shifts FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY rider_shifts_select ON public.rider_shifts FOR SELECT TO authenticated USING (((rider_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
-CREATE POLICY rider_terms_ack_select ON public.rider_terms_acknowledgements FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR app_private.is_platform_admin()));
+CREATE POLICY rider_terms_ack_select ON public.rider_terms_acknowledgements FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR (select app_private.is_platform_admin())));
 
 ALTER TABLE public.rider_terms_acknowledgements ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_terms_acknowledgements_aal2 ON public.rider_terms_acknowledgements AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_terms_acknowledgements_aal2 ON public.rider_terms_acknowledgements AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 ALTER TABLE public.rider_terms_versions ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY rider_terms_versions_aal2 ON public.rider_terms_versions AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY rider_terms_versions_aal2 ON public.rider_terms_versions AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
 CREATE POLICY rider_terms_versions_select ON public.rider_terms_versions FOR SELECT TO authenticated USING (true);
 
 ALTER TABLE public.role_assignments ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY role_assignments_mfa ON public.role_assignments AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY role_assignments_mfa ON public.role_assignments AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
 CREATE POLICY role_assignments_select_self ON public.role_assignments FOR SELECT TO authenticated USING ((user_id = ( SELECT auth.uid() AS uid)));
 
-CREATE POLICY role_assignments_select_staff ON public.role_assignments FOR SELECT TO authenticated USING (app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]));
+CREATE POLICY role_assignments_select_staff ON public.role_assignments FOR SELECT TO authenticated USING ((select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
 
 ALTER TABLE public.search_synonyms ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.store_hours ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY store_hours_mfa ON public.store_hours AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY store_hours_mfa ON public.store_hours AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY store_hours_select ON public.store_hours FOR SELECT TO authenticated USING ((app_private.is_vendor_member(vendor_id) OR app_private.is_platform_admin()));
+CREATE POLICY store_hours_select ON public.store_hours FOR SELECT TO authenticated USING (((vendor_id in (select app_private.my_shop_ids())) OR (select app_private.is_platform_admin())));
 
 ALTER TABLE public.support_cases ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY support_cases_aal2 ON public.support_cases AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY support_cases_aal2 ON public.support_cases AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY support_cases_select ON public.support_cases FOR SELECT TO authenticated USING (((reporter_id = ( SELECT auth.uid() AS uid)) OR app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role])));
+CREATE POLICY support_cases_select ON public.support_cases FOR SELECT TO authenticated USING (((reporter_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_any_role(ARRAY['platform_admin'::public.app_role, 'support_agent'::public.app_role]))));
 
 ALTER TABLE public.user_signatures ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.vendor_applications ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY vendor_applications_mfa ON public.vendor_applications AS RESTRICTIVE TO authenticated USING (app_private.is_aal2());
+CREATE POLICY vendor_applications_mfa ON public.vendor_applications AS RESTRICTIVE TO authenticated USING ((select app_private.is_aal2()));
 
-CREATE POLICY vendor_applications_select ON public.vendor_applications FOR SELECT TO authenticated USING (((applicant_id = ( SELECT auth.uid() AS uid)) OR app_private.is_platform_admin()));
+CREATE POLICY vendor_applications_select ON public.vendor_applications FOR SELECT TO authenticated USING (((applicant_id = ( SELECT auth.uid() AS uid)) OR (select app_private.is_platform_admin())));
 
 ALTER TABLE public.vendor_bank_accounts ENABLE ROW LEVEL SECURITY;
 
@@ -9468,15 +9474,15 @@ ALTER TABLE public.vendor_riders ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.vendor_staff ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY vendor_staff_mfa ON public.vendor_staff AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY vendor_staff_mfa ON public.vendor_staff AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY vendor_staff_select ON public.vendor_staff FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR app_private.has_role('platform_admin'::public.app_role)));
+CREATE POLICY vendor_staff_select ON public.vendor_staff FOR SELECT TO authenticated USING (((user_id = ( SELECT auth.uid() AS uid)) OR (select app_private.has_role('platform_admin'::public.app_role))));
 
 ALTER TABLE public.vendors ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY vendors_mfa ON public.vendors AS RESTRICTIVE TO authenticated USING (app_private.mfa_satisfied());
+CREATE POLICY vendors_mfa ON public.vendors AS RESTRICTIVE TO authenticated USING ((select app_private.mfa_satisfied()));
 
-CREATE POLICY vendors_select_member ON public.vendors FOR SELECT TO authenticated USING ((app_private.is_vendor_member(id) OR app_private.has_role('platform_admin'::public.app_role)));
+CREATE POLICY vendors_select_member ON public.vendors FOR SELECT TO authenticated USING (((id in (select app_private.my_shop_ids())) OR (select app_private.has_role('platform_admin'::public.app_role))));
 
 ALTER TABLE public.wishlist_items ENABLE ROW LEVEL SECURITY;
 
@@ -9528,6 +9534,9 @@ GRANT ALL ON FUNCTION app_private.is_platform_admin() TO service_role;
 REVOKE ALL ON FUNCTION app_private.is_vendor_member(p_vendor uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION app_private.is_vendor_member(p_vendor uuid) TO authenticated;
 GRANT ALL ON FUNCTION app_private.is_vendor_member(p_vendor uuid) TO service_role;
+REVOKE ALL ON FUNCTION app_private.my_shop_ids() FROM PUBLIC;
+GRANT ALL ON FUNCTION app_private.my_shop_ids() TO authenticated;
+GRANT ALL ON FUNCTION app_private.my_shop_ids() TO service_role;
 
 REVOKE ALL ON FUNCTION app_private.job_expectations() FROM PUBLIC;
 REVOKE ALL ON FUNCTION app_private.job_problems() FROM PUBLIC;

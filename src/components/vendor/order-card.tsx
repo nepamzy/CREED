@@ -206,7 +206,11 @@ export function OrderCard({
             </p>
           ))}
         {['RIDER_ASSIGNED', 'PICKUP_AWAITING_HANDOVER'].includes(o.status) && (
-          <ButtonLink href={`/vendor/handover#order-${o.id}`} size="lg" className="mt-auto w-full">
+          <ButtonLink
+            href={`/vendor/handover?order=${o.id}#order-${o.id}`}
+            size="lg"
+            className="mt-auto w-full"
+          >
             Hand it over
           </ButtonLink>
         )}

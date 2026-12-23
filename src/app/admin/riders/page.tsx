@@ -5,22 +5,29 @@ import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
 import { DataTable } from '@/components/ui/data-table'
 import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
-import { EmptyState } from '@/components/ui/states'
+import { Pager } from '@/components/ui/pager'
+import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { showPhone } from '@/lib/phone'
 import { VEHICLE_WORDS } from '@/lib/staff-words'
-import { listRiders, type RiderRow } from '@/server/modules/admin/queries'
+import {
+  listRiders,
+  RIDER_GROUPS,
+  type RiderGroup,
+  type RiderRow,
+} from '@/server/modules/admin/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export const metadata: Metadata = { title: 'Riders' }
 
-const GROUPS: { key: string; label: string; is: (r: RiderRow) => boolean }[] = [
-  { key: 'all', label: 'All', is: () => true },
-  { key: 'working', label: 'Working now', is: (r) => r.working },
-  { key: 'creed', label: 'Ride for Creed', is: (r) => r.in_pool && r.status === 'approved' },
-  { key: 'shop', label: 'Only for a shop', is: (r) => !r.in_pool && r.status === 'approved' },
-  { key: 'stopped', label: 'Stopped', is: (r) => r.status === 'suspended' },
-]
+const LABELS: Record<RiderGroup, string> = {
+  all: 'All',
+  working: 'Working now',
+  creed: 'Ride for Creed',
+  shop: 'Only for a shop',
+  stopped: 'Stopped',
+}
 const state = (r: RiderRow): { tone: Tone; text: string } =>
   r.status === 'suspended'
     ? { tone: 'danger', text: 'Stopped' }
@@ -33,21 +40,14 @@ const state = (r: RiderRow): { tone: Tone; text: string } =>
 export default async function Riders({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; show?: string }>
+  searchParams: Promise<{ q?: string; show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const [all, me] = await Promise.all([listRiders(), loadPrincipal()])
-  const group = GROUPS.find((g) => g.key === sp.show) ?? GROUPS[0]!
-  const q = (sp.q ?? '').trim().toLowerCase().slice(0, 60)
-  const digits = q.replace(/\D/g, '').replace(/^0/, '')
-  const rows = all.filter(
-    (r) =>
-      group.is(r) &&
-      (!q ||
-        r.name.toLowerCase().includes(q) ||
-        (r.shop ?? '').toLowerCase().includes(q) ||
-        (digits.length > 3 && (r.phone ?? '').replace(/\D/g, '').includes(digits))),
-  )
+  const show = RIDER_GROUPS.find((g) => g === sp.show) ?? 'all'
+  const q = (sp.q ?? '').trim().slice(0, 60)
+  const page = pageParam(sp.page)
+  const [data, me] = await Promise.all([listRiders(show, q, page), loadPrincipal()])
+  if (!data) return <ErrorState>The riders could not be read.</ErrorState>
   return (
     <>
       <PageHeader
@@ -63,30 +63,30 @@ export default async function Riders({
       />
       <LinkTabs
         label="Riders"
-        active={group.key}
-        tabs={GROUPS.map((g) => ({
-          key: g.key,
-          label: g.label,
-          count: all.filter(g.is).length,
-          href: `/admin/riders${g.key === 'all' ? '' : `?show=${g.key}`}`,
+        active={show}
+        tabs={RIDER_GROUPS.map((g) => ({
+          key: g,
+          label: LABELS[g],
+          count: data.counts[g],
+          href: `/admin/riders${g === 'all' ? '' : `?show=${g}`}`,
         }))}
       />
-      {all.length > 10 && (
+      {(data.counts.all > 10 || q) && (
         <SearchBar
           action="/admin/riders"
           q={q}
           label="Find a rider"
           placeholder="Name, shop or phone"
-          hidden={{ show: group.key === 'all' ? undefined : group.key }}
+          hidden={{ show: show === 'all' ? undefined : show }}
         />
       )}
       <DataTable
         caption="Riders"
-        rows={rows}
+        rows={data.rows}
         rowKey={(r) => r.id}
         empty={
           <EmptyState title="No riders here" icon="bike">
-            {all.length === 0
+            {data.counts.all === 0
               ? 'Riders sign up on the “Ride” page. You find them under Applications.'
               : undefined}
           </EmptyState>
@@ -142,6 +142,12 @@ export default async function Riders({
             cell: (r) => (r.balance_kobo === null ? '' : formatNaira(r.balance_kobo)),
           },
         ]}
+      />
+      <Pager
+        basePath="/admin/riders"
+        page={page}
+        hasMore={data.more}
+        params={{ q, show: show === 'all' ? undefined : show }}
       />
     </>
   )

@@ -2,16 +2,12 @@ import 'server-only'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { answer } from '@/server/modules/shared/answer'
 
 /** Everything here is answered by the database for the person who asks; someone without the right role gets nothing. */
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T | null> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc(fn, args)
-  if (error) {
-    logger.warn('an admin page could not be read', { fn, code: error.code })
-    return null
-  }
-  return data as T
+  return answer<T>(await sb.rpc(fn, args), fn)
 }
 const isId = (v: string) => z.uuid().safeParse(v).success
 export const ADMIN_PAGE_SIZE = 25
@@ -276,7 +272,15 @@ export type RiderRow = {
   deliveries: number
   balance_kobo: number | null
 }
-export const listRiders = async () => (await rpc<RiderRow[]>('admin_riders')) ?? []
+export const RIDER_GROUPS = ['all', 'working', 'creed', 'shop', 'stopped'] as const
+export type RiderGroup = (typeof RIDER_GROUPS)[number]
+/** Fifty riders at a time, with how many there are in every group. */
+export const listRiders = (show: RiderGroup, q: string, n: number) =>
+  rpc<{ rows: RiderRow[]; more: boolean; counts: Record<RiderGroup, number> }>('admin_riders', {
+    p_show: show,
+    p_q: q || null,
+    p_page: n,
+  })
 
 export type RiderDetail = Omit<RiderRow, 'shop' | 'balance_kobo' | 'carrying'> & {
   email: string
@@ -420,7 +424,6 @@ export type ShopPay = {
   account_cipher: string | null
   account_last4: string | null
   account_name: string | null
-  has_subaccount: boolean
 }
 export type RiderPay = {
   rider_id: string
@@ -444,8 +447,29 @@ export type Paid = {
   at: string
   by_name: string | null
 }
-export const shopPay = () => rpc<ShopPay[]>('admin_shop_pay')
-export const riderPay = () => rpc<RiderPay[]>('admin_rider_pay')
+/** Who waits for money, the biggest amount first, twenty at a time; the sums are always about everybody. */
+type Waiting<T> = {
+  rows: T[]
+  more: boolean
+  /** how many fit the search */
+  found: number
+  /** how many wait altogether */
+  waiting: number
+  to_pay_kobo: number
+  paid_kobo: number
+}
+export const shopPay = (q: string, n: number) =>
+  rpc<
+    Waiting<ShopPay> & {
+      kept_kobo: number
+      behind: { vendor_id: string; name: string; balance_kobo: number }[]
+    }
+  >('admin_shop_pay', { p_q: q || null, p_page: n })
+export const riderPay = (q: string, n: number) =>
+  rpc<Waiting<RiderPay> & { deliveries: number }>('admin_rider_pay', {
+    p_q: q || null,
+    p_page: n,
+  })
 export const paymentsMade = async (kind: 'shop' | 'rider') =>
   (await rpc<Paid[]>('admin_payments_made', { p_kind: kind, p_limit: 30 })) ?? []
 

@@ -74,17 +74,23 @@ const cachedShops = unstable_cache(
   { tags: [CATALOGUE_TAG], revalidate: seconds(30) },
 )
 
-type SitemapEntries = {
+type SitemapPart = {
+  parts: number
   shops: { slug: string; at: string }[]
   products: { id: string; at: string }[]
 }
 const cachedSitemap = unstable_cache(
-  () => publicRpc<SitemapEntries>('sitemap_entries', {}),
+  (part: number) => publicRpc<Partial<SitemapPart>>('sitemap_entries', { p_part: part }),
   ['sitemap'],
   { tags: [CATALOGUE_TAG], revalidate: seconds(3600) },
 )
-/** Every open shop and everything on sale, for search engines. */
-export const sitemapEntries = async () => (await safe(cachedSitemap)) ?? { shops: [], products: [] }
+/** For search engines. Part 0 has the shops and says how many parts of items there are; part 1 and up have the items. */
+export const sitemapPart = async (part: number): Promise<SitemapPart> => ({
+  parts: 0,
+  shops: [],
+  products: [],
+  ...(await safe(() => cachedSitemap(part))),
+})
 
 export const listAreas = cache(async () => (await safe(cachedAreas)) ?? [])
 /** Null when it could not be read: a page then leaves the number out instead of guessing. */

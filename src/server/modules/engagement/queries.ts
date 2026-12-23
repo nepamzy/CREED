@@ -1,6 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { answer, orElse } from '@/server/modules/shared/answer'
 
 export type NotificationItem = {
   id: string
@@ -51,9 +52,7 @@ const uuid = z.uuid()
 
 async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T | null> {
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc(fn, args)
-  if (error) return null
-  return data as T
+  return answer<T>(await sb.rpc(fn, args), fn)
 }
 
 /** Page numbers come from the URL: clamp to a sane integer before they reach the database. */
@@ -69,7 +68,8 @@ export const listNotifications = (page = 1, unreadOnly = false) =>
     p_unread_only: unreadOnly,
   })
 export const unreadCount = async () =>
-  (await rpc<NotificationPage>('list_my_notifications', { p_limit: 1, p_offset: 0 }))?.unread ?? 0
+  (await orElse(rpc<NotificationPage>('list_my_notifications', { p_limit: 1, p_offset: 0 }), null))
+    ?.unread ?? 0
 export const getNotificationPreferences = async () =>
   (await rpc<{ email_enabled: boolean; offers_enabled: boolean }>(
     'get_notification_preferences',
@@ -115,11 +115,12 @@ export type SettingRow = {
 }
 export const listSettings = async (): Promise<SettingRow[]> => {
   const sb = await createSupabaseServerClient()
-  const { data } = await sb
-    .from('platform_settings')
-    .select('key, value, note, updated_at')
-    .order('key')
-  return (data ?? []) as SettingRow[]
+  return (
+    answer<SettingRow[]>(
+      await sb.from('platform_settings').select('key, value, note, updated_at').order('key'),
+      'settings',
+    ) ?? []
+  )
 }
 
 export type DataRequest = {

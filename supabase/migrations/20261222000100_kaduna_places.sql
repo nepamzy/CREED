@@ -464,8 +464,10 @@ end $$;
 
 -- By road a trip in Kaduna is about 1.3 times the straight line.
 create function app_private.road_metres(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)
-returns double precision language sql immutable security definer set search_path to '' as $$
-  select round((app_private.haversine_m(p_lat1, p_lng1, p_lat2, p_lng2) * 1.3)::numeric)::double precision
+returns double precision language sql immutable parallel safe as $$
+  -- the same as haversine_m * 1.3. Only arithmetic, and nothing "set": then Postgres works it out inside a query, which counts when a list asks it for every shop
+  select round((2 * 6371000 * asin(least(1, sqrt(power(sin(radians(p_lat2 - p_lat1) / 2), 2)
+           + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lng2 - p_lng1) / 2), 2)))) * 1.3)::numeric)::double precision
 $$;
 
 create function app_private.shop_point(p_vendor uuid, out lat double precision, out lng double precision) language sql stable security definer set search_path to '' as $$
