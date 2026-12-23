@@ -18,7 +18,7 @@ returns void language plpgsql security definer set search_path to '' as $$
 begin
   begin
     insert into public.notifications (user_id, kind, title, body, link, event_key, by_email)
-      values (p_user, p_kind, p_title, p_body, p_link, p_key, coalesce(p_mail, p_kind in ('refund', 'return', 'case')))
+      values (p_user, p_kind, p_title, p_body, p_link, p_key, coalesce(p_mail, p_kind in ('refund', 'return', 'case', 'safety')))
       on conflict (user_id, event_key) do nothing;
   exception when others then
     -- the business event must succeed even if its message cannot be written; the failure stays visible
@@ -54,7 +54,7 @@ returns void language plpgsql security definer set search_path to '' as $$
 declare r record;
 begin
   for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 500 loop
-    perform app_private.notify(r.user_id, 'admin', p_title, p_body, p_link, p_key, p_key like 'refund:%');
+    perform app_private.notify(r.user_id, case when p_key like 'guard:%' then 'safety' else 'admin' end, p_title, p_body, p_link, p_key, p_key like 'refund:%' or p_key like 'guard:%');
   end loop;
 exception when others then
   insert into public.notification_errors (event_key, error) values (left(p_key, 120), left(sqlerrm, 300));
@@ -263,12 +263,18 @@ returns jsonb language plpgsql security definer set search_path to '' as $$
 declare v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50); v_out jsonb;
 begin
   with cand as (
-    select n.id, n.by_email and coalesce((select p.email_enabled from public.notification_preferences p where p.user_id = n.user_id), true) as mail
+    -- what is about somebody's safety goes out before everything else, and its email cannot be switched off
+    (select n.id, n.by_email as mail from public.notifications n
+      where n.kind = 'safety' and n.created_at > now() - interval '3 days' and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)
+      order by n.created_at limit v_limit)
+    union all
+    (select n.id, n.by_email and coalesce((select p.email_enabled from public.notification_preferences p where p.user_id = n.user_id), true) as mail
       from public.notifications n
-     where n.created_at > now() - interval '3 days'
+     where n.kind <> 'safety' and n.created_at > now() - interval '3 days'
        and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)
      order by n.created_at
-     limit v_limit),
+     limit v_limit)
+    limit v_limit),
   fresh as (
     insert into public.notification_dispatch (notification_id, email_status)
       select id, case when mail then 'pending' else 'skipped' end from cand
@@ -324,7 +330,7 @@ drop table public.notification_deliveries, public.notification_requeues, public.
 create or replace function app_private.job_expectations()
 returns table (job text, max_age_minutes integer) language sql immutable set search_path to '' as $$
   select * from (values ('expire-orders', 1560), ('dispatch-notifications', 1560), ('settle-refunds', 1560),
-                        ('birthdays', 1560), ('cart-reminders', 1560), ('purge-location', 1560)) as v(job, max_age_minutes)
+                        ('birthdays', 1560), ('cart-reminders', 1560), ('purge-location', 1560), ('guard', 1560)) as v(job, max_age_minutes)
 $$;
 
 create or replace function app_private.job_problems()

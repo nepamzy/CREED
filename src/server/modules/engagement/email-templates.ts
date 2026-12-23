@@ -140,20 +140,54 @@ export function welcomeEmail(siteUrl: string): RenderedEmail {
   })
 }
 
-export function resetCodeEmail(code: string, siteUrl: string): RenderedEmail {
+/** Sent when somebody wants to open an account with an address that has one. The page they are on does not say so; this email does. */
+export function alreadyHereEmail(siteUrl: string): RenderedEmail {
   return renderEmail({
-    subject: `Your Creed reset code: ${code}`,
-    preheader: 'Use it to choose a new password.',
-    heading: 'Choose a new password',
-    paragraphs: ['Type this code on the reset page. It works once, for 15 minutes.'],
-    code,
-    button: { label: 'Open the reset page', url: `${root(siteUrl)}/reset-password` },
-    note: 'You did not ask for this? Then do nothing: your password stays as it is.',
+    subject: 'You already have a Creed account',
+    preheader: 'Sign in with this email address.',
+    heading: 'You already have an account',
+    paragraphs: [
+      'Somebody just tried to open a Creed account with this email address. You have one already, so nothing has changed.',
+      'If it was you, sign in. If you no longer know your password, choose a new one there.',
+    ],
+    button: { label: 'Sign in', url: `${root(siteUrl)}/login` },
+    note: 'It was not you? Then there is nothing to do.',
     siteUrl,
   })
 }
 
-/** Sent after a sign-in with a password, so the owner of the account would notice someone else. */
+/** The code for somebody who signs in on a phone or computer that the account does not know. */
+export function signInCodeEmail(code: string, device: string, siteUrl: string): RenderedEmail {
+  return renderEmail({
+    subject: `Your Creed sign-in code: ${code}`,
+    preheader: 'Type it on the page where you are signing in.',
+    heading: 'Is it you signing in?',
+    paragraphs: [
+      'Somebody typed your password on a phone or computer we do not know yet. If it is you, type this code there. It works once, for 10 minutes.',
+    ],
+    code,
+    details: [['Device', device]],
+    button: { label: 'It is not me', url: `${root(siteUrl)}/forgot-password` },
+    note: 'Not you? Do not give the code to anybody, whoever asks. Choose a new password with the button: yours is known.',
+    siteUrl,
+  })
+}
+
+/** For a forgotten password: one tap on the button, or the code for somebody who reads the email on another phone. */
+export function resetCodeEmail(code: string, link: string, siteUrl: string): RenderedEmail {
+  return renderEmail({
+    subject: `Your Creed reset code: ${code}`,
+    preheader: 'Use it to choose a new password.',
+    heading: 'Choose a new password',
+    paragraphs: ['Tap the button, or type this code on the page where you asked for it.'],
+    code,
+    button: { label: 'Choose a new password', url: link },
+    note: 'The code works for 15 minutes and the button for an hour, both only once. You did not ask for this? Then do nothing: your password stays as it is.',
+    siteUrl,
+  })
+}
+
+/** Sent after a sign-in on a phone or computer that was not used before, so the owner of the account would notice someone else. */
 export function signInAlertEmail(
   info: { when: string; device: string },
   siteUrl: string,
@@ -162,7 +196,9 @@ export function signInAlertEmail(
     subject: 'New sign-in to your Creed account',
     preheader: 'If it was you, there is nothing to do.',
     heading: 'Was this you?',
-    paragraphs: ['Somebody signed in to your account. If it was you, there is nothing to do.'],
+    paragraphs: [
+      'Somebody signed in to your account on a phone or computer that was not used before. If it was you, there is nothing to do.',
+    ],
     details: [
       ['When', info.when],
       ['Device', info.device],
@@ -190,6 +226,8 @@ type NotificationLike = { kind: string; title: string; body: string; link: strin
 const BUTTONS: [string, string][] = [
   ['/orders', 'See your order'],
   ['/account/rewards', 'See your credit'],
+  ['/account/security', 'Choose a new password'],
+  ['/account', 'Open your account'],
   ['/products', 'See the item'],
   ['/vendors', 'Go to the shop'],
   ['/deals', 'See the deals'],
@@ -197,6 +235,7 @@ const BUTTONS: [string, string][] = [
   ['/vendor', 'Open your shop'],
   ['/rider', 'Open your deliveries'],
   ['/cases', 'Read the report'],
+  ['/admin/security', 'Open the guard'],
   ['/admin', 'Open administration'],
 ]
 const buttonLabel = (link: string | null) =>

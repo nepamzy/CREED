@@ -356,6 +356,7 @@ declare v_actor uuid := app_private.require_platform_admin(); v_old integer;
 begin
   if p_bps is not null and p_bps not between 0 and 3000 then raise exception 'invalid_commission' using errcode = '22023'; end if;
   if p_reason is null or char_length(btrim(p_reason)) not between 5 and 500 then raise exception 'a reason is required' using errcode = '22023'; end if;
+  perform app_private.require_fresh_code();
   select commission_bps into v_old from public.vendors where id = p_vendor for update;
   if not found then raise exception 'unknown vendor' using errcode = 'P0002'; end if;
   update public.vendors set commission_bps = p_bps where id = p_vendor;
@@ -440,7 +441,10 @@ create or replace function app_private.setting_rule(p_key text) returns table(ki
     ('boost_day_price_kobo', 'int', 10000, 10000000, null),
     ('cart_reminders_enabled', 'bool', null, null, null),
     ('birthday_gift_kobo', 'int', 0, 1000000, null),
-    ('monthly_goal_kobo', 'int', 1000000, 999999999999, null)
+    ('monthly_goal_kobo', 'int', 1000000, 999999999999, null),
+    -- safety
+    ('bank_change_wait_hours', 'int', 0, 168, null),
+    ('staff_refund_day_kobo', 'int', 1000000, 10000000000, null)
   ) as r(key, kind, lo, hi, choices) where r.key = p_key
 $$;
 do $$ declare d text; begin

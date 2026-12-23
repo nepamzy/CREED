@@ -30,7 +30,7 @@ export function PickupShopMap({ orderId, mapKey }: { orderId: string; mapKey?: s
           pins={[{ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: m.shop_name }]}
           mapKey={mapKey}
           label={`Map showing ${m.shop_name}`}
-          height={260}
+          size="medium"
         />
       )}
       <p>

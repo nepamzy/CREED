@@ -1,3 +1,4 @@
+import { contactIn, NO_CONTACTS, NOT_CREED, soundsLikeCreed } from '@/lib/contact-in-text'
 import type { Refused } from '@/server/modules/identity-and-access/signup-details'
 
 /** What a shop tells us about itself, on the sign-up page and on the application page alike. */
@@ -31,6 +32,8 @@ export function parseShopDetails(
   const no = (field: string, error: string): Refused => ({ ok: false, field, error })
   const businessName = line(fd.get('businessName'), 80)
   if (businessName.length < 2) return no('businessName', 'Enter the name of your shop.')
+  if (soundsLikeCreed(businessName)) return no('businessName', NOT_CREED)
+  if (contactIn(businessName)) return no('businessName', NO_CONTACTS)
 
   const ids = [...new Set(fd.getAll('category').map(String))]
   const slugs = new Map(known.categories.map((c) => [c.id, c.slug]))
@@ -42,6 +45,7 @@ export function parseShopDetails(
   if (ids.some((id) => slugs.get(id) === 'other')) {
     other = line(fd.get('otherCategory'), 60)
     if (other.length < 3) return no('otherCategory', 'Tell us what else your shop sells.')
+    if (contactIn(other)) return no('otherCategory', NO_CONTACTS)
   }
 
   const description = String(fd.get('description') ?? '')
@@ -49,11 +53,13 @@ export function parseShopDetails(
     .slice(0, 500)
   if (description.length < 10)
     return no('description', 'Say a little more about what you sell (10 letters or more).')
+  if (contactIn(description)) return no('description', NO_CONTACTS)
   const areaId = String(fd.get('areaId') ?? '')
   if (!known.areas.some((a) => a.id === areaId))
     return no('areaId', 'Choose the area your shop is in.')
   const pickup = line(fd.get('pickup'), 200)
   if (pickup.length < 3) return no('pickup', 'Enter the address where orders are collected.')
+  if (contactIn(pickup)) return no('pickup', NO_CONTACTS)
   const deliveryBy = String(fd.get('deliveryBy') ?? '')
   if (deliveryBy !== 'creed' && deliveryBy !== 'shop')
     return no('deliveryBy', 'Choose who takes your orders to customers.')

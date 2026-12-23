@@ -355,14 +355,17 @@ $$;
 
 -- function: is_aal2()
 CREATE FUNCTION app_private.is_aal2() RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
     AS $$
-  select coalesce((select auth.jwt() ->> 'aal') = 'aal2', false)
-      or ((select auth.uid()) is not null
-          and not exists (select 1 from auth.mfa_factors f where f.user_id = (select auth.uid()) and f.status = 'verified')
-          and not app_private.has_privileged_role())
-$$;
+declare v_me uuid := auth.uid(); v_second boolean := coalesce(auth.jwt() ->> 'aal' = 'aal2', false); v_team boolean;
+begin
+  if v_me is null then return v_second; end if;
+  v_team := app_private.has_privileged_role();
+  -- Creed's own team types the code of the authenticator app again after twelve hours
+  if v_second then return not v_team or coalesce(app_private.code_typed_at() > now() - interval '12 hours', false); end if;
+  return not v_team and not exists (select 1 from auth.mfa_factors f where f.user_id = v_me and f.status = 'verified');
+end $$;
 
 -- function: is_platform_admin()
 CREATE FUNCTION app_private.is_platform_admin() RETURNS boolean
@@ -462,9 +465,9 @@ CREATE FUNCTION app_private.mask_last4(p_last4 text) RETURNS text
 
 -- function: mfa_satisfied()
 CREATE FUNCTION app_private.mfa_satisfied() RETURNS boolean
-    LANGUAGE sql STABLE SECURITY DEFINER
+    LANGUAGE plpgsql STABLE SECURITY DEFINER
     SET search_path TO ''
-    AS $$ select app_private.is_aal2() $$;
+    AS $$ begin return app_private.is_aal2(); end $$;
 
 -- function: notify(uuid, text, text, text, text, text)
 CREATE FUNCTION app_private.notify(p_user uuid, p_kind text, p_title text, p_body text, p_link text, p_key text) RETURNS void
@@ -743,7 +746,7 @@ begin
   select coalesce(sum(o.total_kobo), 0), min(o.order_number) into v_items, v_first from public.orders o where o.id = any (p_orders);
   if v_items <= 0 then raise exception 'order_not_payable' using errcode = '22023'; end if;
   v_charge := app_private.paystack_charge(v_items);
-  v_split := coalesce((select (s.value #>> '{}') = 'true' from public.platform_settings s where s.key = 'payment_split_enabled'), false);
+  v_split := coalesce((select (s.value #>> '{}') = 'true' from public.platform_settings s where s.key = 'payment_split_enabled'), false) and not app_private.guard_on('payouts');
   v_bps := app_private.setting_int('vendor_commission_bps', 450);
   -- always a fresh reference: Paystack refuses to start the same reference twice
   v_ref := 'CRG-' || encode(extensions.gen_random_bytes(6), 'hex');
@@ -753,7 +756,8 @@ begin
   -- share: the product value after any discount, less Creed's commission (the same sum the settlement uses).
   insert into public.payment_group_orders (group_id, order_id, amount_kobo, vendor_share_kobo)
     select v_g.id, o.id, o.total_kobo,
-           case when v_split and b.paystack_subaccount_code is not null
+           case when v_split and b.paystack_subaccount_code is not null and coalesce(b.ready_at <= now(), true) -- money that is held back stays with Creed
+                     and not exists (select 1 from app_private.money_holds h where h.vendor_id = o.vendor_id and h.lifted_at is null)
                 then greatest((o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo) - app_private.round_bps(o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo, v_bps), 0)
            end
       from public.orders o left join public.vendor_bank_accounts b on b.vendor_id = o.vendor_id
@@ -1882,6 +1886,7 @@ begin
   if char_length(v_reason) < 10 or char_length(v_reason) > 500 then raise exception 'a reason of 10 to 500 characters is required' using errcode = '22023'; end if;
   if not exists (select 1 from auth.users where id = p_user) then raise exception 'unknown account' using errcode = 'P0002'; end if;
   if p_user = v_actor then raise exception 'administrators cannot erase their own account' using errcode = '42501'; end if;
+  perform app_private.require_fresh_code();
 
   select * into v_prior from public.account_erasures where user_id = p_user;
   if found then return jsonb_build_object('erased', true, 'already_erased', true, 'erased_at', v_prior.erased_at, 'retained', v_prior.retained); end if;
@@ -2064,7 +2069,7 @@ begin
                  and (p_role is null or exists (select 1 from public.role_assignments ra where ra.user_id = u.id and ra.status = 'active' and ra.role::text = p_role))),
     'rows', coalesce((select jsonb_agg(to_jsonb(r)) from (
         select u.id, u.email, pr.display_name, u.created_at, u.last_sign_in_at,
-               (u.banned_until is not null and u.banned_until > now()) as suspended,
+               (app_private.account_locked(u.id) or (u.banned_until is not null and u.banned_until > now())) as suspended,
                coalesce((select jsonb_agg(ra.role::text order by ra.role::text) from public.role_assignments ra where ra.user_id = u.id and ra.status = 'active'), '[]'::jsonb) as roles
         from auth.users u left join public.profiles pr on pr.id = u.id
         where (v_pat is null or lower(u.email) like lower(v_pat) escape '\' or lower(coalesce(pr.display_name, '')) like lower(v_pat) escape '\')
@@ -2235,23 +2240,27 @@ CREATE FUNCTION public.admin_set_user_suspended(p_user uuid, p_suspended boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare v_actor uuid := app_private.require_staff(array['platform_admin']::public.app_role[]);
+declare v_actor uuid := app_private.require_staff(array['platform_admin']::public.app_role[]); v_lock boolean := coalesce(p_suspended, false); v_team boolean; v_name text;
 begin
   if p_reason is null or char_length(btrim(p_reason)) not between 5 and 300 then raise exception 'a reason of 5 to 300 characters is required' using errcode = '22023'; end if;
   if p_user = v_actor then raise exception 'you cannot suspend your own account' using errcode = '42501'; end if;
   if not exists (select 1 from auth.users where id = p_user) then raise exception 'unknown account' using errcode = 'P0002'; end if;
-  if coalesce(p_suspended, false) and exists (select 1 from public.role_assignments where user_id = p_user and status = 'active'
-        and role in ('platform_admin', 'finance_admin', 'support_agent')) then
-    raise exception 'staff_account' using errcode = '42501';
-  end if;
-  if coalesce(p_suspended, false) then
-    update auth.users set banned_until = 'infinity', updated_at = now() where id = p_user;
+  v_team := exists (select 1 from public.role_assignments where user_id = p_user and status = 'active' and role in ('platform_admin', 'finance_admin', 'support_agent'));
+  -- closing a customer's account in a hurry needs nothing more; opening one again, or closing one of the team, needs a fresh code
+  if v_team or not v_lock then perform app_private.require_fresh_code(); end if;
+  if v_lock then
+    insert into app_private.account_locks (user_id, reason, locked_by) values (p_user, btrim(p_reason), v_actor)
+      on conflict (user_id) do update set reason = excluded.reason, locked_by = excluded.locked_by, locked_at = now(), until = null;
     delete from auth.sessions where user_id = p_user;
   else
-    update auth.users set banned_until = null, updated_at = now() where id = p_user;
+    delete from app_private.account_locks where user_id = p_user;
   end if;
-  perform app_private.audit_write(v_actor, case when coalesce(p_suspended, false) then 'user.suspended' else 'user.reinstated' end,
-    'user', p_user::text, jsonb_build_object('reason', btrim(p_reason)));
+  perform app_private.audit_write(v_actor, case when v_lock then 'user.suspended' else 'user.reinstated' end, 'user', p_user::text, jsonb_build_object('reason', btrim(p_reason)));
+  if v_team and v_lock then
+    select coalesce(p.display_name, 'Somebody') into v_name from public.profiles p where p.id = p_user;
+    perform app_private.notify(p_user, 'safety', 'Your account on Creed''s team was locked', 'An administrator locked it: ' || left(btrim(p_reason), 120), '/account/security', 'locked:' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS'), true);
+    perform app_private.guard_report('team_locked', 'danger', p_user::text, 'A team account was locked', format('%s was locked and signed out. The reason given: %s', coalesce(v_name, 'Somebody'), left(btrim(p_reason), 200)), null, '/admin/users/' || p_user::text);
+  end if;
 end $$;
 
 -- function: admin_settlement_overview()
@@ -2283,6 +2292,7 @@ CREATE FUNCTION public.admin_unlock_vendor_bank(p_vendor uuid, p_reason text) RE
 declare v_actor uuid := app_private.require_platform_admin();
 begin
   if p_reason is null or char_length(btrim(p_reason)) < 5 then raise exception 'reason_required' using errcode = '22023'; end if;
+  perform app_private.require_fresh_code();
   delete from public.vendor_bank_accounts where vendor_id = p_vendor;
   if not found then raise exception 'unknown vendor bank' using errcode = 'P0002'; end if;
   perform app_private.audit_write(v_actor, 'vendor.bank_unlocked', 'vendor', p_vendor::text,
@@ -3611,6 +3621,7 @@ begin
   if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
   if not app_private.has_role('platform_admin') then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_user = v_actor then raise exception 'cannot change your own roles' using errcode = '42501'; end if;
+  perform app_private.require_fresh_code();
   if not exists (select 1 from auth.users u where u.id = p_user) then
     raise exception 'unknown user' using errcode = 'P0002';
   end if;
@@ -3945,7 +3956,7 @@ begin
   if not found then return jsonb_build_object('set', false); end if;
   return jsonb_build_object('set', true, 'bank_name', b.bank_name, 'account_name', b.account_name,
                             'account_masked', app_private.mask_last4(b.account_last4),
-                            'encrypted', b.account_cipher is not null, 'updated_at', b.updated_at);
+                            'encrypted', b.account_cipher is not null, 'updated_at', b.updated_at, 'ready_at', case when b.ready_at > now() then b.ready_at end);
 end $$;
 
 -- function: my_rider_link()
@@ -3992,7 +4003,7 @@ begin
   select * into b from public.vendor_bank_accounts where vendor_id = p_vendor;
   if not found then return jsonb_build_object('set', false); end if;
   return jsonb_build_object('set', true, 'bank_name', b.bank_name, 'account_name', b.account_name,
-    'account_masked', repeat('*', 6) || b.account_last4, 'verified_at', b.verified_at);
+    'account_masked', repeat('*', 6) || b.account_last4, 'verified_at', b.verified_at, 'ready_at', case when b.ready_at > now() then b.ready_at end);
 end $$;
 
 -- function: notification_mark_read(uuid)
@@ -4168,35 +4179,6 @@ begin
     'unpaid_siblings', (select count(*) from public.orders x where x.checkout_id = v_o.checkout_id and v_o.checkout_id is not null and x.customer_id = v_o.customer_id
                          and x.payment_timing = 'now' and x.status = 'PENDING_PAYMENT' and x.expires_at > now()));
 end $$;
-
--- function: password_reset_check(uuid, text)
-CREATE FUNCTION public.password_reset_check(p_user uuid, p_hash text) RETURNS text
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare r public.password_reset_codes;
-begin
-  select * into r from public.password_reset_codes where user_id = p_user for update;
-  if not found or r.expires_at < now() then return 'invalid'; end if;
-  if r.attempts >= 5 then return 'locked'; end if;
-  if r.code_hash = p_hash then
-    delete from public.password_reset_codes where user_id = p_user;
-    return 'ok';
-  end if;
-  update public.password_reset_codes set attempts = attempts + 1 where user_id = p_user;
-  return 'invalid';
-end $$;
-
--- function: password_reset_issue(uuid, text)
-CREATE FUNCTION public.password_reset_issue(p_user uuid, p_hash text) RETURNS void
-    LANGUAGE sql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-  insert into public.password_reset_codes (user_id, code_hash, attempts, expires_at, created_at)
-  values (p_user, p_hash, 0, now() + interval '15 minutes', now())
-  on conflict (user_id) do update
-    set code_hash = excluded.code_hash, attempts = 0, expires_at = excluded.expires_at, created_at = now()
-$$;
 
 -- function: payment_apply_event(text, text, text, bigint, text, jsonb)
 CREATE FUNCTION public.payment_apply_event(p_event_id text, p_event_type text, p_reference text, p_amount bigint, p_currency text, p_payload jsonb) RETURNS text
@@ -4675,6 +4657,7 @@ declare v_actor uuid := app_private.require_finance(); v_r public.refunds%rowtyp
 begin
   if p_resolution not in ('succeeded', 'failed') then raise exception 'invalid outcome' using errcode = '22023'; end if;
   if p_note is null or char_length(btrim(p_note)) < 5 then raise exception 'a reason is required' using errcode = '22023'; end if;
+  perform app_private.require_fresh_code();
   select * into v_r from public.refunds where id = p_refund for update;
   if not found then raise exception 'unknown refund' using errcode = 'P0002'; end if;
   if v_r.status <> 'reconciliation_required' then raise exception 'refund_invalid_transition' using errcode = '22023'; end if;
@@ -4822,6 +4805,7 @@ begin
   if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
   if not app_private.has_role('platform_admin') then raise exception 'forbidden' using errcode = '42501'; end if;
   if p_user = v_actor then raise exception 'cannot change your own roles' using errcode = '42501'; end if;
+  perform app_private.require_fresh_code();
   update public.role_assignments
      set status = 'revoked', revoked_at = now(), revoked_by = v_actor
    where user_id = p_user and role = p_role and status = 'active';
@@ -4829,6 +4813,11 @@ begin
   if v_n > 0 then
     perform app_private.audit_write(v_actor, 'role.revoked', 'user', p_user::text,
       jsonb_build_object('role', p_role));
+    if p_role in ('platform_admin', 'finance_admin', 'support_agent') then
+      perform app_private.notify(p_user, 'safety', 'You no longer work on Creed''s team',
+        format('Your role as %s was taken away. If this surprises you, speak to the owner of Creed.', case p_role when 'platform_admin' then 'administrator' when 'finance_admin' then 'finance' else 'support' end),
+        '/account', 'role-gone:' || to_char(clock_timestamp(), 'YYYYMMDDHH24MISSMS'), true);
+    end if;
   end if;
 end $$;
 
@@ -5339,6 +5328,7 @@ CREATE FUNCTION public.rider_set_bank_details(p_bank text, p_cipher text, p_last
     SET search_path TO ''
     AS $_$
 declare v_actor uuid := (select auth.uid()); v_bank text := btrim(coalesce(p_bank, '')); v_name text := btrim(coalesce(p_name, ''));
+        old public.rider_bank_accounts%rowtype; v_had boolean; v_same boolean; v_ready timestamptz;
 begin
   if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
   if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
@@ -5351,12 +5341,19 @@ begin
      or p_last4 is null or p_last4 !~ '^[0-9]{4}$' then
     raise exception 'invalid_bank_details' using errcode = '22023';
   end if;
-  insert into public.rider_bank_accounts (rider_id, bank_name, account_cipher, account_last4, account_name)
-    values (v_actor, v_bank, p_cipher, p_last4, v_name)
+  select * into old from public.rider_bank_accounts b where b.rider_id = v_actor for update;
+  v_had := found;
+  v_same := v_had and old.bank_name = v_bank and old.account_last4 = p_last4 and old.account_name = v_name;
+  v_ready := case when v_same then old.ready_at else app_private.bank_ready_from(v_actor, v_had) end;
+  insert into public.rider_bank_accounts (rider_id, bank_name, account_cipher, account_last4, account_name, ready_at)
+    values (v_actor, v_bank, p_cipher, p_last4, v_name, v_ready)
     on conflict (rider_id) do update set bank_name = excluded.bank_name, account_cipher = excluded.account_cipher,
-      account_last4 = excluded.account_last4, account_name = excluded.account_name, updated_at = now();
+      account_last4 = excluded.account_last4, account_name = excluded.account_name, ready_at = excluded.ready_at, updated_at = now();
+  if not v_same and (v_had or v_ready is not null) then
+    perform app_private.bank_was_changed(v_actor, (select r.full_name from public.rider_profiles r where r.user_id = v_actor), v_bank, p_last4, v_ready, '/rider/payments', '/admin/riders/' || v_actor::text);
+  end if;
   perform app_private.audit_write(v_actor, 'rider.bank_details_set', 'rider', v_actor::text, jsonb_build_object('bank', v_bank, 'account_ending', p_last4));
-  return jsonb_build_object('saved', true, 'bank_name', v_bank, 'account_name', v_name, 'account_masked', app_private.mask_last4(p_last4));
+  return jsonb_build_object('saved', true, 'replaced', v_had, 'ready_at', v_ready, 'bank_name', v_bank, 'account_name', v_name, 'account_masked', app_private.mask_last4(p_last4));
 end $_$;
 
 -- function: rider_start_route(uuid)
@@ -5445,6 +5442,7 @@ begin
   if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
   if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
   if not app_private.has_role('platform_admin') then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform app_private.require_fresh_code();
 
   select * into v_rule from app_private.setting_rule(p_key);
   if not found then raise exception 'unknown_setting' using errcode = '22023'; end if;
@@ -5833,17 +5831,20 @@ CREATE FUNCTION public.vendor_add_staff(p_vendor uuid, p_email text) RETURNS voi
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare v_actor uuid := (select auth.uid()); v_user uuid;
+declare v_actor uuid := (select auth.uid()); v_user uuid; v_id uuid;
 begin
   perform app_private.require_vendor_actor(p_vendor, true);
-  select u.id into v_user from auth.users u where lower(u.email) = lower(btrim(p_email)) limit 1;
+  select u.id into v_user from auth.users u where u.email = lower(btrim(p_email)) and u.is_sso_user = false and u.email_confirmed_at is not null;
   -- Uniform behavior whether or not the address exists: no account-enumeration oracle.
   if v_user is null or v_user = v_actor then return; end if;
   if exists (select 1 from public.vendor_staff vs where vs.user_id = v_user) then return; end if;
-  insert into public.vendor_staff (vendor_id, user_id, staff_role) values (p_vendor, v_user, 'staff');
-  insert into public.role_assignments (user_id, role, granted_by) values (v_user, 'vendor_staff', v_actor)
-  on conflict (user_id, role) where status = 'active' do nothing;
-  perform app_private.audit_write(v_actor, 'vendor.staff_added', 'vendor', p_vendor::text, jsonb_build_object('user_id', v_user));
+  if exists (select 1 from public.role_assignments r where r.user_id = v_user and r.status = 'active' and r.role in ('platform_admin', 'finance_admin', 'support_agent')) then return; end if;
+  -- The person is asked. Nobody finds themselves in a shop they never heard of.
+  insert into app_private.team_invites as i (vendor_id, user_id, invited_by) values (p_vendor, v_user, v_actor)
+    on conflict (vendor_id, user_id) do update set created_at = now(), invited_by = excluded.invited_by returning i.id into v_id;
+  perform app_private.audit_write(v_actor, 'vendor.staff_asked', 'vendor', p_vendor::text, jsonb_build_object('user_id', v_user));
+  perform app_private.notify(v_user, 'admin', 'A shop asks you to work with them', left((select v.name from public.vendors v where v.id = p_vendor), 80) || ' wants you in their team on Creed. Say yes or no on your account page.',
+                             '/account', 'team-ask:' || v_id::text || ':' || to_char(now(), 'YYYYMMDD'), true);
 end $$;
 
 -- function: vendor_assign_rider(uuid, uuid)
@@ -6385,25 +6386,33 @@ CREATE FUNCTION public.vendor_save_bank(p_vendor uuid, p_bank_code text, p_bank_
     AS $$
 declare
   v_actor uuid := (select auth.uid());
-  old public.vendor_bank_accounts%rowtype;
+  old public.vendor_bank_accounts%rowtype; v_had boolean; v_same boolean; v_ready timestamptz; v_shop text;
 begin
   perform app_private.require_vendor_actor(p_vendor, true);
   select * into old from public.vendor_bank_accounts where vendor_id = p_vendor for update;
-  if found then
+  v_had := found;
+  v_same := v_had and old.bank_code = btrim(p_bank_code) and old.account_last4 = p_last4 and old.account_name = btrim(p_name);
+  -- the same account typed again changes nothing; another one is paid into after the waiting time, also when Creed took the old one off the record
+  v_ready := case when v_same then old.ready_at else app_private.bank_ready_from(v_actor, v_had or exists (select 1 from public.audit_events a
+               where a.entity_type = 'vendor' and a.entity_id = p_vendor::text and a.action = 'vendor.bank_unlocked' and a.occurred_at > now() - interval '30 days')) end;
+  if v_had then
     update public.vendor_bank_accounts set bank_code = btrim(p_bank_code), bank_name = btrim(p_bank_name),
       account_name = btrim(p_name), account_cipher = p_cipher, account_last4 = p_last4, verified_by = v_actor,
-      verified_at = now(), paystack_subaccount_code = null
+      verified_at = now(), paystack_subaccount_code = null, ready_at = v_ready
       where vendor_id = p_vendor;
     perform app_private.audit_write(v_actor, 'vendor.bank_changed', 'vendor', p_vendor::text,
       jsonb_build_object('from_ending', old.account_last4, 'to_ending', p_last4, 'bank', btrim(p_bank_name)));
-    return jsonb_build_object('saved', true, 'replaced', true,
-      'old_subaccount', old.paystack_subaccount_code);
+  else
+    insert into public.vendor_bank_accounts (vendor_id, bank_code, bank_name, account_name, account_cipher, account_last4, verified_by, ready_at)
+      values (p_vendor, btrim(p_bank_code), btrim(p_bank_name), btrim(p_name), p_cipher, p_last4, v_actor, v_ready);
+    perform app_private.audit_write(v_actor, 'vendor.bank_verified', 'vendor', p_vendor::text,
+      jsonb_build_object('bank', btrim(p_bank_name), 'account_ending', p_last4));
   end if;
-  insert into public.vendor_bank_accounts (vendor_id, bank_code, bank_name, account_name, account_cipher, account_last4, verified_by)
-    values (p_vendor, btrim(p_bank_code), btrim(p_bank_name), btrim(p_name), p_cipher, p_last4, v_actor);
-  perform app_private.audit_write(v_actor, 'vendor.bank_verified', 'vendor', p_vendor::text,
-    jsonb_build_object('bank', btrim(p_bank_name), 'account_ending', p_last4));
-  return jsonb_build_object('saved', true, 'replaced', false);
+  if not v_same and (v_had or v_ready is not null) then
+    select v.name into v_shop from public.vendors v where v.id = p_vendor;
+    perform app_private.bank_was_changed(v_actor, v_shop, btrim(p_bank_name), p_last4, v_ready, '/vendor/earnings', '/admin/vendors/' || p_vendor::text);
+  end if;
+  return jsonb_build_object('saved', true, 'replaced', v_had, 'old_subaccount', old.paystack_subaccount_code, 'ready_at', v_ready);
 end $$;
 
 -- function: vendor_set_auto_ready(uuid, boolean, integer)
@@ -10057,11 +10066,7 @@ REVOKE ALL ON FUNCTION public.order_payment_view(p_order uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.order_payment_view(p_order uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.order_payment_view(p_order uuid) TO service_role;
 
-REVOKE ALL ON FUNCTION public.password_reset_check(p_user uuid, p_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.password_reset_check(p_user uuid, p_hash text) TO service_role;
 
-REVOKE ALL ON FUNCTION public.password_reset_issue(p_user uuid, p_hash text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.password_reset_issue(p_user uuid, p_hash text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.payment_apply_event(p_event_id text, p_event_type text, p_reference text, p_amount bigint, p_currency text, p_payload jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payment_apply_event(p_event_id text, p_event_type text, p_reference text, p_amount bigint, p_currency text, p_payload jsonb) TO service_role;

@@ -96,7 +96,7 @@ export function OrderTracking({
         <LiveMap
           pins={pins}
           mapKey={mapKey}
-          height={320}
+          size="tall"
           label="Live map with your rider and your address"
         />
       )}

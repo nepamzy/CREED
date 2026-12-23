@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { ActionButton } from '@/components/forms/action-button'
 import { LinkList, type LinkRow } from '@/components/shop/link-list'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
@@ -8,6 +9,8 @@ import { myProfile, myRewards } from '@/server/modules/customer/queries'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { answerTeamInviteAction } from '@/server/modules/vendors-and-catalogue/team-actions'
+import { myTeamInvites } from '@/server/modules/vendors-and-catalogue/team-invites'
 
 export const metadata: Metadata = { title: 'My account' }
 
@@ -66,7 +69,7 @@ export default async function AccountPage() {
   const [who, profile] = await Promise.all([loadPrincipal(), myProfile()])
   const experience = experienceOf(who)
   const customer = experience === 'customer'
-  const rewards = customer ? await myRewards() : null
+  const [rewards, asked] = customer ? await Promise.all([myRewards(), myTeamInvites()]) : [null, []]
   const you: LinkRow[] = [
     { href: '/account/profile', icon: 'user', title: 'Name, phone and birthday' },
     {
@@ -129,6 +132,28 @@ export default async function AccountPage() {
           <p className="truncate text-muted">{profile.email}</p>
         </div>
       </header>
+      {asked.map((i) => (
+        <section key={i.id} className="rounded-[1.35rem] bg-cuke-400 p-5">
+          <h2 className="text-lg font-bold">{i.shop} asks you to help in the shop</h2>
+          <p className="mt-1">
+            You would see its orders and items and hand parcels over. This account then works for
+            the shop, so you could no longer buy with it.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <ActionButton
+              action={answerTeamInviteAction}
+              fields={{ id: i.id, answer: 'yes' }}
+              label="Yes, join"
+              variant="primary"
+            />
+            <ActionButton
+              action={answerTeamInviteAction}
+              fields={{ id: i.id, answer: 'no' }}
+              label="No, thanks"
+            />
+          </div>
+        </section>
+      ))}
       {customer && !profile.birthday && (
         <Link
           href="/account/profile"

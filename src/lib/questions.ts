@@ -186,8 +186,8 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
       items: [
         {
           q: 'I forgot my password.',
-          a: 'On the sign-in page tap “Forgot your password?”. We send a 6-digit code to your email, and you choose a new one.',
-          link: ['Get a code', '/forgot-password'],
+          a: 'On the sign-in page tap “Forgot your password?”. We send an email with a link and a code, and you choose a new one.',
+          link: ['Get the email', '/forgot-password'],
           words: 'login sign in reset',
         },
         {

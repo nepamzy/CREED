@@ -32,7 +32,9 @@ export async function ensureSubaccounts(vendorIds: string[]): Promise<void> {
         .from('vendor_bank_accounts')
         .select('vendor_id, bank_code, account_cipher, vendors(name)')
         .in('vendor_id', vendorIds)
-        .is('paystack_subaccount_code', null),
+        .is('paystack_subaccount_code', null)
+        // an account that was changed a moment ago waits: it may have been a thief
+        .or(`ready_at.is.null,ready_at.lte.${new Date().toISOString()}`),
       sb.from('platform_settings').select('value').eq('key', 'vendor_commission_bps').maybeSingle(),
     ])
     const bps = Number(rate?.value)

@@ -93,7 +93,8 @@ export async function drainNotifications(
       let err: string | null = null
       const last = n.attempts >= MAX_ATTEMPTS
       if (email === 'pending') {
-        if (!deps.mail || optOut.has(n.user_id)) email = 'skipped'
+        // what is about the safety of an account goes out whatever somebody switched off
+        if (!deps.mail || (optOut.has(n.user_id) && n.kind !== 'safety')) email = 'skipped'
         else {
           const to = await deps.confirmedEmail(n.user_id)
           if (!to) email = 'skipped'
@@ -237,34 +238,6 @@ export function notifyWelcome(email: string): void {
   }
 }
 
-/** "Chrome on Windows" from a browser's user-agent text. Coarse on purpose: no version numbers, no addresses. */
-export function describeDevice(ua: string | null | undefined): string {
-  const u = ua ?? ''
-  const browser = /Edg\//.test(u)
-    ? 'Edge'
-    : /OPR\/|Opera/.test(u)
-      ? 'Opera'
-      : /Firefox\//.test(u)
-        ? 'Firefox'
-        : /Chrome\//.test(u)
-          ? 'Chrome'
-          : /Safari\//.test(u)
-            ? 'Safari'
-            : 'a web browser'
-  const os = /Windows/.test(u)
-    ? 'Windows'
-    : /Android/.test(u)
-      ? 'Android'
-      : /iPhone|iPad|iOS/.test(u)
-        ? 'iPhone or iPad'
-        : /Mac OS X|Macintosh/.test(u)
-          ? 'Mac'
-          : /Linux/.test(u)
-            ? 'Linux'
-            : 'an unknown device'
-  return `${browser} on ${os}`
-}
-
 function afterSafely(run: () => Promise<void>): void {
   try {
     after(run)
@@ -273,8 +246,8 @@ function afterSafely(run: () => Promise<void>): void {
   }
 }
 
-/** "New sign-in" alert after a password sign-in: at most one per person every 30 minutes, so it never floods an inbox. */
-export function notifySignIn(email: string, userAgent: string | null | undefined): void {
+/** "New sign-in" alert, for a phone or computer that was not used before: at most one per person every 30 minutes. */
+export function notifySignIn(email: string, device: string): void {
   afterSafely(async () => {
     try {
       if (!mailConfig()) return
@@ -282,10 +255,7 @@ export function notifySignIn(email: string, userAgent: string | null | undefined
       const when = `${lagosDateTime(new Date())} (Nigeria time)`
       await sendMail(
         email,
-        signInAlertEmail(
-          { when, device: describeDevice(userAgent) },
-          process.env.SITE_URL ?? 'http://localhost:3000',
-        ),
+        signInAlertEmail({ when, device }, process.env.SITE_URL ?? 'http://localhost:3000'),
       )
     } catch {
       /* best effort */

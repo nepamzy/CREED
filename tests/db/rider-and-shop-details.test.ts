@@ -180,20 +180,32 @@ describe('the shop', () => {
       const SAVE = `select public.vendor_save_bank($1,$2,$3,$4,$5,$6) r`
       const one = [v.id, '057', 'Zenith Bank', cipher('B'), '6789', 'Ada Stores']
       await refused(c, [AAL2(helper), AAL2(other), AAL1(owner), null], SAVE, one)
-      expect(await callJson(c, AAL2(owner), SAVE, one)).toEqual({ saved: true, replaced: false })
+      // the first account is paid at once
+      expect(await callJson(c, AAL2(owner), SAVE, one)).toMatchObject({
+        saved: true,
+        replaced: false,
+        ready_at: null,
+      })
       const SUB = `select public.payout_set_subaccount($1,$2) r`
       await refused(c, [AAL2(owner), null], SUB, [v.id, 'ACCT_test123'])
       await svc(c, () => c.query(SUB, [v.id, 'ACCT_test123']))
-      expect(
-        await callJson(c, AAL2(owner), SAVE, [
-          v.id,
-          '50211',
-          'Kuda',
-          cipher('C'),
-          '4321',
-          'Ada Stores',
-        ]),
-      ).toEqual({ saved: true, replaced: true, old_subaccount: 'ACCT_test123' })
+      const changed = (await callJson(c, AAL2(owner), SAVE, [
+        v.id,
+        '50211',
+        'Kuda',
+        cipher('C'),
+        '4321',
+        'Ada Stores',
+      ])) as { ready_at: string }
+      expect(changed).toMatchObject({
+        saved: true,
+        replaced: true,
+        old_subaccount: 'ACCT_test123',
+      })
+      // a changed one only after the waiting time, which is the time to notice a thief
+      const hours = (new Date(changed.ready_at).getTime() - Date.now()) / 3_600_000
+      expect(hours).toBeGreaterThan(47.9)
+      expect(hours).toBeLessThanOrEqual(48.1)
       expect(
         (
           await c.query(

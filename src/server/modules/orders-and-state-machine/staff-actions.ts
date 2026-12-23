@@ -4,6 +4,7 @@ import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
@@ -64,7 +65,15 @@ export async function sendMoneyBackAction(_p: ActionState, fd: FormData): Promis
   })
   if (r.state === 'off')
     return failed('Paystack is not connected yet, so no money can be sent back from here.')
-  if (r.state === 'refused') return dbFailed(r.error, 'The money could not be sent back.')
+  if (r.state === 'refused') {
+    // the refusal undid everything that was written with it, so the guard is told from here
+    if (r.error?.message === 'refund_day_limit')
+      await createSupabaseServiceClient().rpc('guard_refund_limit', {
+        p_user: g.who.userId,
+        p_order: orderId,
+      })
+    return dbFailed(r.error, 'The money could not be sent back.')
+  }
   refresh()
   if (r.state === 'failed')
     return failed(

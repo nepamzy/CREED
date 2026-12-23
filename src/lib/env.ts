@@ -40,6 +40,8 @@ const PAYSTACK_DEFAULT_URL = 'https://api.paystack.co'
  */
 export function paystackConfig(): {
   secretKey: string
+  /** `whsec_…`, if there is one: Paystack signs its messages with it as well, with the time in them. */
+  webhookSecret: string | null
   baseUrl: string
   mode: 'test' | 'live'
 } | null {
@@ -52,7 +54,13 @@ export function paystackConfig(): {
   if (!mode) return null
   const custom = process.env.PAYSTACK_BASE_URL
   const baseUrl = custom && appEnv() === 'local' ? custom.replace(/\/+$/, '') : PAYSTACK_DEFAULT_URL
-  return { secretKey, baseUrl, mode }
+  const webhook = process.env.PAYSTACK_WEBHOOK_SECRET ?? ''
+  return {
+    secretKey,
+    webhookSecret: /^whsec_[A-Za-z0-9_-]{16,}$/.test(webhook) ? webhook : null,
+    baseUrl,
+    mode,
+  }
 }
 
 /** 'live' only when a real-money key is configured in production; otherwise 'test'. Used to word the screens. */

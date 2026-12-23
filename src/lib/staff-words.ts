@@ -196,6 +196,8 @@ const ACTIONS: Record<string, string> = {
   'vendor.rider_code_made': 'Shop made a code for a rider',
   'vendor.rider_removed': 'Shop removed a rider',
   'vendor.staff_added': 'Shop added a helper',
+  'vendor.staff_asked': 'Shop asked somebody to help',
+  'vendor.staff_joined': 'Somebody joined a shop’s team',
   'vendor.staff_removed': 'Shop removed a helper',
   'vendor.status_changed': 'Stopped or reopened a shop',
   'vendor_application.approved': 'Approved a shop',

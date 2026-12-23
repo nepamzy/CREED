@@ -32,6 +32,10 @@ const JOB: Record<string, { name: string; text: string }> = {
     name: 'Remind people of their cart',
     text: 'Only if you switched that on.',
   },
+  guard: {
+    name: 'Check the house',
+    text: 'The guard looks every five minutes and checks everything at night.',
+  },
   'purge-location': {
     name: 'Delete old routes of riders',
     text: 'Creed keeps them only for a short time.',

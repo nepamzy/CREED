@@ -1,6 +1,10 @@
 import 'server-only'
 import { logger } from '@/lib/logger'
 import { FieldCryptoError, encryptField } from '@/server/security/field-crypto'
+import { signedInEmail } from '@/server/modules/identity-and-access/guard'
+import { rateLimit } from '@/server/modules/identity-and-access/security'
+import { passwordIsRight } from '@/lib/supabase/server'
+import { lagosDateTime } from '@/lib/time'
 import { failed, text, type ActionState } from '@/server/modules/shared/action-helpers'
 import { PaymentsUnavailable, listBanks, resolveAccountName } from './paystack'
 
@@ -31,6 +35,28 @@ export async function lookUpAccount(bankCode: string, number: string): Promise<B
     return { ok: false, message: 'We cannot reach the banks right now. Please try again later.' }
   }
 }
+
+/**
+ * Whoever sends the money somewhere else types the password once more, so a phone that lies open is not enough to steal a shop's earnings.
+ * `null`: it was right.
+ */
+export async function passwordAgain(fd: FormData, userId: string): Promise<ActionState | null> {
+  const typed = fd.get('password')
+  if (typeof typed !== 'string' || typed === '' || typed.length > 200)
+    return failed('Type your password to change the account.', 'password')
+  if (!(await rateLimit(`bank-password:${userId}`, 900, 5)))
+    return failed('Too many tries. Wait 15 minutes and try again.')
+  const email = await signedInEmail()
+  if (!email || !(await passwordIsRight(email, typed)))
+    return failed('That password is not right.', 'password')
+  return null
+}
+
+/** What the person hears once an account is saved. `readyAt`: nothing is paid into it before. */
+export const bankSaved = (readyAt: string | null | undefined) =>
+  readyAt
+    ? `Saved. We pay into it from ${lagosDateTime(readyAt)}, so that nobody else can move your money without you noticing.`
+    : 'Saved. We pay you into this account.'
 
 /** Reads the bank form, asks the bank for the name once more (it never comes from the browser) and locks the number away. */
 export async function readBankForm(

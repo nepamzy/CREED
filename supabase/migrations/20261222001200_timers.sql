@@ -10,7 +10,7 @@
 
 alter table public.job_runs drop constraint job_runs_job_check;
 alter table public.job_runs add constraint job_runs_job_check
-  check (job in ('expire-orders', 'answer-in-time', 'purge-location', 'birthdays', 'cart-reminders', 'dispatch-notifications', 'settle-refunds'));
+  check (job in ('expire-orders', 'answer-in-time', 'purge-location', 'birthdays', 'cart-reminders', 'dispatch-notifications', 'settle-refunds', 'guard'));
 
 create function app_private.timer(p_job text) returns void language plpgsql security definer set search_path to '' as $$
 begin
@@ -19,6 +19,7 @@ begin
   elsif p_job = 'purge-location' then perform public.purge_location_data();
   elsif p_job = 'birthdays' then perform public.birthdays_run();
   elsif p_job = 'cart-reminders' then perform public.cart_reminders_run();
+  elsif p_job = 'guard' then perform app_private.guard_watch();
   else raise exception 'unknown timer %', p_job using errcode = '22023';
   end if;
   -- one line every half hour is enough to see that it runs

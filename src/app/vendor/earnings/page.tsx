@@ -24,6 +24,7 @@ type Bank = {
   bank_name?: string
   account_name?: string
   account_masked?: string
+  ready_at?: string | null
 }
 
 export default async function Earnings() {

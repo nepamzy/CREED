@@ -46,6 +46,33 @@ describe('passwords', () => {
   it('refuses the ones people guess first', () => {
     expect(passwordProblem('Password123')).not.toBeNull()
     expect(passwordProblem('kaduna2026')).not.toBeNull()
+    for (const p of [
+      'blessing123',
+      'Jesus2020!',
+      'JesusLovesMe1'.slice(0, 10) + '1',
+      'arsenal@14',
+      '1234567a',
+      'a12345678',
+      '11111111x',
+      'x20202020',
+      'manutd4ever'.replace('ever', 'love'),
+      'Allah1Allah',
+    ])
+      expect(passwordProblem(p), p).not.toBeNull()
+  })
+  it('refuses what a stranger could know about the person', () => {
+    const about = {
+      name: 'Amina Isa Bello',
+      email: 'amina.bello@example.test',
+      phone: '+2348035550199',
+      birthday: '1998-03-14',
+    }
+    for (const p of ['Amina1998', 'aminabello7', 'bello-14031998', 'x5550199zobo', 'zobo19980314'])
+      expect(passwordProblem(p, about), p).not.toBeNull()
+    for (const p of ['zobo-Two-9-Nights', 'three goats 4 rice', 'isa keeps 2 cats'])
+      expect(passwordProblem(p, about), p).toBeNull()
+    // a very short name is part of too many words
+    expect(passwordProblem('adapter7plug', { name: 'Ada Obi' })).toBeNull()
   })
 })
 

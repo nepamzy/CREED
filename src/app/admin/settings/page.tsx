@@ -45,6 +45,7 @@ const ICON: Record<string, IconName> = {
 const GROUP_ICON: Record<SettingGroup, IconName> = {
   open: 'store',
   money: 'coins',
+  safety: 'shield',
   delivery: 'truck',
   offers: 'gift',
   limits: 'clock',

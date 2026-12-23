@@ -3,6 +3,8 @@ import { useRef, useState } from 'react'
 import { ActionForm } from '@/components/forms/action-form'
 import { Input, Select } from '@/components/ui/fields'
 import { Icon } from '@/components/ui/icons'
+import { PasswordInput } from '@/components/ui/password-input'
+import { lagosDateTime } from '@/lib/time'
 import type { Bank, BankLookup } from '@/server/modules/payments/bank-account'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 
@@ -10,7 +12,18 @@ type Lookup = (bankCode: string, number: string) => Promise<BankLookup>
 type Save = (prev: ActionState, fd: FormData) => Promise<ActionState>
 
 /** Choose the bank, type the number: the bank tells us whose account it is, and only then it can be saved. */
-export function BankForm({ banks, lookup, save }: { banks: Bank[]; lookup: Lookup; save: Save }) {
+export function BankForm({
+  banks,
+  lookup,
+  save,
+  again = false,
+}: {
+  banks: Bank[]
+  lookup: Lookup
+  save: Save
+  /** There is an account already: the password is asked once more. */
+  again?: boolean
+}) {
   const [code, setCode] = useState('')
   const [number, setNumber] = useState('')
   const [found, setFound] = useState<BankLookup | null>(null)
@@ -85,6 +98,15 @@ export function BankForm({ banks, lookup, save }: { banks: Bank[]; lookup: Looku
         )}
         {found && !found.ok && <p className="font-medium text-danger-700">{found.message}</p>}
       </div>
+      {again && found?.ok && (
+        <PasswordInput
+          label="Your Creed password"
+          hint="So that nobody who finds your phone can send your money somewhere else."
+          name="password"
+          autoComplete="current-password"
+          required
+        />
+      )}
     </ActionForm>
   )
 }
@@ -97,7 +119,13 @@ export function BankCard({
   save,
   locked,
 }: {
-  account: { set: boolean; bank_name?: string; account_name?: string; account_masked?: string }
+  account: {
+    set: boolean
+    bank_name?: string
+    account_name?: string
+    account_masked?: string
+    ready_at?: string | null
+  }
   banks: Bank[]
   lookup: Lookup
   save: Save
@@ -119,16 +147,26 @@ export function BankCard({
           <p className="nums text-muted">
             {account.bank_name}, {account.account_masked}
           </p>
-          <p className="mt-2 flex items-center gap-1.5 font-semibold text-leaf-600">
-            <Icon name="check-circle" size={20} /> Checked with the bank
-          </p>
+          {account.ready_at ? (
+            <p className="mt-3 rounded-[1.1rem] bg-warning-50 px-4 py-3 text-warning-700">
+              <strong className="block">
+                We pay into this account from {lagosDateTime(account.ready_at)}
+              </strong>
+              It was changed a short while ago. If that was not you, choose a new password now and
+              write to us under Help.
+            </p>
+          ) : (
+            <p className="mt-2 flex items-center gap-1.5 font-semibold text-leaf-600">
+              <Icon name="check-circle" size={20} /> Checked with the bank
+            </p>
+          )}
           {!locked && (
             <details className="mt-3">
               <summary className="touch-target inline-flex cursor-pointer items-center font-semibold text-brand-700">
                 Use another account
               </summary>
               <div className="pt-3">
-                <BankForm banks={banks} lookup={lookup} save={save} />
+                <BankForm banks={banks} lookup={lookup} save={save} again />
               </div>
             </details>
           )}

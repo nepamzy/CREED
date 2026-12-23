@@ -42,7 +42,12 @@ export async function asPerson(id: string, sql: string, args: unknown[] = []) {
   try {
     await c.query('begin')
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [
-      JSON.stringify({ sub: id, role: 'authenticated', aal: 'aal2' }),
+      JSON.stringify({
+        sub: id,
+        role: 'authenticated',
+        aal: 'aal2',
+        amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }],
+      }),
     ])
     await c.query('set local role authenticated')
     const r = await c.query(sql, args)

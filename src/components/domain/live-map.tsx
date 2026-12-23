@@ -47,12 +47,12 @@ const pinHtml = (p: MapPin) =>
 export function LiveMap({
   pins,
   label,
-  height = 280,
+  size = 'large',
   mapKey,
 }: {
   pins: MapPin[]
   label: string
-  height?: number
+  size?: 'small' | 'medium' | 'large' | 'tall'
   /** ArcGIS Location Platform API key. It is public by design: restrict it to the site's address in the ArcGIS dashboard. */
   mapKey?: string | null
 }) {
@@ -202,16 +202,13 @@ export function LiveMap({
         <Icon name={full ? 'close' : 'map'} size={18} /> {full ? 'Close map' : 'Bigger map'}
       </button>
       {/* The map element's class name must never change after the map starts: React would overwrite the classes Leaflet put
-          on it and the map would turn into a blank blue box. Only the style changes when the map is expanded. */}
+          on it and the map would turn into a blank blue box. Its size hangs on the two data- marks instead (globals.css). */}
       <div
         ref={box}
         role="region"
         aria-label={label}
-        style={{
-          height: full ? '100dvh' : height,
-          borderRadius: full ? 0 : 'var(--radius-card)',
-          flex: full ? '1 1 0%' : undefined,
-        }}
+        data-size={size}
+        data-full={full || undefined}
         className="creed-map w-full overflow-hidden border border-line bg-plum-950"
       />
       {!full && (

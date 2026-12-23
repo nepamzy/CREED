@@ -443,6 +443,24 @@ dialog::backdrop {
   font-family: var(--font-sans);
   z-index: 0;
 }
+.creed-map {
+  height: 17.5rem;
+  border-radius: var(--radius-card);
+}
+.creed-map[data-size='medium'] {
+  height: 16.25rem;
+}
+.creed-map[data-size='tall'] {
+  height: 20rem;
+}
+.creed-map[data-size='small'] {
+  height: 13.75rem;
+}
+.creed-map[data-full] {
+  flex: 1 1 0%;
+  height: 100dvh;
+  border-radius: 0;
+}
 
 /* "Built by NOBS Agent" credit in the footer */
 .built-by-badge {

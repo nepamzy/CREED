@@ -8,6 +8,7 @@ import {
   ANONYMOUS,
   experienceOf,
   homeFor,
+  isPrivilegedRole,
   ROUTE_POLICIES,
   decideAccess,
   safeNextPath,
@@ -47,6 +48,9 @@ const NOBODY: Me = {
   failed: false,
 }
 
+/** Creed's own team types the code from the authenticator again after half a day. The database says the same (`is_aal2`). */
+const TEAM_CODE_LASTS = 12 * 60 * 60
+
 /** One question to the database for each page, for everybody who needs to know who is there. */
 export const loadMe = cache(async (): Promise<Me> => {
   const s = await loadSession()
@@ -55,12 +59,16 @@ export const loadMe = cache(async (): Promise<Me> => {
   if (sessionIsOver(error)) return NOBODY
   if (error) logger.error('who_am_i failed', { sqlstate: error.code })
   const me = (data ?? {}) as Partial<Me> & { roles?: AppRole[]; factor?: boolean }
+  const roles = me.roles ?? []
+  const tooOld =
+    roles.some(isPrivilegedRole) &&
+    (s.codeAt ?? 0) < Math.floor(Date.now() / 1000) - TEAM_CODE_LASTS
   return {
     who: {
       authenticated: true,
       userId: s.userId,
-      roles: me.roles ?? [],
-      aal: s.aal,
+      roles,
+      aal: tooOld ? 'aal1' : s.aal,
       hasVerifiedFactor: me.factor === true || s.aal === 'aal2',
     },
     email: s.email,

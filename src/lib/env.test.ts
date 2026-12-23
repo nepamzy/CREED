@@ -66,6 +66,7 @@ describe('env validation', () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_abc_defg_hijkl'
     expect(paystackConfig()).toEqual({
       secretKey: 'sk_test_abc_defg_hijkl',
+      webhookSecret: null,
       baseUrl: 'https://api.paystack.co',
       mode: 'test',
     })

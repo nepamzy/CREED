@@ -50,7 +50,7 @@ describe('every API route checks who is calling', () => {
       }
       expect(
         (/jobAuthorized\(/.test(src) && jobsChecked) || // timers: a secret, compared in constant time
-          /verifySignature\(/.test(src) || // Paystack: signed over the whole message
+          /fromPaystack\(/.test(src) || // Paystack: signed over the whole message
           /checkAccess\(/.test(src) || // people: the one place that decides who may do what
           (/await loadSession\(\)/.test(src) && sessionChecked),
         `${file} does not check who is calling`,
@@ -99,6 +99,11 @@ describe('a limit for an internet address leaves room for a crowd', () => {
       perHour: (Number(m[3]!.replaceAll('_', '')) * 3600) / Number(m[2]),
     })),
   )
+  // the one for signing in lives in the database, where only a wrong password stays counted
+  const door = read('supabase/migrations/20261223000200_doors.sql').match(
+    /'door:place:' \|\| p_place, (\d+), (\d+)\)/,
+  )
+  if (door) limits.push({ what: 'login', perHour: (Number(door[2]) * 3600) / Number(door[1]) })
   it('there are limits to check', () => expect(limits.length).toBeGreaterThanOrEqual(14))
   for (const { what, perHour } of limits)
     it(`${what}: ${perHour} an hour`, () => expect(perHour).toBeGreaterThanOrEqual(50))
@@ -122,6 +127,7 @@ describe('every server action checks who is calling', () => {
     'confirmEmailCodeAction', // eight tries in 15 minutes
     'requestPasswordResetAction',
     'resetPasswordAction', // five tries for one code
+    'choosePasswordAction', // needs the link from an email, which /auth/reset has checked and put into a locked cookie
     'signOutAction', // ends the caller's own session
     'verifySignInAction', // finishes the second step of the session that started it
     'submitContactAction', // the contact form

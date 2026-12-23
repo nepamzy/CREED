@@ -103,7 +103,7 @@ function Drawn({ m, mapKey }: { m: Map | null; mapKey?: string | null }) {
         : null
   return (
     <div className="space-y-1.5">
-      <LiveMap pins={pins} mapKey={mapKey} label="Map of this delivery" height={260} />
+      <LiveMap pins={pins} mapKey={mapKey} label="Map of this delivery" size="medium" />
       {words && <p className="text-sm text-muted">{words}</p>}
     </div>
   )

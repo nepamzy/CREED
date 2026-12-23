@@ -335,7 +335,12 @@ async function as(id, sql, args = []) {
   await q('begin')
   try {
     await q(`select set_config('request.jwt.claims', $1, true)`, [
-      JSON.stringify({ sub: id, role: 'authenticated', aal: 'aal2' }),
+      JSON.stringify({
+        sub: id,
+        role: 'authenticated',
+        aal: 'aal2',
+        amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }],
+      }),
     ])
     await q(`set local role authenticated`)
     const row = await one(sql, args)

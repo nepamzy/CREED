@@ -44,7 +44,7 @@ export function ShopRiderMap({
   pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: who })
   return (
     <div className="space-y-1.5">
-      <LiveMap pins={pins} mapKey={mapKey} label={`Map with ${who} and your shop`} height={220} />
+      <LiveMap pins={pins} mapKey={mapKey} label={`Map with ${who} and your shop`} size="small" />
       <p className="text-sm text-muted">
         {m.rider.stale
           ? `${who} was here ${Math.max(1, Math.round(m.rider.age_seconds / 60))} min ago.`

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { Phone, ShopApplicationCard } from '@/components/admin/application-cards'
 import { Changes } from '@/components/admin/changes'
 import { Facts } from '@/components/admin/facts'
+import { HoldMoney } from '@/components/admin/guard-desk'
 import { OrderLines } from '@/components/admin/order-lines'
 import { CommissionForm, ShopStatus } from '@/components/admin/people-forms'
 import { UnlockVendorBankForm } from '@/components/admin/unlock-bank'
@@ -139,9 +140,10 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                           <span className="nums font-bold">{s.pay.bank.last4}</span>
                         </p>
                         <p className="text-muted">
-                          A shop can enter its account only once, so that nobody else can change it.
-                          If the owner needs another one, call them to be sure, then clear it here.
-                          They can enter it again.
+                          The owner can change it under Earnings with their password. Nothing is
+                          paid into a new account at first, so that a thief cannot take the money
+                          unseen. If you do not trust an account, call the owner, then clear it
+                          here.
                         </p>
                         <UnlockVendorBankForm vendorId={s.id} />
                       </div>
@@ -150,6 +152,14 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                     )}
                   </SettingRow>
                 )}
+                <SettingRow
+                  id="hold"
+                  icon="shield"
+                  title="Hold back their money"
+                  value="When something about their orders looks wrong"
+                >
+                  <HoldMoney vendorId={s.id} />
+                </SettingRow>
                 <SettingRow
                   id="status"
                   icon="lock"

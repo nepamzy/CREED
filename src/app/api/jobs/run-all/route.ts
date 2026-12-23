@@ -10,7 +10,7 @@ export const maxDuration = 60
 
 /**
  * The one scheduled entry point (hosting cron calls it every day): expires unpaid orders, deletes old GPS history, sends any
- * waiting notifications and pays the shops whose waiting time is over. Each step is independent and safe to repeat.
+ * waiting notifications, sends money back that is due and lets the guard check the house. Each step is independent and safe to repeat.
  */
 async function run(req: Request) {
   if (!jobAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -39,6 +39,7 @@ async function run(req: Request) {
   for (const [job, fn] of [
     ['birthdays', 'birthdays_run'],
     ['cart-reminders', 'cart_reminders_run'],
+    ['guard', 'guard_run'],
   ] as const)
     await step(job, async () => {
       const { data, error } = await sb.rpc(fn)

@@ -215,10 +215,10 @@ export async function addStaffAction(_p: ActionState, fd: FormData): Promise<Act
   const { error } = await (
     await createSupabaseServerClient()
   ).rpc('vendor_add_staff', { p_vendor: me.shop.id, p_email: email.data })
-  if (error) return dbFailed(error, 'We could not add them. Try again.')
+  if (error) return dbFailed(error, 'We could not ask them. Try again.')
   refresh()
   // the same answer whether or not the person has an account, so this cannot be used to look people up
-  return done('If they have a Creed account, they can now work in your shop.')
+  return done('If they have a Creed account, they get a message and can say yes under Account.')
 }
 
 export async function removeStaffAction(_p: ActionState, fd: FormData): Promise<ActionState> {

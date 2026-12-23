@@ -90,10 +90,10 @@ describe('templates', () => {
 
 describe('reset code e-mail', () => {
   it('shows the code and warns it can be ignored', () => {
-    const m = resetCodeEmail('042917', 'https://x.test')
+    const m = resetCodeEmail('04291738', 'https://x.test/auth/reset?key=abc', 'https://x.test')
     expect(m.subject).toMatch(/reset code/i)
-    expect(m.html).toContain('042917')
-    expect(m.text).toContain('042917')
+    expect(m.html).toContain('04291738')
+    expect(m.text).toContain('04291738')
     expect(m.text).toMatch(/did not ask/i)
   })
 })

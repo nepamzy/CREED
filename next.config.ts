@@ -21,6 +21,8 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['127.0.0.1'],
   devIndicators: false,
   reactStrictMode: true,
+  // photos have a door of their own that makes the sizes; this one would let anybody have our server draw pictures all day
+  images: { unoptimized: true },
   // `authInterrupts` is for `forbidden()`, the page for "you may not see this"; Next 16 still calls it experimental.
   // An item is saved with up to five photos in one form, which is more than the 1 MB default
   experimental: { authInterrupts: true, serverActions: { bodySizeLimit: '4mb' } },

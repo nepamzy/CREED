@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { CodeAgain } from '@/components/forms/code-again'
 import { AppShell } from '@/components/shells/app-shell'
 import { ADMIN_NAV } from '@/components/shells/nav-config'
 import { navFor } from '@/components/shells/nav-for'
@@ -15,6 +16,7 @@ export default async function Layout({ children }: { children: ReactNode }) {
       theme="admin"
     >
       {children}
+      <CodeAgain />
     </AppShell>
   )
 }

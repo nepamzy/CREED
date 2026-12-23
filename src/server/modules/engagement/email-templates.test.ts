@@ -6,11 +6,13 @@ import {
   notificationEmail,
   passwordChangedEmail,
   renderEmail,
+  alreadyHereEmail,
   resetCodeEmail,
+  signInCodeEmail,
   signInAlertEmail,
   welcomeEmail,
 } from './email-templates'
-import { describeDevice } from './dispatch'
+import { describeDevice } from '@/lib/device-name'
 import { sendMailDetailed } from './mail'
 
 const SITE = 'https://creed.example'
@@ -20,7 +22,9 @@ describe('branded e-mails', () => {
     const all = [
       confirmEmail(`${SITE}/auth/confirm?token_hash=abc&type=signup`, SITE),
       welcomeEmail(SITE),
-      resetCodeEmail('123456', SITE),
+      resetCodeEmail('12345678', `${SITE}/auth/reset?key=abc`, SITE),
+      signInCodeEmail('123456', 'Chrome on Android', SITE),
+      alreadyHereEmail(SITE),
       signInAlertEmail({ when: '29 Oct 2026, 9:00 pm', device: 'Chrome on Windows' }, SITE),
       passwordChangedEmail(SITE),
       notificationEmail(
@@ -39,11 +43,13 @@ describe('branded e-mails', () => {
   })
 
   it('shows the reset code large and in the subject, and the link target in text and html', () => {
-    const m = resetCodeEmail('482913', SITE)
-    expect(m.subject).toContain('482913')
-    expect(m.html).toContain('482913')
-    expect(m.text).toContain('482913')
-    expect(m.html).toContain(`${SITE}/reset-password`)
+    const link = `${SITE}/auth/reset?key=abc`
+    const m = resetCodeEmail('48291305', link, SITE)
+    expect(m.subject).toContain('48291305')
+    expect(m.html).toContain('48291305')
+    expect(m.text).toContain('48291305')
+    expect(m.html).toContain(link)
+    expect(m.text).toContain(link)
   })
 
   it('puts the confirmation link in the button and the text, with the one-time token intact', () => {

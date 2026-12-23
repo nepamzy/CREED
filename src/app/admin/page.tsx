@@ -91,6 +91,12 @@ export default async function AdminHome() {
           <NeedsYou
             items={[
               need(
+                w.guard_open,
+                'warning from the guard',
+                'warnings from the guard',
+                '/admin/security',
+              ),
+              need(
                 w.vendor_applications_pending,
                 'shop wants to open',
                 'shops want to open',

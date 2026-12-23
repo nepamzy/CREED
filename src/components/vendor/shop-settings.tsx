@@ -479,7 +479,7 @@ export function Team({ people }: { people: TeamMember[] }) {
                 fields={{ userId: p.user_id }}
                 label="Remove"
                 title={`Remove ${p.name ?? p.email}?`}
-                description="They can no longer open your shop. You can add them again later."
+                description="They can no longer open your shop. You can ask them again later."
                 confirmLabel="Remove them"
                 danger
                 variant="secondary"
@@ -489,12 +489,12 @@ export function Team({ people }: { people: TeamMember[] }) {
         ))}
       </ul>
       <div>
-        <p className="font-bold">Add someone who helps you</p>
+        <p className="font-bold">Ask someone to help you</p>
         <p className="mb-3 text-muted">
           They see orders and items, and can hand parcels over. They cannot see your bank account or
-          change your shop. They need a Creed account first.
+          change your shop. They need a Creed account first, and they have to say yes.
         </p>
-        <ActionForm action={addStaffAction} submitLabel="Add them" pendingLabel="Adding…">
+        <ActionForm action={addStaffAction} submitLabel="Ask them" pendingLabel="Asking…">
           <Input
             label="Their email address"
             name="email"

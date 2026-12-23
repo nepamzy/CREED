@@ -1,16 +1,22 @@
 import type { Metadata } from 'next'
+import { Devices } from '@/components/account/devices'
 import { EnrollFlow, FactorList, type FactorRow } from '@/components/auth/mfa'
+import { CodeAgain } from '@/components/forms/code-again'
 import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { myDevices } from '@/server/modules/identity-and-access/my-devices'
 import { isPrivilegedRole } from '@/server/modules/identity-and-access/policy'
 
 export const metadata: Metadata = { title: 'Password and security' }
 
 export default async function SecurityPage() {
   const who = await loadPrincipal()
-  const { data } = await (await createSupabaseServerClient()).auth.mfa.listFactors()
+  const [{ data }, devices] = await Promise.all([
+    createSupabaseServerClient().then((sb) => sb.auth.mfa.listFactors()),
+    myDevices(),
+  ])
   const factors: FactorRow[] = (data?.totp ?? []).map((f) => ({
     id: f.id,
     name: f.friendly_name ?? 'Authenticator',
@@ -29,12 +35,14 @@ export default async function SecurityPage() {
         <Card>
           <h2 className="text-lg font-bold">Password</h2>
           <p className="mb-4 mt-1 text-muted">
-            We send a code to your email, then you choose a new password.
+            We send you an email with a link and a code. Then you choose a new password, and every
+            other phone is signed out.
           </p>
           <ButtonLink href="/forgot-password" variant="secondary">
             Change my password
           </ButtonLink>
         </Card>
+        <Devices rows={devices} />
         {on ? (
           <>
             <Card>
@@ -67,6 +75,8 @@ export default async function SecurityPage() {
           </Card>
         )}
       </div>
+      {/* staff have it on every page of theirs already */}
+      {on && !privileged && <CodeAgain />}
     </div>
   )
 }

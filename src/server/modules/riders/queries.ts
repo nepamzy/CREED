@@ -188,6 +188,7 @@ export type RiderBank = {
   bank_name?: string
   account_name?: string
   account_masked?: string
+  ready_at?: string | null
 }
 export async function getMyBank(): Promise<RiderBank> {
   const sb = await createSupabaseServerClient()

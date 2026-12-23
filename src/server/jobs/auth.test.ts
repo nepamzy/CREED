@@ -6,6 +6,7 @@ const req = (method: string, headers: Record<string, string> = {}) =>
 
 afterEach(() => {
   delete process.env.JOBS_SECRET
+  delete process.env.CRON_SECRET
 })
 
 describe('jobAuthorized', () => {
@@ -20,10 +21,13 @@ describe('jobAuthorized', () => {
     expect(jobAuthorized(req('POST', { authorization: 'Bearer short' }))).toBe(false)
     expect(jobAuthorized(req('POST'))).toBe(false)
   })
-  it('accepts the hosting scheduler only as a GET', () => {
-    expect(jobAuthorized(req('GET', { 'user-agent': 'vercel-cron/1.0' }))).toBe(true)
-    expect(jobAuthorized(req('POST', { 'user-agent': 'vercel-cron/1.0' }))).toBe(false)
-    expect(jobAuthorized(req('GET', { 'user-agent': 'curl/8' }))).toBe(false)
+  it('lets the scheduler of the hosting in with its secret, never by its name', () => {
+    expect(jobAuthorized(req('GET', { 'user-agent': 'vercel-cron/1.0' }))).toBe(false)
+    process.env.CRON_SECRET = 'another-long-enough-secret'
+    expect(jobAuthorized(req('GET', { 'user-agent': 'vercel-cron/1.0' }))).toBe(false)
+    expect(jobAuthorized(req('GET', { authorization: 'Bearer another-long-enough-secret' }))).toBe(
+      true,
+    )
   })
   it('refuses an unset or short secret even when the caller sends an empty one', () => {
     process.env.JOBS_SECRET = 'short'

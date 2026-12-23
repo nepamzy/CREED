@@ -144,9 +144,6 @@ describe('user directory and suspension', () => {
         )
       expect((await suspend(target, true, 'no')).message).toMatch(/reason/)
       expect((await suspend(admin, true, 'testing myself')).message).toMatch(/own account/)
-      expect((await suspend(support, true, 'staff must lose the role first')).message).toMatch(
-        /staff_account/,
-      )
       await c.query(
         `insert into auth.sessions (id, user_id, created_at, updated_at) values (gen_random_uuid(), $1, now(), now())`,
         [target],
@@ -159,11 +156,12 @@ describe('user directory and suspension', () => {
       )
       expect(
         (
-          await c.query(`select banned_until > now() as banned from auth.users where id = $1`, [
-            target,
-          ])
-        ).rows[0].banned,
-      ).toBe(true)
+          await c.query(
+            `select reason, locked_by from app_private.account_locks where user_id = $1`,
+            [target],
+          )
+        ).rows[0],
+      ).toEqual({ reason: 'repeated abuse of the service', locked_by: admin })
       expect(
         (await c.query(`select count(*)::int n from auth.sessions where user_id = $1`, [target]))
           .rows[0].n,
@@ -179,14 +177,32 @@ describe('user directory and suspension', () => {
         c.query(`select public.admin_set_user_suspended($1, false, 'appeal accepted')`, [target]),
       )
       expect(
-        (await c.query(`select banned_until from auth.users where id = $1`, [target])).rows[0]
-          .banned_until,
-      ).toBeNull()
+        (await c.query(`select 1 from app_private.account_locks where user_id = $1`, [target]))
+          .rowCount,
+      ).toBe(0)
       const acts = await c.query(
         `select action from public.audit_events where entity_id = $1 and action in ('user.suspended','user.reinstated') order by id`,
         [target],
       )
       expect(acts.rows.map((r) => r.action)).toEqual(['user.suspended', 'user.reinstated'])
+      // somebody of the team is locked at once, without taking the role first, and the other administrators hear about it
+      await as(c, AAL2(admin), () =>
+        c.query(
+          `select public.admin_set_user_suspended($1, true, 'the phone was stolen this morning')`,
+          [support],
+        ),
+      )
+      expect((await c.query(`select app_private.account_locked($1) r`, [support])).rows[0].r).toBe(
+        true,
+      )
+      expect(
+        (
+          await c.query(
+            `select level from app_private.guard_incidents where kind = 'team_locked' and subject = $1`,
+            [support],
+          )
+        ).rows,
+      ).toEqual([{ level: 'danger' }])
     })
   })
 })

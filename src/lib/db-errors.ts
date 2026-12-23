@@ -1,3 +1,5 @@
+import { NO_CONTACTS, NOT_CREED } from './contact-in-text'
+
 /** Maps database function errors to short, plain-language messages. Never leaks SQL text. */
 export type DbError =
   { message?: string; details?: string | null; code?: string } | null | undefined
@@ -5,6 +7,29 @@ export type DbError =
 const MESSAGES: Record<string, string> = {
   'authentication required': 'Please sign in to continue.',
   'MFA (aal2) required': 'Please confirm your authenticator code to continue.',
+  code_again: 'Type a fresh code from your authenticator app to go on.',
+  account_locked: 'This account is locked. Write to us under Help.',
+  contact_in: NO_CONTACTS,
+  name_like_creed: NOT_CREED,
+  slow_down: 'Please wait a minute before you try that again.',
+  payouts_stopped:
+    'Payouts are stopped at the moment. An administrator can start them again on the Guard page.',
+  refunds_stopped:
+    'Refunds are stopped at the moment. An administrator can start them again on the Guard page.',
+  money_held:
+    'Part of this money is held back. Look at why on the Guard page, or pay less than the free part.',
+  bank_too_new:
+    'The bank account was changed a short while ago. Wait until the time shown next to it, and call them first if anything looks odd.',
+  refund_day_limit:
+    'You have reached the most one person can send back in a day. Ask an administrator, or go on tomorrow.',
+  invite_gone: 'That invitation is no longer there.',
+  one_shop_only:
+    'This account already works for a shop, rides, or belongs to Creed’s team, so it cannot join another shop.',
+  incident_gone: 'Somebody has dealt with this already. Reload the page.',
+  block_gone: 'That block has ended already.',
+  hold_gone: 'That money is free already.',
+  stop_gone: 'That is running already.',
+  'unknown account': 'That account was not found.',
   forbidden: 'You are not allowed to do this.',
   'unknown product':
     'This item is no longer on your menu. Go back to the catalogue and open it again.',
