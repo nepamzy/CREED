@@ -1,6 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/server'
 import { listAreas } from '@/server/modules/shop/queries'
 import type { Area } from '@/server/modules/shop/types'
 
@@ -15,3 +16,14 @@ export const currentArea = cache(async (): Promise<Area | null> => {
   if (!id) return null
   return (await listAreas()).find((a) => a.id === id) ?? null
 })
+
+/** Remembers the area for a year. Only a server action can do this. */
+export async function rememberArea(area: string): Promise<void> {
+  const store = await cookies()
+  store.set(AREA_COOKIE, area, { ...SESSION_COOKIE_OPTIONS, maxAge: 60 * 60 * 24 * 365 })
+}
+
+/** Somebody who has not chosen an area shops from where their address is. A choice they made stays as it is. */
+export async function guessArea(area: string): Promise<void> {
+  if (!(await currentArea())) await rememberArea(area)
+}

@@ -130,6 +130,10 @@ test('no street name: the address gets a pin where the person stands', async ({ 
   await expect(form.getByRole('button', { name: 'Remove the pin' })).toBeVisible()
   await form.getByRole('button', { name: 'Save address' }).click()
   await expect(p.locator('main')).toContainText('Pinned on the map')
+  // the address knows the area, here and after signing in on another phone, so nobody has to choose it as well
+  await expect(p.locator('header')).toContainText('Kawo')
+  const other = await open(who, { start: '/' })
+  await expect(other.locator('header')).toContainText('Kawo')
   const kept = await one(`select lat, lng from public.customer_addresses where user_id=$1`, [
     who.id,
   ])

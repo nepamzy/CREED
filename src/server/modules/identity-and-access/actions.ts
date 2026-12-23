@@ -10,6 +10,7 @@ import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { pourBagIntoCart } from '@/server/modules/cart-and-checkout/merge'
+import { areaFromMyAddress } from '@/server/modules/customer/addresses'
 import { notifyPasswordChanged, notifySignIn } from '@/server/modules/engagement/dispatch'
 import { resetCodeEmail } from '@/server/modules/engagement/email-templates'
 import { mailConfig, sendMail } from '@/server/modules/engagement/mail'
@@ -281,7 +282,7 @@ async function finishSignIn(next: string, intent?: unknown): Promise<never> {
     if (home !== 'customer') next = homeFor(home)
     else next = applicationPathFor(intent) ?? next
   }
-  if (home === 'customer') await pourBagIntoCart()
+  if (home === 'customer') await Promise.all([pourBagIntoCart(), areaFromMyAddress()])
   // Shops and riders sign when goods change hands, so their signature is saved first. Customers save theirs at their first checkout.
   else if (!staff && who.userId && !(await hasSignature(who.userId)))
     next = `/signature-setup?next=${encodeURIComponent(next)}`

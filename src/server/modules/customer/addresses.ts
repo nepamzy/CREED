@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { friendlyDbError } from '@/lib/db-errors'
 import { normalizePhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { currentArea, guessArea } from '@/server/modules/location/areas'
 import { decryptField, encryptField } from '@/server/security/field-crypto'
 import { text } from '@/server/modules/shared/action-helpers'
 
@@ -44,6 +45,14 @@ export async function listAddresses(): Promise<Address[]> {
   }))
 }
 
+/** After signing in on another phone: the usual address knows the area, so every item shows what its delivery costs. */
+export async function areaFromMyAddress(): Promise<void> {
+  if (await currentArea()) return
+  const { data } = await (await createSupabaseServerClient()).rpc('address_list')
+  const usual = (data as Row[] | null)?.find((a) => a.area_active)
+  if (usual) await guessArea(usual.area_id)
+}
+
 const degrees = (v: string) => (/^-?\d{1,3}(\.\d{1,12})?$/.test(v) ? Number(v) : null)
 
 /** Reads the address form (`area`, `street`, …) and saves it. Used by the address book and by the first checkout. */
@@ -79,5 +88,6 @@ export async function saveAddress(fd: FormData): Promise<{ id: string } | { erro
     p_default: text(fd, 'default', 5) === 'on',
   })
   if (error) return { error: friendlyDbError(error, 'Could not save this address.') }
+  await guessArea(area)
   return { id: String(data) }
 }

@@ -4,8 +4,8 @@ import { cookies } from 'next/headers'
 import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { friendlyDbError } from '@/lib/db-errors'
-import { createSupabaseServerClient, SESSION_COOKIE_OPTIONS } from '@/lib/supabase/server'
-import { AREA_COOKIE } from '@/server/modules/location/areas'
+import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { AREA_COOKIE, rememberArea } from '@/server/modules/location/areas'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { checkAccess } from '@/server/modules/identity-and-access/guard'
 import { listAreas } from './queries'
@@ -14,10 +14,8 @@ const uuid = z.uuid()
 
 /** Remembers the area this visitor shops from, so every price shows its delivery. An empty value forgets it. */
 export async function chooseAreaAction(area: string | null): Promise<void> {
-  const store = await cookies()
-  if (area && (await listAreas()).some((a) => a.id === area))
-    store.set(AREA_COOKIE, area, { ...SESSION_COOKIE_OPTIONS, maxAge: 60 * 60 * 24 * 365 })
-  else store.delete(AREA_COOKIE)
+  if (area && (await listAreas()).some((a) => a.id === area)) await rememberArea(area)
+  else (await cookies()).delete(AREA_COOKIE)
   refresh()
 }
 
