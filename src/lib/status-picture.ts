@@ -60,17 +60,32 @@ function box(g: Ctx, x: number, y: number, w: number, h: number, r: number) {
   g.roundRect(x, y, w, h, r)
 }
 
-function photo(g: Ctx, img: HTMLImageElement | null, x: number, y: number, w: number, h: number) {
+/** The photo, cut to fit. Without one, the first letter of the item's name stands there. */
+function photo(
+  g: Ctx,
+  img: HTMLImageElement | null,
+  name: string,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) {
   g.save()
   box(g, x, y, w, h, 34)
   g.clip()
-  g.fillStyle = '#fef3f7'
+  g.fillStyle = img ? '#fef3f7' : '#fbe1ea'
   g.fillRect(x, y, w, h)
   if (img) {
     const s = Math.max(w / img.width, h / img.height)
     const iw = img.width * s
     const ih = img.height * s
     g.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+  } else {
+    const size = Math.min(w, h) * 0.42
+    type(g, size, 800, 'Unbounded')
+    g.fillStyle = ZOBO
+    g.textAlign = 'center'
+    g.fillText((name.trim()[0] ?? '').toUpperCase(), x + w / 2, y + h / 2 + size * 0.36)
   }
   g.restore()
 }
@@ -142,7 +157,7 @@ export async function drawStatus(
   const one = items[0]
   if (items.length === 1 && one) {
     const h = Math.min(inner * 0.86, foot - y - 210)
-    photo(g, photos[0] ?? null, x + pad, y, inner, h)
+    photo(g, photos[0] ?? null, one.name, x + pad, y, inner, h)
     y += h + 78
     type(g, 54, 700, 'Archivo')
     g.fillStyle = INK
@@ -165,7 +180,7 @@ export async function drawStatus(
     const row = Math.min(210, (foot - y - 20 - gap * (items.length - 1)) / items.length)
     items.forEach((i, n) => {
       const top = y + n * (row + gap)
-      photo(g, photos[n] ?? null, x + pad, top, row, row)
+      photo(g, photos[n] ?? null, i.name, x + pad, top, row, row)
       const tx = x + pad + row + 36
       const tw = inner - row - 36
       type(g, 42, 600, 'Archivo')

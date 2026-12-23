@@ -2,6 +2,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import QRCode from 'qrcode'
+import { cn } from '@/components/ui/cn'
 import { Wordmark } from '@/components/ui/logo'
 import { PrintButton } from '@/components/vendor/print-button'
 import { siteUrl } from '@/lib/site'
@@ -31,7 +32,14 @@ export default async function Poster({ params }: { params: Promise<{ slug: strin
           </p>
         </div>
         <div className="flex flex-1 flex-col items-center justify-evenly px-[8%] py-[4%]">
-          <h1 className="text-[clamp(1.35rem,5.6vw,2.9rem)] font-extrabold leading-tight print:text-[12mm]">
+          <h1
+            className={cn(
+              'line-clamp-4 font-extrabold leading-tight',
+              shop.name.length > 40
+                ? 'text-[clamp(1.05rem,4vw,2rem)] print:text-[8mm]'
+                : 'text-[clamp(1.35rem,5.6vw,2.9rem)] print:text-[12mm]',
+            )}
+          >
             {shop.name}
           </h1>
           <img
@@ -46,7 +54,7 @@ export default async function Poster({ params }: { params: Promise<{ slug: strin
         </div>
         <footer className="flex items-center justify-between gap-4 border-t-4 border-ink px-[8%] py-[3.5%] text-left">
           <Wordmark height={34} />
-          <p className="text-right font-semibold [overflow-wrap:anywhere]">
+          <p className="text-right font-semibold [overflow-wrap:anywhere] print:text-[5mm]">
             {url.replace(/^https?:\/\//, '')}
           </p>
         </footer>
