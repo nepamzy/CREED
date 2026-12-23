@@ -38,7 +38,7 @@ export default async function RiderProfile() {
             : {
                 href: '/rider/join-shop',
                 icon: 'store',
-                title: 'Ride for one shop',
+                title: 'Ride for a shop',
                 text: 'A shop that wants its own rider gives you a code.',
               },
           {

@@ -124,7 +124,7 @@ export default async function RiderPage({ params }: { params: Promise<{ id: stri
                     <div className="space-y-4">
                       <p>
                         {r.in_pool
-                          ? 'They get deliveries from every shop that uses Creed’s riders, and Creed pays them.'
+                          ? `They get deliveries from every shop that uses Creed’s riders, and Creed pays them${r.shop ? ` for those. ${r.shop.name} pays them for its own` : ''}.`
                           : 'They came with a shop’s code. They only get that shop’s own deliveries, and the shop pays them.'}
                       </p>
                       {r.in_pool && !r.shop ? (

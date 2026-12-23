@@ -133,6 +133,18 @@ describe('split alerts', () => {
   })
 })
 
+describe('money that is stuck on its way back', () => {
+  const orderId = 'c1a4b0f2-0000-4000-8000-000000000001'
+  it('says what happened and what to do next', () => {
+    const failed = buildAdminAlert({ type: 'refund_failed', orderId }, 'https://x.test/')
+    expect(failed.text).toContain('send the money once more')
+    expect(failed.text).toContain('Open: https://x.test/admin/payments')
+    const waits = buildAdminAlert({ type: 'refund_needs_account', orderId }, 'https://x.test/')
+    expect(waits.text).toContain('Ask the customer for their account number')
+    expect(waits.text).toContain('Open: https://dashboard.paystack.com')
+  })
+})
+
 describe('sending', () => {
   const ev: AdminAlertEvent = { type: 'rider_application' }
   beforeEach(() => vi.clearAllMocks())

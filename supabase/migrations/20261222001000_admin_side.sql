@@ -212,16 +212,17 @@ language sql security definer set search_path to '' as $$
      order by o.updated_at limit least(greatest(coalesce(p_limit, 20), 1), 50)) x
 $$;
 
--- Money that is still on its way: what staff sent is only looked at again, never asked for a second time.
+-- Money that is still on its way: what staff sent is only looked at again, never asked for a second time. A few at a time in no fixed
+-- order, so that some that wait for weeks do not hold up the others.
 create or replace function public.refund_auto_unfinished(p_limit integer default 20) returns jsonb
 language sql security definer set search_path to '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'order_id', x.order_id, 'amount_kobo', x.amount_kobo,
+  select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'order_id', x.order_id, 'amount_kobo', x.amount_kobo, 'source', x.source,
            'reference', x.reference, 'provider_ref', x.provider_refund_ref, 'mode', x.provider_mode,
            'by', coalesce(app_private.stopped_by(x.order_id), 'creed')) order by x.created_at), '[]'::jsonb)
-  from (select r.id, r.order_id, r.amount_kobo, r.created_at, r.provider_refund_ref, r.provider_mode, t.reference
+  from (select r.id, r.order_id, r.amount_kobo, r.created_at, r.source, r.provider_refund_ref, r.provider_mode, t.reference
           from public.refunds r join public.payment_transactions t on t.id = r.transaction_id
-         where (r.source = 'auto' or (r.source = 'staff' and r.provider_refund_ref is not null)) and r.status in ('processing', 'reconciliation_required') and r.executed_at < now() - interval '2 minutes'
-         order by r.created_at limit least(greatest(coalesce(p_limit, 20), 1), 50)) x
+         where r.status in ('processing', 'reconciliation_required') and r.executed_at < now() - interval '2 minutes'
+         order by random() limit least(greatest(coalesce(p_limit, 20), 1), 50)) x
 $$;
 
 -- ------------------------------------------------------------------------------------------------ orders that need a hand

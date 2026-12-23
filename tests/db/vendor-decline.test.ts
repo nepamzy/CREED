@@ -126,6 +126,40 @@ describe('automatic refund of a declined order', () => {
     })
   })
 
+  it('money that cannot go back is on the administrators’ list, once, until it has gone', async () => {
+    await withTx(async (c) => {
+      const o = await paidOrder(c, { status: 'PAID' })
+      await act(c, o.owner, o.order, 'reject', 'Out of gas')
+      const outcome = async (id: string, what: string, ref: string | null = null) =>
+        (await c.query(`select public.refund_provider_outcome($1,$2,$3,'test') r`, [id, what, ref]))
+          .rows[0].r
+      const list = async () =>
+        (
+          await c.query(
+            `select reason, resolved_at is null as open from public.reconciliation_flags
+              where order_id=$1 and reason like 'refund_%' order by created_at, reason`,
+            [o.order],
+          )
+        ).rows
+      const a = await start(c, o.order)
+      expect(await outcome(a.id, 'needs_account')).toMatchObject({ tell: true, order_id: o.order })
+      expect(await outcome(a.id, 'needs_account')).toMatchObject({ tell: false }) // the daily check asks again
+      expect(await list()).toEqual([{ reason: 'refund_needs_account', open: true }])
+      expect(await outcome(a.id, 'failed')).toMatchObject({ tell: true, status: 'failed' })
+      expect(await outcome(a.id, 'failed')).toMatchObject({ replayed: true })
+      expect(await list()).toHaveLength(2)
+
+      // sent once more: everything that waited because of this money is settled by itself
+      const b = await start(c, o.order)
+      expect(b.id).not.toBe(a.id)
+      expect(await outcome(b.id, 'succeeded', 'paystack-refund-78')).toMatchObject({ ok: true })
+      expect((await list()).find((f) => f.reason === 'refund_failed')).toMatchObject({
+        open: false,
+      })
+      expect(await outcome(b.id, 'needs_account')).toMatchObject({ replayed: true })
+    })
+  })
+
   it('does nothing for an order that was not declined, or that was never paid', async () => {
     await withTx(async (c) => {
       const o = await paidOrder(c, { status: 'PREPARING' })

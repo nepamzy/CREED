@@ -9,11 +9,12 @@ import {
   createRefund,
   type RefundOutcome,
 } from '@/server/modules/payments/paystack'
+import { recordOutcome } from './auto'
 
 export type MoneyBack =
-  /** gone; Paystack is still working on it; this same form was sent before; nobody knows yet; Paystack said no */
+  /** gone; Paystack is still working on it; it waits for the customer's account; this same form was sent before; nobody knows yet; no */
   | {
-      state: 'sent' | 'on_the_way' | 'sent_before' | 'no_answer' | 'failed'
+      state: 'sent' | 'on_the_way' | 'needs_account' | 'sent_before' | 'no_answer' | 'failed'
       kobo: number
       why?: string
     }
@@ -56,40 +57,28 @@ export async function sendMoneyBack(a: {
   if (r.replayed) return { state: 'sent_before', kobo }
 
   const service = createSupabaseServiceClient()
-  const record = async (
-    outcome: 'succeeded' | 'failed' | 'unknown',
-    ref: string | null,
-    detail: string,
-  ) => {
-    const { error: e } = await service.rpc('refund_provider_outcome', {
-      p_refund: r.id,
-      p_outcome: outcome,
-      p_provider_ref: ref,
-      p_detail: detail.slice(0, 300),
-    })
-    if (e) logger.error('refund outcome not saved', { code: e.code })
-  }
-
   let outcome: RefundOutcome
   try {
     outcome = await createRefund({
+      id: r.id,
       reference: r.reference,
       amountKobo: kobo,
       note: 'Your money back from Creed.',
     })
   } catch (e) {
     if (e instanceof RefundRejected) {
-      await record('failed', null, `paystack refused: ${e.message}`)
+      await recordOutcome(r.id, 'failed', null, `paystack refused: ${e.message}`)
       return { state: 'failed', kobo, why: e.message }
     }
     logger.error('paystack did not answer a refund', { err: e instanceof Error ? e.name : 'error' })
-    await record('unknown', null, 'Paystack did not answer')
+    await recordOutcome(r.id, 'unknown', null, 'Paystack did not answer')
     return { state: 'no_answer', kobo }
   }
   if (outcome.ref)
     await service.rpc('refund_set_provider_ref', { p_refund: r.id, p_ref: outcome.ref })
   if (outcome.state === 'processed') {
-    await record(
+    await recordOutcome(
+      r.id,
       'succeeded',
       outcome.ref ?? `paystack-refund-${r.id}`,
       'paystack processed the refund',
@@ -97,8 +86,12 @@ export async function sendMoneyBack(a: {
     return { state: 'sent', kobo }
   }
   if (outcome.state === 'failed') {
-    await record('failed', null, 'paystack could not complete the refund')
+    await recordOutcome(r.id, 'failed', null, 'paystack could not complete the refund')
     return { state: 'failed', kobo }
+  }
+  if (outcome.state === 'needs_account') {
+    await recordOutcome(r.id, 'needs_account', null, 'paystack asks for the customer’s account')
+    return { state: 'needs_account', kobo }
   }
   return { state: 'on_the_way', kobo }
 }

@@ -130,7 +130,7 @@ export default async function MyRiders() {
                 The rider opens Creed, taps “Deliver with Creed” and types the code while signing
                 up.
               </li>
-              <li>They appear in your team, and only get orders from your shop.</li>
+              <li>They appear in your team and get the orders of your shop.</li>
             </ol>
             <RiderCode active={codes} />
           </Card>

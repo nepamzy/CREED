@@ -47,9 +47,13 @@ const WHY: Record<string, { title: string; text: string }> = {
     title: 'Paystack gave two different answers to a refund',
     text: 'Nothing was changed. Look at it in Paystack.',
   },
-  auto_refund_failed: {
-    title: 'Money did not go back by itself',
-    text: 'Open the order and send it back by hand.',
+  refund_failed: {
+    title: 'Money did not go back',
+    text: 'Paystack could not send it, so it is in your Paystack account again. Open the order and send it once more.',
+  },
+  refund_needs_account: {
+    title: 'Paystack does not know where to send the money',
+    text: 'This happens after a bank transfer. Ask the customer for their account number, open Refunds in Paystack, choose this refund and type it there. This line goes away by itself when the money has gone.',
   },
 }
 

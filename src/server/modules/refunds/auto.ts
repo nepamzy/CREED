@@ -2,10 +2,12 @@ import 'server-only'
 import { logger } from '@/lib/logger'
 import { paystackConfig } from '@/lib/env'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import {
   RefundRejected,
   createRefund,
   fetchRefund,
+  findRefund,
   type RefundOutcome,
 } from '@/server/modules/payments/paystack'
 
@@ -19,13 +21,14 @@ export type AutoRefundResult =
 
 type Started = {
   id: string
-  status: string
   amount_kobo: number
   reference: string
   provider_ref: string | null
   mode: string
   /** who stopped the order */
   by?: 'shop' | 'creed'
+  /** `staff`: a person sent it, and Paystack did not answer them */
+  source?: 'auto' | 'staff'
 }
 
 export async function startAutoRefund(orderId: string): Promise<AutoRefundResult> {
@@ -44,27 +47,26 @@ export async function startAutoRefund(orderId: string): Promise<AutoRefundResult
   return await settle(data as Started)
 }
 
-async function record(
+/** Writes down how a refund ended. When the customer would be left waiting, the database puts it on the administrators' list and they get an e-mail. */
+export async function recordOutcome(
   refundId: string,
-  outcome: 'succeeded' | 'failed',
+  outcome: 'succeeded' | 'failed' | 'unknown' | 'needs_account',
   ref: string | null,
   detail: string,
 ) {
-  const sb = createSupabaseServiceClient()
-  const { error } = await sb.rpc('refund_provider_outcome', {
+  const { data, error } = await createSupabaseServiceClient().rpc('refund_provider_outcome', {
     p_refund: refundId,
     p_outcome: outcome,
     p_provider_ref: ref,
-    p_detail: detail,
+    p_detail: detail.slice(0, 300),
   })
-  if (error) logger.error('auto refund outcome not saved', { code: error.code })
-}
-
-async function flag(orderId: string, reason: string, detail: string) {
-  const sb = createSupabaseServiceClient()
-  await sb
-    .from('reconciliation_flags')
-    .insert({ order_id: orderId, reason, details: { note: detail.slice(0, 200) } })
+  if (error) return logger.error('refund outcome not saved', { code: error.code })
+  const r = data as { tell?: boolean; order_id?: string }
+  if (r.tell && r.order_id)
+    notifyAdmin({
+      type: outcome === 'failed' ? 'refund_failed' : 'refund_needs_account',
+      orderId: r.order_id,
+    })
 }
 
 async function settle(r: Started): Promise<AutoRefundResult> {
@@ -73,26 +75,33 @@ async function settle(r: Started): Promise<AutoRefundResult> {
   try {
     if (r.provider_ref) outcome = await fetchRefund(r.provider_ref)
     else {
-      outcome = await createRefund({
-        reference: r.reference,
-        amountKobo: r.amount_kobo,
-        note: r.by === 'creed' ? 'Your order was stopped.' : 'The shop declined your order.',
-      })
+      const there = r.source === 'staff' ? await findRefund(r.id) : null
+      if (r.source === 'staff' && !there) {
+        // it never got there; a person decides if it is sent again
+        await recordOutcome(r.id, 'unknown', null, 'Paystack does not have this refund')
+        return 'waiting_for_paystack'
+      }
+      outcome =
+        there ??
+        (await createRefund({
+          id: r.id,
+          reference: r.reference,
+          amountKobo: r.amount_kobo,
+          note: r.by === 'creed' ? 'Your order was stopped.' : 'The shop declined your order.',
+        }))
       if (outcome.ref)
         await sb.rpc('refund_set_provider_ref', { p_refund: r.id, p_ref: outcome.ref })
     }
   } catch (e) {
     if (e instanceof RefundRejected && !r.provider_ref) {
-      await record(r.id, 'failed', null, `paystack refused: ${e.message}`)
-      const { data } = await sb.from('refunds').select('order_id').eq('id', r.id).single()
-      if (data?.order_id) await flag(data.order_id, 'auto_refund_failed', e.message)
+      await recordOutcome(r.id, 'failed', null, `paystack refused: ${e.message}`)
       return 'failed'
     }
     logger.warn('auto refund will be retried', { err: e instanceof Error ? e.name : 'error' })
     return 'waiting_for_paystack'
   }
   if (outcome.state === 'processed') {
-    await record(
+    await recordOutcome(
       r.id,
       'succeeded',
       outcome.ref ?? `paystack-refund-${r.id}`,
@@ -101,11 +110,11 @@ async function settle(r: Started): Promise<AutoRefundResult> {
     return 'refunded'
   }
   if (outcome.state === 'failed') {
-    await record(r.id, 'failed', null, 'paystack could not complete the refund')
-    const { data } = await sb.from('refunds').select('order_id').eq('id', r.id).single()
-    if (data?.order_id) await flag(data.order_id, 'auto_refund_failed', 'paystack failed')
+    await recordOutcome(r.id, 'failed', null, 'paystack could not complete the refund')
     return 'failed'
   }
+  if (outcome.state === 'needs_account')
+    await recordOutcome(r.id, 'needs_account', null, 'paystack asks for the customer’s account')
   return 'waiting_for_paystack'
 }
 
@@ -123,35 +132,36 @@ export async function settleAutoRefunds(
     started++
   }
   const open = await sb.rpc('refund_auto_unfinished', { p_limit: limit })
-  for (const r of (open.data as
-    | {
-        id: string
-        amount_kobo: number
-        reference: string
-        provider_ref: string | null
-        mode: string
-        by?: 'shop' | 'creed'
-      }[]
-    | null) ?? []) {
-    await settle({ ...r, status: 'processing' })
+  for (const r of (open.data as Started[] | null) ?? []) {
+    await settle(r)
     checked++
   }
   return { started, checked }
 }
 
-/** Used by the Paystack webhook: a refund event for a payment reference. */
+/** What Paystack tells us by itself about a refund. */
 export async function applyRefundEvent(a: {
+  /** the payment */
   reference: string
-  outcome: 'succeeded' | 'failed'
-  providerRef: string | null
+  /** the refund's number: ours, when it was sent from here and Paystack repeats it */
+  refundReference: string
+  /** Paystack's own id of the refund, when it says it */
+  refundId: string
+  amountKobo: number | null
+  outcome: 'succeeded' | 'failed' | 'needs_account'
 }): Promise<'applied' | 'unknown'> {
-  const sb = createSupabaseServiceClient()
-  const found = await sb.rpc('refund_find_processing', { p_reference: a.reference, p_amount: null })
+  const ours = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(a.refundReference)
+  const found = await createSupabaseServiceClient().rpc('refund_find_processing', {
+    p_reference: a.reference,
+    p_amount: a.amountKobo,
+    p_own: ours ? a.refundReference : null,
+  })
+  if (found.error) throw new Error(`refund_find_processing ${found.error.code}`)
   if (!found.data) return 'unknown'
-  await record(
+  await recordOutcome(
     found.data as string,
     a.outcome,
-    a.outcome === 'succeeded' ? (a.providerRef ?? `paystack-refund-${found.data}`) : null,
+    a.refundId ? `paystack-refund-${a.refundId}` : null,
     `paystack event: ${a.outcome}`,
   )
   return 'applied'

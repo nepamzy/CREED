@@ -53,7 +53,8 @@ export async function savePromoAction(_p: ActionState, fd: FormData): Promise<Ac
     p_first_order_only: p.firstOrderOnly,
     p_active: true,
   })
-  if (error) return dbFailed(error, 'We could not make the code. Try again.')
+  if (error)
+    return dbFailed(error, 'We could not make the code. Try again.', { code_taken: 'code' })
   shopChanged()
   return done(`${p.code} works now. Tell your customers.`)
 }

@@ -32,6 +32,7 @@ export type AdminAlertEvent =
   | { type: 'contact_message' }
   | { type: 'payout_failed'; count: number }
   | { type: 'split_refused'; reason: string }
+  | { type: 'refund_failed' | 'refund_needs_account'; orderId: string }
   | { type: 'subaccount_created'; shopName: string }
 
 export type AdminAlertConfig = { apiKey: string; to: string; from: string; fromName: string }
@@ -144,6 +145,26 @@ export function buildAdminAlert(
         'If this keeps happening, check that the shop’s Paystack sub-account is verified and its bank details are right.',
       )
       link = '/admin/shop-pay'
+      break
+    case 'refund_failed':
+      subject = '[Creed] Money did not go back to a customer'
+      lines.push(
+        'Paystack could not send a refund, so the money is in your Paystack account again. The customer is still waiting for it.',
+        'Open Payments and refunds, choose the order and send the money once more.',
+      )
+      link = '/admin/payments'
+      break
+    case 'refund_needs_account':
+      subject = '[Creed] Paystack needs a customer’s account number'
+      lines.push(
+        'A customer paid by bank transfer, and Paystack does not know where to send the money back.',
+        'Ask the customer for their account number. Then open Refunds in Paystack, choose this refund and type it there.',
+      )
+      external = {
+        label: 'Open Refunds in Paystack',
+        url: 'https://dashboard.paystack.com/#/refunds',
+      }
+      link = '/admin/payments'
       break
     case 'split_refused':
       subject = '[Creed] Paystack refused a shop split'

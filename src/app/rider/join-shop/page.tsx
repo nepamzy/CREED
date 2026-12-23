@@ -6,7 +6,7 @@ import { EmptyState, ErrorState } from '@/components/ui/states'
 import { showPhone } from '@/lib/phone'
 import { getMyRider } from '@/server/modules/riders/queries'
 
-export const metadata: Metadata = { title: 'Ride for one shop' }
+export const metadata: Metadata = { title: 'Ride for a shop' }
 
 export default async function JoinShop() {
   const me = await getMyRider()
@@ -19,9 +19,9 @@ export default async function JoinShop() {
       <PageHeader
         breadcrumbs={[
           { label: 'My details', href: '/rider/profile' },
-          { label: 'Ride for one shop' },
+          { label: 'Ride for a shop' },
         ]}
-        title="Ride for one shop"
+        title="Ride for a shop"
       />
       {me.shop ? (
         <EmptyState
@@ -35,7 +35,7 @@ export default async function JoinShop() {
         <>
           <p className="mb-5 text-lg text-muted">
             {me.in_pool
-              ? 'With a shop’s code you ride only for that shop, and the shop pays you. You no longer get deliveries from the other shops on Creed.'
+              ? 'With a shop’s code you also get that shop’s own deliveries, and the shop pays you for those. Everything you get from Creed stays as it is.'
               : 'With a shop’s code you see its deliveries, and the shop pays you.'}
           </p>
           <Card>

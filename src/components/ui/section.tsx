@@ -15,11 +15,12 @@ export function Section({
   actions?: ReactNode
   children: ReactNode
   className?: string
+  /** Its name in an address, so a link can lead here: /vendor/promote#codes. */
   id?: string
 }) {
   const hid = id ? `${id}-h` : undefined
   return (
-    <section aria-labelledby={hid} className={cn('mb-8', className)}>
+    <section id={id} aria-labelledby={hid} className={cn('mb-8', className)}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id={hid} className="text-xl font-bold sm:text-2xl">

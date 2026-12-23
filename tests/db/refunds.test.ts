@@ -336,6 +336,59 @@ describe('when Paystack is unsure, or says two different things', () => {
     })
   })
 
+  it('an event of Paystack settles exactly the refund it is about, also when one payment has two', async () => {
+    await withTx(async (c) => {
+      const o = await paidOrder(c)
+      const fin = await staff(c, 'finance_admin')
+      const small = await sendBack(c, fin, o.order, { amount: 20_000 })
+      const big = await sendBack(c, fin, o.order, { amount: 30_000 })
+      expect(small.reference).toBe(big.reference)
+      const find = async (amount: number | null, own: string | null) =>
+        (
+          await c.query(`select public.refund_find_processing($1,$2,$3) r`, [
+            small.reference,
+            amount,
+            own,
+          ])
+        ).rows[0].r
+      expect(await find(null, big.id.toUpperCase())).toBe(big.id)
+      expect(await find(30_000, null)).toBe(big.id)
+      expect(await find(20_000, null)).toBe(small.id)
+      expect(await find(null, small.id)).toBe(small.id)
+      expect(await find(null, '00000000-0000-4000-8000-000000000000')).toBeNull()
+      expect(await find(12_345, null)).toBeNull() // sent by hand in Paystack, not from here
+      // Paystack did not answer; when it does, nobody has to look any more
+      await paystackSays(c, big.id, 'unknown')
+      const waiting = async () =>
+        (
+          await c.query(
+            `select count(*)::int n from public.reconciliation_flags where order_id=$1 and resolved_at is null`,
+            [o.order],
+          )
+        ).rows[0].n
+      expect(await waiting()).toBe(1)
+      await paystackSays(c, big.id, 'succeeded', null) // an event may come without a number of its own
+      expect((await refundRow(c, big.id)).provider_refund_ref).toBe(`paystack-refund-${big.id}`)
+      // ... and Paystack's answer with its own number a moment later. That is the same good news, not a conflict.
+      expect(await paystackSays(c, big.id, 'succeeded', 'paystack-refund-4711')).toMatchObject({
+        ok: true,
+        replayed: true,
+      })
+      expect((await refundRow(c, big.id)).provider_refund_ref).toBe('paystack-refund-4711')
+      expect(await paystackSays(c, big.id, 'succeeded', `paystack-refund-${big.id}`)).toMatchObject(
+        {
+          replayed: true,
+        },
+      )
+      expect(await waiting()).toBe(0)
+      // another refund at Paystack for the same thing would be money sent twice: a person has to look
+      expect(await paystackSays(c, big.id, 'succeeded', 'paystack-refund-4712')).toMatchObject({
+        conflict: true,
+      })
+      expect(await find(null, big.id)).toBeNull()
+    })
+  })
+
   it('only the app itself passes on what Paystack says, and one Paystack refund belongs to one refund', async () => {
     await withTx(async (c) => {
       const a = await paidOrder(c)

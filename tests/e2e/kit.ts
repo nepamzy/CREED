@@ -1,10 +1,12 @@
 import { createCipheriv, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import {
   devices,
   expect,
   test as base,
+  type Browser,
   type BrowserContext,
   type Locator,
   type Page,
@@ -13,6 +15,7 @@ import { createClient } from '@supabase/supabase-js'
 import * as OTPAuth from 'otpauth'
 import pg from 'pg'
 import { PNG } from 'pngjs'
+import QRCode from 'qrcode'
 import { letters } from '../random'
 
 /** What every story needs: people, shops and riders in the LOCAL database, and phones that report every error. */
@@ -268,12 +271,53 @@ export async function order(
   }
   return { id: id as string, number: number as string }
 }
+/** Takes a paid order from the shelf to the customer's door, the way the three of them would. */
+export async function toTheDoor(o: { id: string }, s: Shop, carrier: Person) {
+  const as = (who: Person, call: string, ...args: unknown[]) =>
+    asPerson(who.id, `select public.${call} r`, args)
+  await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
+  await as(carrier, 'rider_go_active()')
+  const a = await as(carrier, 'rider_accept_order($1)', o.id)
+  const t = await as(carrier, 'rider_issue_handover_token($1)', a.assignment_id)
+  await as(s.owner, 'vendor_confirm_rider_pickup($1,$2)', o.id, t.token)
+  await as(carrier, 'rider_start_route($1)', a.assignment_id)
+  await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
+}
 export const statusOf = async (id: string) =>
   (await one(`select status from public.orders where id=$1`, [id])).status as string
 
 // ---- phones and computers -----------------------------------------------------------------------------------------
 
-type Look = { desk?: boolean; width?: number; at?: { lat: number; lng: number }; start?: string }
+type Look = {
+  desk?: boolean
+  width?: number
+  at?: { lat: number; lng: number }
+  start?: string
+  /** the text of a QR code that the camera of this phone looks at */
+  camera?: string
+}
+/** A film of a QR code. Chromium plays it in place of a real camera. */
+function film(text: string, path: string) {
+  const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' })
+  const side = 480
+  const cell = Math.floor((side - 80) / modules.size)
+  const edge = Math.floor((side - cell * modules.size) / 2)
+  const light = Buffer.alloc(side * side, 235)
+  for (let y = 0; y < cell * modules.size; y++)
+    for (let x = 0; x < cell * modules.size; x++)
+      if (modules.get(Math.floor(y / cell), Math.floor(x / cell)))
+        light[(y + edge) * side + x + edge] = 16
+  const frame = Buffer.concat([Buffer.from('FRAME\n'), light, Buffer.alloc((side * side) / 2, 128)])
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(
+    path,
+    Buffer.concat([
+      Buffer.from(`YUV4MPEG2 W${side} H${side} F5:1 Ip A1:1 C420jpeg\n`),
+      ...Array<Buffer>(5).fill(frame),
+    ]),
+  )
+  return path
+}
 /** Things a browser complains about that are not the app's fault: map tiles and the hosting's counter are not reachable here. */
 const FOREIGN = /ERR_TUNNEL|ERR_NAME|ERR_CONNECTION|ERR_BLOCKED|tile|arcgis|_vercel|insights/i
 
@@ -281,12 +325,25 @@ export const test = base.extend<{
   /** A phone (or `desk`) of somebody, already signed in. The test fails when a page on it reports an error. */
   open: (who?: Person | null, look?: Look) => Promise<Page>
 }>({
-  open: async ({ browser }, run, info) => {
+  open: async ({ browser, playwright }, run, info) => {
     const contexts: BrowserContext[] = []
+    const own: Browser[] = []
     const pages: [string, Page][] = []
     const errors: string[] = []
     await run(async (who = null, look = {}) => {
-      const context = await browser.newContext({
+      if (look.camera)
+        own.push(
+          await playwright.chromium.launch({
+            ...info.project.use.launchOptions,
+            args: [
+              '--use-fake-ui-for-media-stream',
+              '--use-fake-device-for-media-stream',
+              `--use-file-for-fake-video-capture=${film(look.camera, info.outputPath('film.y4m'))}`,
+            ],
+          }),
+        )
+      const context = await (look.camera ? own.at(-1)! : browser).newContext({
+        baseURL: info.project.use.baseURL,
         ...(look.desk
           ? { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 900 } }
           : { ...devices['Pixel 5'], viewport: { width: look.width ?? 390, height: 800 } }),
@@ -322,6 +379,7 @@ export const test = base.extend<{
         await p.screenshot({ path, fullPage: true, timeout: 5000 }).catch(() => {})
       }
     await Promise.all(contexts.map((c) => c.close()))
+    await Promise.all(own.map((b) => b.close()))
     expect(errors, 'errors in the browser').toEqual([])
   },
 })
@@ -373,8 +431,8 @@ export async function mailedCode(to: string) {
   return code
 }
 
-/** The part all three doors share: who you are, your birthday, a password, and the code from your mail. */
-export async function signUp(page: Page, name: string, button: string) {
+/** The part all three doors share: who you are, your birthday and a password. It ends where the code from the mail is asked. */
+export async function askAccount(page: Page, name: string, button: string) {
   const email = `${name.split(' ')[0]!.toLowerCase()}-${tag()}${tag()}@example.test`
   const box = (label: string) => page.getByLabel(label, { exact: true })
   await box('Your name').fill(name)
@@ -387,6 +445,12 @@ export async function signUp(page: Page, name: string, button: string) {
   await page.locator('input[name=agree]').check()
   await page.getByRole('button', { name: button }).click()
   await page.getByTestId('email-code').waitFor()
+  return email
+}
+
+/** The whole door, with the code from the mail. */
+export async function signUp(page: Page, name: string, button: string) {
+  const email = await askAccount(page, name, button)
   const from = page.url()
   await page
     .locator('input[name=code]')
@@ -413,6 +477,11 @@ export async function looksRight(page: Page, label: string) {
       `${label}: easy to use for everybody`,
     )
     .toEqual([])
+  const twice = await page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[id]')].map((e) => e.id)
+    return ids.filter((id, i) => ids.indexOf(id) !== i)
+  })
+  expect.soft(twice, `${label}: a name used twice on the page`).toEqual([])
   const wide = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   )

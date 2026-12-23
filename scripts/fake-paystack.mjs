@@ -11,6 +11,7 @@ const SECRET = process.env.PAYSTACK_SECRET_KEY ?? 'sk_test_local_fake_key_for_de
 const HOOK = process.env.APP_WEBHOOK_URL ?? 'http://127.0.0.1:3000/api/webhooks/paystack'
 const txns = new Map()
 const refunds = new Map()
+const refused = new Set()
 let seq = 4000 + Math.floor(Math.random() * 900000000)
 
 const json = (res, code, body) => {
@@ -114,14 +115,33 @@ createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/refund') {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })
       const b = JSON.parse(await readBody(req))
-      const mode = process.env.FAKE_REFUND_MODE ?? 'processed'
+      // test rules: an amount that ends in 666 naira is refused the first time, and one that ends in 777 waits for the customer's account
+      const end = Math.floor(b.amount / 100) % 1000
+      if (end === 666 && !refused.has(b.transaction)) {
+        refused.add(b.transaction)
+        return json(res, 400, { status: false, message: 'Your balance is not enough' })
+      }
+      // one that ends in 888 never gets an answer
+      if (end === 888) return json(res, 503, { status: false, message: 'Try again later' })
+      if ([...refunds.values()].some((r) => r.reference && r.reference === b.reference))
+        return json(res, 409, {
+          status: false,
+          message: `A refund with reference ${b.reference} already exists`,
+        })
+      const mode = end === 777 ? 'needs-attention' : (process.env.FAKE_REFUND_MODE ?? 'processed')
       if (mode === 'rejected' || (!txns.has(b.transaction) && !b.transaction))
         return json(res, 400, {
           status: false,
           message: 'Transaction has already been fully reversed',
         })
       const id = ++seq
-      refunds.set(String(id), { id, transaction: b.transaction, amount: b.amount, status: mode })
+      refunds.set(String(id), {
+        id,
+        reference: b.reference,
+        transaction: b.transaction,
+        amount: b.amount,
+        status: mode,
+      })
       return json(res, 200, {
         status: true,
         message: 'Refund has been queued for processing',
@@ -133,11 +153,19 @@ createServer(async (req, res) => {
         },
       })
     }
+    if (req.method === 'GET' && url.pathname === '/refund') {
+      if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })
+      const data = [...refunds.values()].filter(
+        (r) => r.reference === url.searchParams.get('reference'),
+      )
+      return json(res, 200, { status: true, message: 'Refunds retrieved', data })
+    }
     if (req.method === 'GET' && url.pathname.startsWith('/refund/')) {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })
       const r = refunds.get(url.pathname.split('/')[2])
       if (!r) return json(res, 404, { status: false, message: 'Refund not found' })
-      return json(res, 200, { status: true, data: { id: r.id, status: 'processed' } })
+      const still = r.status === 'needs-attention' ? r.status : 'processed'
+      return json(res, 200, { status: true, data: { id: r.id, status: still } })
     }
     if (req.method === 'GET' && url.pathname === '/bank') {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })

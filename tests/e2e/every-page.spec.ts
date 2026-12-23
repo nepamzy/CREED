@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { ADMIN_NAV, RIDER_NAV, VENDOR_NAV } from '../../src/components/shells/nav-config'
 import { expect, looksRight, test, town } from './kit'
@@ -89,3 +90,30 @@ for (const [name, { who, stops }] of Object.entries(WALKS))
       const p = await open(who(t), { desk, width: 360 })
       await walk(p, stops(t), !desk)
     })
+
+test('a link to a part of a page finds that part', async ({ open }) => {
+  const t = await town()
+  const links = execSync(
+    `grep -rhoE "/[a-z/-]+#[a-z_-]+" src --include=*.ts --include=*.tsx | sort -u`,
+  )
+    .toString()
+    .split('\n')
+    .filter(Boolean)
+  expect(links.length).toBeGreaterThan(15)
+  const people = { admin: t.boss, vendor: t.s.owner, rider: t.bike, visitor: null }
+  const whose = (link: string) => {
+    const area = link.split('/')[1]!
+    return area in people ? (area as keyof typeof people) : 'visitor'
+  }
+  await Promise.all(
+    Object.entries(people).map(async ([name, who]) => {
+      const p = await open(who)
+      for (const link of links.filter((l) => whose(l) === name)) {
+        await p.goto(link)
+        const part = p.locator(`[id="${link.split('#')[1]}"]`)
+        await expect.soft(part, link).toHaveCount(1)
+        await expect.soft(part, `${link}: in sight`).toBeInViewport()
+      }
+    }),
+  )
+})

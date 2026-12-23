@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
 import { RefundRejected, createRefund, refundState } from './paystack'
 
+const OURS = '5f0c8a1e-7d1b-4c55-9f0e-2f4f0a1b2c3d'
+
 describe('refundState', () => {
-  it('folds Paystack words into processed, failed and pending', () => {
+  it('folds Paystack words into processed, failed, waiting for an account, and pending', () => {
     expect(refundState('processed')).toBe('processed')
     expect(refundState('failed')).toBe('failed')
-    for (const w of ['pending', 'processing', 'needs-attention', undefined, 'new-word'])
+    expect(refundState('needs-attention')).toBe('needs_account')
+    for (const w of ['pending', 'processing', undefined, 'new-word'])
       expect(refundState(w)).toBe('pending')
   })
 })
@@ -26,6 +29,7 @@ describe('createRefund', () => {
   it('asks Paystack for the payment reference and exact amount, and returns its refund id', async () => {
     const f = reply(200, { status: true, data: { id: 991, status: 'pending' } })
     const r = await createRefund({
+      id: OURS,
       reference: 'CRG-REF-1',
       amountKobo: 300000,
       note: 'The shop declined your order.',
@@ -36,24 +40,53 @@ describe('createRefund', () => {
     expect(JSON.parse(String(init.body))).toMatchObject({
       transaction: 'CRG-REF-1',
       amount: 300000,
+      reference: OURS, // Paystack takes a number only once
     })
+  })
+  it('when an answer got lost, the same refund is found again instead of paid twice', async () => {
+    const f = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        Response.json({ status: false, message: 'already exists' }, { status: 409 }),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ status: true, data: [{ id: 7, status: 'processed' }] }),
+      )
+    const ask = { id: OURS, reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }
+    expect(await createRefund(ask)).toEqual({ state: 'processed', ref: 'paystack-refund-7' })
+    expect(String(f.mock.calls[1]![0])).toMatch(new RegExp(`/refund\\?reference=${OURS}$`))
+    // no answer at all, but Paystack has it
+    f.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(
+      Response.json({ status: true, data: [{ id: 8, status: 'pending' }] }),
+    )
+    expect(await createRefund(ask)).toEqual({ state: 'pending', ref: 'paystack-refund-8' })
+    // no answer, and nothing there: it is asked again later
+    f.mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(
+      Response.json({ status: true, data: [] }),
+    )
+    const e = await createRefund(ask).catch((x) => x)
+    expect(e).toBeInstanceOf(Error)
+    expect(e).not.toBeInstanceOf(RefundRejected)
   })
   it('a processed refund is reported as processed', async () => {
     reply(200, { status: true, data: { id: 5, status: 'processed' } })
-    expect((await createRefund({ reference: 'CRG-REF-1', amountKobo: 100, note: 'x' })).state).toBe(
-      'processed',
-    )
+    expect(
+      (await createRefund({ id: OURS, reference: 'CRG-REF-1', amountKobo: 100, note: 'x' })).state,
+    ).toBe('processed')
   })
   it('a 4xx answer is a refusal (do not retry); a 5xx answer is a plain error (retry later)', async () => {
     reply(400, { status: false, message: 'Transaction has already been fully reversed' })
     await expect(
-      createRefund({ reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }),
+      createRefund({ id: OURS, reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }),
     ).rejects.toBeInstanceOf(RefundRejected)
-    reply(503, { status: false })
-    const e = await createRefund({ reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }).catch(
-      (x) => x,
-    )
-    expect(e).toBeInstanceOf(Error)
-    expect(e).not.toBeInstanceOf(RefundRejected)
+    for (const later of [503, 429]) {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        Response.json({ status: false }, { status: later }),
+      )
+      const ask = { id: OURS, reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }
+      const e = await createRefund(ask).catch((x) => x)
+      expect(e).toBeInstanceOf(Error)
+      expect(e, String(later)).not.toBeInstanceOf(RefundRejected)
+    }
   })
 })

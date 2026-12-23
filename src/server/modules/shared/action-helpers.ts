@@ -20,9 +20,16 @@ export const failed = (error: string, field?: string): ActionState => ({
   error,
   ...(field ? { field } : {}),
 })
-export const dbFailed = (e: DbError, fallback?: string): ActionState => ({
-  error: friendlyDbError(e, fallback),
-})
+/** `fields` says which box on the form an answer of the database is about, so that box is marked: `{ code_taken: 'code' }`. */
+export const dbFailed = (
+  e: DbError,
+  fallback?: string,
+  fields: Record<string, string> = {},
+): ActionState =>
+  failed(
+    friendlyDbError(e, fallback),
+    Object.entries(fields).find(([code]) => e?.message?.startsWith(code))?.[1],
+  )
 
 /**
  * First gate of every server action: the same central access decision as the page guards.

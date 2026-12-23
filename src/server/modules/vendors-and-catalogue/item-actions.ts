@@ -133,7 +133,10 @@ export async function setDealAction(_p: ActionState, fd: FormData): Promise<Acti
     p_starts: null,
     p_ends: dealEnd(days).toISOString(),
   })
-  if (error) return dbFailed(error, 'We could not start the deal. Try again.')
+  if (error)
+    return dbFailed(error, 'We could not start the deal. Try again.', {
+      deal_too_small: 'dealPrice',
+    })
   shopChanged()
   return done('The deal is on. It shows on the deals page now.')
 }

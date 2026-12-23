@@ -71,7 +71,7 @@ export async function saveAddress(fd: FormData): Promise<{ id: string } | { erro
     p_area: area,
     p_spot: known ? spot : null,
     p_street: street,
-    p_landmark: text(fd, 'landmark', 160) || null,
+    p_landmark: text(fd, 'landmark', 120) || null,
     p_receiver_name: text(fd, 'receiverName', 80) || null,
     p_receiver_phone_cipher: phone ? encryptField(phone) : null,
     p_lat: lat !== null && lng !== null ? lat : null,

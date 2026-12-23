@@ -189,26 +189,33 @@ export async function deactivateSubaccount(code: string): Promise<void> {
 }
 
 // ---- refunds (return a customer's payment) -------------------------------------------------------------------------------
+const refundRow = z
+  .object({ id: z.union([z.number(), z.string()]).optional(), status: z.string().optional() })
+  .passthrough()
 const refundEnvelope = z.object({
   status: z.boolean(),
   message: z.string().optional(),
-  data: z
-    .object({ id: z.union([z.number(), z.string()]).optional(), status: z.string().optional() })
-    .passthrough()
-    .nullish(),
+  data: z.union([refundRow, z.array(refundRow)]).nullish(),
 })
-export type RefundOutcome = { state: 'processed' | 'pending' | 'failed'; ref: string | null }
+export type RefundOutcome = {
+  /** `needs_account`: after a bank transfer Paystack may not know where to send the money until a person types the account there */
+  state: 'processed' | 'pending' | 'failed' | 'needs_account'
+  ref: string | null
+}
 /** Paystack said no (a 4xx answer): retrying the same call will not help. */
 export class RefundRejected extends Error {}
+/** Paystack has a refund with this number already. That is not a no. */
+class RefundExists extends RefundRejected {}
 
 export function refundState(s: unknown): RefundOutcome['state'] {
   const v = typeof s === 'string' ? s.toLowerCase() : ''
   if (v === 'processed') return 'processed'
   if (v === 'failed') return 'failed'
-  return 'pending' // pending, processing, needs-attention: wait for the webhook / the next check
+  if (v === 'needs-attention') return 'needs_account'
+  return 'pending' // pending, processing: wait for the webhook / the next check
 }
 
-async function refundCall(path: string, method: 'GET' | 'POST', json?: unknown) {
+async function refundCall(path: string, method: 'GET' | 'POST', json?: unknown, wait = 15_000) {
   const cfg = paystackConfig()
   if (!cfg) throw new PaymentsUnavailable('Paystack is not configured')
   const res = await fetch(cfg.baseUrl + path, {
@@ -218,39 +225,68 @@ async function refundCall(path: string, method: 'GET' | 'POST', json?: unknown) 
       ...(json ? { 'Content-Type': 'application/json' } : {}),
     },
     body: json ? JSON.stringify(json) : undefined,
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(wait),
     cache: 'no-store',
   })
   const parsed = refundEnvelope.safeParse(await res.json().catch(() => null))
   const body = parsed.success ? parsed.data : null
-  if (res.status >= 400 && res.status < 500)
+  if (res.status === 409) throw new RefundExists('This refund is there already')
+  // 408 and 429 only mean "not now"
+  if (res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status))
     throw new RefundRejected((body?.message ?? `Paystack answered ${res.status}`).slice(0, 200))
   if (!res.ok || !body?.status) throw new Error(`Paystack responded ${res.status}`)
   return body
 }
 
-/** Ask Paystack to return `amountKobo` of the payment with this reference to the customer. */
+const outcomeOf = (row: z.infer<typeof refundRow> | null | undefined): RefundOutcome => ({
+  state: refundState(row?.status),
+  ref: row?.id !== undefined && row.id !== null ? `paystack-refund-${row.id}` : null,
+})
+const rowOf = (data: z.infer<typeof refundEnvelope>['data']) =>
+  Array.isArray(data) ? data[0] : data
+
+/**
+ * Asks Paystack to send `amountKobo` of the payment with this reference back to the customer. `id` is our own number of the refund.
+ * Paystack takes a number only once, so asking again after an answer got lost never sends the money twice.
+ */
 export async function createRefund(a: {
+  id: string
   reference: string
   amountKobo: number
   note: string
 }): Promise<RefundOutcome> {
-  const body = await refundCall('/refund', 'POST', {
-    transaction: a.reference,
-    amount: a.amountKobo,
-    customer_note: a.note.slice(0, 200),
-    merchant_note: 'Creed automatic refund',
-  })
-  const id = body.data?.id
-  return {
-    state: refundState(body.data?.status),
-    ref: id !== undefined && id !== null ? `paystack-refund-${id}` : null,
+  try {
+    const body = await refundCall('/refund', 'POST', {
+      transaction: a.reference,
+      amount: a.amountKobo,
+      reference: a.id,
+      customer_note: a.note.slice(0, 200),
+      merchant_note: 'Sent from Creed',
+    })
+    return outcomeOf(rowOf(body.data))
+  } catch (e) {
+    if (e instanceof RefundRejected && !(e instanceof RefundExists)) throw e
+    const there = await findRefund(a.id).catch(() => null)
+    if (there) return there
+    throw e instanceof RefundExists ? new Error('Paystack did not show the refund') : e
   }
+}
+
+/** The refund with our own number, or null when Paystack never got it. */
+export async function findRefund(id: string): Promise<RefundOutcome | null> {
+  const body = await refundCall(
+    `/refund?reference=${encodeURIComponent(id)}`,
+    'GET',
+    undefined,
+    8_000,
+  )
+  const row = rowOf(body.data)
+  return row ? outcomeOf(row) : null
 }
 
 /** What Paystack says about a refund we asked for earlier (by the id it gave us). */
 export async function fetchRefund(providerRef: string): Promise<RefundOutcome> {
   const id = providerRef.replace(/^paystack-refund-/, '')
   const body = await refundCall(`/refund/${encodeURIComponent(id)}`, 'GET')
-  return { state: refundState(body.data?.status), ref: providerRef }
+  return { state: refundState(rowOf(body.data)?.status), ref: providerRef }
 }

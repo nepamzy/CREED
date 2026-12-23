@@ -37,9 +37,10 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: commonHeaders },
-      // site pictures, the logo and ready-made item photos never change under the same name: keep them in the browser and on the network
+      // site pictures, the logo and ready-made item photos never change under the same name: keep them in the browser and on the network.
+      // Only files IN these folders ("+"): /categories itself is a page, and a page belongs to the person who asked for it.
       {
-        source: '/:folder(catalogue|categories|brand|icons|fonts)/:file*',
+        source: '/:folder(catalogue|categories|brand|icons|fonts)/:file+',
         headers: [
           {
             key: 'Cache-Control',

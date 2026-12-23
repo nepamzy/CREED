@@ -103,7 +103,7 @@ export const sendBack = (c: PoolClient, fin: string, order: string, o: Back = {}
 export const paystackSays = (
   c: PoolClient,
   refund: string,
-  o: 'succeeded' | 'failed' | 'unknown',
+  o: 'succeeded' | 'failed' | 'unknown' | 'needs_account',
   ref: string | null = `RF-${refund.slice(0, 8)}`,
 ) =>
   svc(

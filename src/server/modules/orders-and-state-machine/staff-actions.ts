@@ -74,6 +74,10 @@ export async function sendMoneyBackAction(_p: ActionState, fd: FormData): Promis
     return failed(
       `Paystack did not answer, so we do not know if ${formatNaira(r.kobo)} left. Look at Refunds in your Paystack account, then record what you see under the refund on this page.`,
     )
+  if (r.state === 'needs_account')
+    return failed(
+      `Paystack does not know where to send ${formatNaira(r.kobo)}. Ask the customer for their account number, open Refunds in Paystack, choose this refund and type it there.`,
+    )
   if (r.state === 'sent_before') return done('This was sent already. It was not sent twice.')
   notifyAdmin({ type: 'refund_requested', orderId, by: 'finance' })
   return done(

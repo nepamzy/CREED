@@ -33,19 +33,25 @@ export async function POST(req: Request) {
   }
   const ev = body as { event?: unknown }
   if (typeof ev.event === 'string' && ev.event.startsWith('refund.')) {
-    const d = (
-      ev as { data?: { transaction_reference?: unknown; refund_reference?: unknown; id?: unknown } }
-    ).data
-    const reference = typeof d?.transaction_reference === 'string' ? d.transaction_reference : ''
+    const d = (ev as { data?: Record<string, unknown> | null }).data
+    const word = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '')
+    const reference = word(d?.transaction_reference)
     const outcome =
-      ev.event === 'refund.processed' ? 'succeeded' : ev.event === 'refund.failed' ? 'failed' : null
+      ev.event === 'refund.processed'
+        ? 'succeeded'
+        : ev.event === 'refund.failed'
+          ? 'failed'
+          : ev.event === 'refund.needs-attention'
+            ? 'needs_account'
+            : null
     if (reference && outcome) {
-      const id = d?.refund_reference ?? d?.id
       try {
         await applyRefundEvent({
           reference,
+          refundReference: word(d?.refund_reference),
+          refundId: word(d?.id),
+          amountKobo: /^\d+$/.test(word(d?.amount)) ? Number(d?.amount) : null,
           outcome,
-          providerRef: id !== undefined && id !== null ? `paystack-refund-${String(id)}` : null,
         })
       } catch (e) {
         logger.error('refund webhook failed', { err: String(e).slice(0, 120) })

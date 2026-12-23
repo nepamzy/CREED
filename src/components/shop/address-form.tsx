@@ -107,7 +107,7 @@ export function AddressForm({
           <Input
             label="Landmark (optional)"
             name="landmark"
-            maxLength={160}
+            maxLength={120}
             defaultValue={address?.landmark ?? ''}
             placeholder="Behind the filling station"
           />

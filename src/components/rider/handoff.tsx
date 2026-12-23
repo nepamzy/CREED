@@ -21,6 +21,7 @@ export function Handoff({ orderId, receiver }: { orderId: string; receiver: stri
   const [signed, setSigned] = useState(false)
   const [qr, setQr] = useState<QrOpen | null>(null)
   const [token, setToken] = useState('')
+  const [other, setOther] = useState(false)
   const [pending, start] = useTransition()
   const box = useRef<HTMLElement>(null)
   const scanBox = useRef<HTMLDivElement>(null)
@@ -31,6 +32,7 @@ export function Handoff({ orderId, receiver }: { orderId: string; receiver: stri
   const onScanned = useCallback(
     (payload: string) => {
       const [scannedOrder = '', code = ''] = payload.split('.')
+      setOther(scannedOrder !== orderId.toLowerCase())
       if (scannedOrder !== orderId.toLowerCase()) return
       setTimeout(() => {
         flushSync(() => setToken(code))
@@ -86,6 +88,9 @@ export function Handoff({ orderId, receiver }: { orderId: string; receiver: stri
             prefix={DELIVERY_QR_PREFIX}
             label="Scan the customer’s code"
           />
+          {other && (
+            <FormNote error="This code belongs to another order. Ask the customer to open the right one." />
+          )}
           <ActionForm
             announce
             action={riderScanDeliveryAction}

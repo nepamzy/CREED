@@ -50,6 +50,7 @@ jobs:
       - run: pnpm test:e2e
       - run: |
           rm -rf .next/cache/fetch-cache
+          pnpm db:reset
           pnpm demo
           pnpm test:e2e every-page
       - if: failure()

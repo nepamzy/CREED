@@ -1008,15 +1008,19 @@ CREATE FUNCTION app_private.refund_outcome_core(p_refund uuid, p_outcome text, p
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path TO ''
     AS $$
-declare v_r public.refunds%rowtype; v_received bigint; v_paid bigint;
+declare v_r public.refunds%rowtype; v_received bigint; v_paid bigint; v_tell boolean;
 begin
-  if p_outcome not in ('succeeded', 'failed', 'unknown') then raise exception 'invalid outcome' using errcode = '22023'; end if;
+  if p_outcome not in ('succeeded', 'failed', 'unknown', 'needs_account') then raise exception 'invalid outcome' using errcode = '22023'; end if;
   select * into v_r from public.refunds where id = p_refund for update;
   if not found then raise exception 'unknown refund' using errcode = 'P0002'; end if;
   perform app_private.lock_order_row(v_r.order_id);
   if v_r.status in ('succeeded', 'failed') then
-    if (p_outcome = 'succeeded' and v_r.status = 'succeeded' and (p_ref is null or p_ref = v_r.provider_refund_ref))
-       or (p_outcome = 'failed' and v_r.status = 'failed') or p_outcome = 'unknown' then
+    -- the news may come first and Paystack's own number of the refund a moment later
+    if p_outcome = 'succeeded' and v_r.status = 'succeeded' and p_ref is not null and v_r.provider_refund_ref = 'paystack-refund-' || p_refund then
+      update public.refunds set provider_refund_ref = btrim(p_ref) where id = p_refund returning * into v_r;
+    end if;
+    if (p_outcome = 'succeeded' and v_r.status = 'succeeded' and (p_ref is null or p_ref in (v_r.provider_refund_ref, 'paystack-refund-' || p_refund)))
+       or (p_outcome = 'failed' and v_r.status = 'failed') or p_outcome in ('unknown', 'needs_account') then
       return jsonb_build_object('ok', true, 'replayed', true, 'status', v_r.status);
     end if;
     insert into public.reconciliation_flags (order_id, reason, details)
@@ -1033,17 +1037,45 @@ begin
     perform app_private.refund_log(p_refund, p_actor, 'outcome_unknown', v_r.status, 'reconciliation_required', p_detail);
     return jsonb_build_object('ok', true, 'status', 'reconciliation_required');
   end if;
+  -- whatever the answer is: the questions about this refund that stand on the administrators' list are answered with it
+  if p_outcome in ('succeeded', 'failed') then
+    update public.reconciliation_flags f set resolved_at = now(), resolved_by = p_actor, resolution_note = 'Paystack answered: ' || p_outcome
+     where f.order_id = v_r.order_id and f.resolved_at is null and f.details ->> 'refund' = p_refund::text
+       and (f.reason = 'refund_needs_account' or (f.reason = 'refund_outcome_unknown' and p_actor is null));
+  end if;
   if p_outcome = 'failed' then
     update public.refunds set status = 'failed', outcome_at = now(), outcome_detail = left(p_detail, 300) where id = p_refund;
     perform app_private.refund_log(p_refund, p_actor, 'failed', v_r.status, 'failed', p_detail);
-    return jsonb_build_object('ok', true, 'status', 'failed');
+    -- somebody has to know, because the customer still waits for this money. A person who sees the answer on the screen needs no second message.
+    v_tell := p_actor is null and (v_r.source = 'auto' or v_r.provider_refund_ref is not null);
+    if v_tell then
+      insert into public.reconciliation_flags (order_id, reason, details)
+        values (v_r.order_id, 'refund_failed', jsonb_build_object('refund', p_refund, 'amount_kobo', v_r.amount_kobo, 'why', left(p_detail, 200)));
+    end if;
+    return jsonb_build_object('ok', true, 'status', 'failed', 'tell', v_tell, 'order_id', v_r.order_id);
   end if;
+  -- After a bank transfer Paystack may not know where to send the money. The refund goes on as soon as a person types the account in Paystack.
+  if p_outcome = 'needs_account' then
+    v_tell := not exists (select 1 from public.reconciliation_flags f
+                           where f.reason = 'refund_needs_account' and f.resolved_at is null and f.details ->> 'refund' = p_refund::text);
+    if v_tell then
+      insert into public.reconciliation_flags (order_id, reason, details)
+        values (v_r.order_id, 'refund_needs_account', jsonb_build_object('refund', p_refund, 'amount_kobo', v_r.amount_kobo));
+      perform app_private.refund_log(p_refund, p_actor, 'needs_account', v_r.status, v_r.status, p_detail);
+    end if;
+    return jsonb_build_object('ok', true, 'status', v_r.status, 'tell', v_tell, 'order_id', v_r.order_id);
+  end if;
+  if p_actor is null then p_ref := coalesce(v_r.provider_refund_ref, nullif(btrim(p_ref), ''), 'paystack-refund-' || p_refund); end if;
   if p_ref is null or char_length(btrim(p_ref)) < 3 then raise exception 'provider_reference_required' using errcode = '22023'; end if;
   update public.refunds set status = 'succeeded', provider_refund_ref = btrim(p_ref), outcome_at = now(), outcome_detail = left(p_detail, 300)
    where id = p_refund;
   insert into public.ledger_entries (order_id, transaction_id, entry_type, amount_kobo, refund_id)
     values (v_r.order_id, v_r.transaction_id, 'refund_paid', v_r.amount_kobo, p_refund);
   perform app_private.refund_log(p_refund, p_actor, 'succeeded', v_r.status, 'succeeded', 'provider ref ' || btrim(p_ref) || ' (' || v_r.provider_mode || ')');
+  -- money that could not go back before has gone now
+  update public.reconciliation_flags f set resolved_at = now(), resolved_by = p_actor, resolution_note = 'The money went back'
+   where f.order_id = v_r.order_id and f.resolved_at is null and f.reason = 'refund_failed'
+     and (f.details ->> 'amount_kobo')::bigint <= v_r.amount_kobo;
   -- the order shows the money position, but only for orders that finished their journey (never forces other states)
   v_received := app_private.order_received(v_r.order_id);
   select coalesce(sum(amount_kobo), 0) into v_paid from public.ledger_entries where order_id = v_r.order_id and entry_type = 'refund_paid';
@@ -4626,14 +4658,15 @@ begin
     jsonb_build_object('refund', p_refund, 'amount_kobo', v_r.amount_kobo));
 end $$;
 
--- function: refund_find_processing(text, bigint)
-CREATE FUNCTION public.refund_find_processing(p_reference text, p_amount bigint) RETURNS uuid
+-- function: refund_find_processing(text, bigint, text)
+CREATE FUNCTION public.refund_find_processing(p_reference text, p_amount bigint, p_own text DEFAULT NULL::text) RETURNS uuid
     LANGUAGE sql SECURITY DEFINER
     SET search_path TO ''
     AS $$
+  -- p_own: our own number of the refund, which Paystack repeats. One payment can pay for several orders, so the payment alone is not enough.
   select r.id from public.refunds r join public.payment_transactions t on t.id = r.transaction_id
    where t.reference = p_reference and r.status in ('processing', 'reconciliation_required')
-     and (p_amount is null or r.amount_kobo = p_amount)
+     and case when p_own is not null then r.id::text = lower(p_own) else p_amount is null or r.amount_kobo = p_amount end
    order by r.created_at limit 1
 $$;
 
@@ -7484,7 +7517,7 @@ CREATE TABLE public.reconciliation_flags (
     resolved_at timestamp with time zone,
     resolved_by uuid,
     resolution_note text,
-    CONSTRAINT reconciliation_flags_reason_check CHECK ((reason = ANY (ARRAY['amount_mismatch'::text, 'late_payment'::text, 'duplicate_payment'::text, 'unknown_reference'::text, 'vendor_rejected_paid_order'::text, 'refund_outcome_unknown'::text, 'refund_outcome_conflict'::text])))
+    CONSTRAINT reconciliation_flags_reason_check CHECK ((reason = ANY (ARRAY['amount_mismatch'::text, 'late_payment'::text, 'duplicate_payment'::text, 'unknown_reference'::text, 'vendor_rejected_paid_order'::text, 'refund_outcome_unknown'::text, 'refund_outcome_conflict'::text, 'refund_failed'::text, 'refund_needs_account'::text])))
 );
 
 -- table: refund_events
@@ -10130,8 +10163,8 @@ REVOKE ALL ON FUNCTION public.refund_decide(p_refund uuid, p_decision text, p_re
 GRANT ALL ON FUNCTION public.refund_decide(p_refund uuid, p_decision text, p_reason text) TO authenticated;
 GRANT ALL ON FUNCTION public.refund_decide(p_refund uuid, p_decision text, p_reason text) TO service_role;
 
-REVOKE ALL ON FUNCTION public.refund_find_processing(p_reference text, p_amount bigint) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.refund_find_processing(p_reference text, p_amount bigint) TO service_role;
+REVOKE ALL ON FUNCTION public.refund_find_processing(p_reference text, p_amount bigint, p_own text) FROM PUBLIC;
+GRANT ALL ON FUNCTION public.refund_find_processing(p_reference text, p_amount bigint, p_own text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.refund_provider_outcome(p_refund uuid, p_outcome text, p_provider_ref text, p_detail text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.refund_provider_outcome(p_refund uuid, p_outcome text, p_provider_ref text, p_detail text) TO service_role;
