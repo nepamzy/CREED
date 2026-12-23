@@ -80,7 +80,7 @@ export default async function ShopHelp() {
     <>
       <PageHeader title="Help for shops" />
       <Section title="From order to money" id="steps">
-        <ol className="grid gap-4 sm:grid-cols-2">
+        <ol className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {STEPS.map(([title, body], i) => (
             <li key={title} className="rounded-[1.35rem] border border-line bg-card p-5">
               <span className="display grid size-9 place-items-center rounded-full bg-cuke-400 font-extrabold">

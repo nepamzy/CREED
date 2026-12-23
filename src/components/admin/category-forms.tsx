@@ -15,7 +15,7 @@ export function CategoryForm({ category }: { category?: AdminCategory }) {
     >
       {category && <input type="hidden" name="id" value={category.id} />}
       {category && <input type="hidden" name="slug" value={category.slug} />}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Name"
           name="name"

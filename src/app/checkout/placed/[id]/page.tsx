@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { z } from 'zod'
 import { ActionForm } from '@/components/forms/action-form'
+import { AppOffer } from '@/components/shells/app-offer'
 import { Bill } from '@/components/shop/bill'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
@@ -10,6 +11,7 @@ import { mockPaymentsAllowed, paystackConfig, paystackIsLive } from '@/lib/env'
 import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { mockPayCheckoutAction } from '@/server/modules/cart-and-checkout/actions'
+import { pushConfig } from '@/server/modules/engagement/push'
 import { confirmPaymentAction, payCheckoutAction } from '@/server/modules/payments/actions'
 
 export const metadata: Metadata = { title: 'Order placed', robots: { index: false } }
@@ -186,7 +188,8 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
               </li>
             ))}
           </ol>
-          <div className="mt-7 grid gap-3 sm:grid-cols-2">
+          <AppOffer inPage to="customer" publicKey={pushConfig()?.publicKey ?? null} />
+          <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <ButtonLink href={one ? `/orders/${s.orders[0]!.id}` : '/orders'} size="lg">
               {one ? 'Follow my order' : 'Follow my orders'}
             </ButtonLink>

@@ -26,7 +26,7 @@ describe('two-step sign-in is optional except for staff', () => {
       const admin = await createUser(c, 'admin', { mfa: false })
       await giveRole(c, admin, 'platform_admin')
       // get_notification_preferences needs the second step to be satisfied (is_aal2) and nothing else
-      const ok = async (who: ReturnType<typeof AAL1>) => {
+      const ok = async (who: ReturnType<typeof AAL1> | null) => {
         try {
           await c.query('savepoint s')
           await as(c, who, () => c.query('select public.get_notification_preferences()'))

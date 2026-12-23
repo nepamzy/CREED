@@ -1,63 +1,42 @@
 import { existsSync } from 'node:fs'
-import { defineConfig, devices } from '@playwright/test'
+import { defineConfig } from '@playwright/test'
 
-// Cloud sandbox ships a pre-installed Chromium; elsewhere Playwright's own browser is used.
-const candidates = [
-  process.env.PLAYWRIGHT_CHROMIUM_PATH,
-  '/opt/pw-browsers/chromium-1194/chrome-linux/chrome',
-]
-const chromiumPath = candidates.find((p): p is string => Boolean(p) && existsSync(p as string))
+// A cloud session has Chromium already; elsewhere Playwright's own browser is used.
+const ready = [process.env.PLAYWRIGHT_CHROMIUM_PATH, '/opt/pw-browsers/chromium'].find(
+  (p): p is string => Boolean(p) && existsSync(p as string),
+)
 
+// The stories make their own people, shops and orders, so they can run side by side and on a database with or without
+// sample data. Each story chooses its own screens (see `open` in tests/e2e/kit.ts): most of Creed is used on a phone.
 export default defineConfig({
   testDir: 'tests/e2e',
-  fullyParallel: false,
-  workers: 1,
-  // Several journeys sign in 3 to 5 roles and walk many screens; CI runners are slower than a developer machine, and two
-  // different long tests exceeded the 30 s default on otherwise identical commits. Individual expectations keep their own short timeouts.
-  // On CI the whole run has taken from 40 to 66 minutes depending on the runner, so one slow test passing 90 s there is a slow
-  // runner, not a wrong answer: CI gets more room, a developer machine keeps the stricter limit.
-  timeout: process.env.CI ? 150_000 : 90_000,
+  fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
+  timeout: 90_000,
   retries: 0,
   reporter: [['list']],
-  // A click or fill waits for its element until the whole test times out, so one stuck step hides which step it was. 20 s per
-  // action makes a stuck step fail with its own name and what it was waiting for, in the CI log.
+  expect: { timeout: 15_000 },
   use: {
     baseURL: 'http://127.0.0.1:3000',
     trace: 'retain-on-failure',
-    actionTimeout: 20_000,
-    navigationTimeout: 45_000,
+    // a stuck step fails with its own name instead of using up the time of the whole story
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
+    launchOptions: ready ? { executablePath: ready } : {},
   },
-  projects: [
-    {
-      name: 'mobile-360',
-      use: {
-        ...devices['Pixel 5'],
-        viewport: { width: 360, height: 740 },
-        launchOptions: chromiumPath ? { executablePath: chromiumPath } : {},
-      },
-    },
-    {
-      name: 'desktop',
-      use: {
-        ...devices['Desktop Chrome'],
-        launchOptions: chromiumPath ? { executablePath: chromiumPath } : {},
-      },
-    },
-  ],
   webServer: [
     {
       command: 'pnpm build && pnpm start -H 127.0.0.1 -p 3000',
       url: 'http://127.0.0.1:3000/',
       reuseExistingServer: true,
-      timeout: 240000,
+      timeout: 240_000,
     },
     {
-      // Local stand-in for Paystack test mode (signs webhooks with the same test secret the app uses)
+      // a stand-in for Paystack: it signs its messages with the same test key the app checks
       command: 'node --env-file=.env.local scripts/fake-paystack.mjs',
       url: 'http://127.0.0.1:3002/health',
       reuseExistingServer: true,
-      timeout: 30000,
-      ignoreHTTPSErrors: true,
+      timeout: 30_000,
     },
   ],
 })

@@ -146,7 +146,7 @@ export default async function RiderHome() {
               title={jobs.length === 1 ? 'Your delivery' : `Your ${jobs.length} deliveries`}
               id="mine"
             >
-              <div className="grid items-start gap-5 xl:grid-cols-2">
+              <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
                 {jobs.map((a, i) => (
                   <JobCard key={a.assignment_id} a={a} first={i === 0} />
                 ))}
@@ -169,7 +169,7 @@ export default async function RiderHome() {
                 </EmptyState>
               ) : (
                 jobs.length < MOST && (
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {offers.map((o) => (
                       <OfferCard key={o.order_id} o={o} />
                     ))}

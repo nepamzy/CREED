@@ -207,7 +207,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <OrderTrail stage={stage} fulfilment={order.fulfilment} className="mt-7 max-w-2xl" />
       )}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-10">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0 space-y-6">
           {declined && (
             <p
@@ -355,7 +355,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
           {delivery && RIDING.includes(order.status) && (
             <Panel id="tracking" title="Your rider">
-              <OrderTracking orderId={order.id} mapKey={mapKey} />
+              <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
               <div className="mt-4">
                 <ShareLocation orderId={order.id} />
               </div>

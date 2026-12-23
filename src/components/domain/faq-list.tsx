@@ -21,7 +21,7 @@ export function FaqList({ groups }: { groups: QuestionGroup[] }) {
     .filter((g) => g.items.length > 0)
   const found = shown.reduce((n, g) => n + g.items.length, 0)
   return (
-    <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[17rem_1fr]">
+    <div className="grid grid-cols-1 items-start gap-x-14 gap-y-8 lg:grid-cols-[17rem_1fr]">
       <div className="lg:sticky lg:top-28">
         <label
           htmlFor="faq-q"

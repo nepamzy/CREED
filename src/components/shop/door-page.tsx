@@ -27,7 +27,7 @@ export function DoorHero({
           tone === 'shop' ? 'bg-vendor-900' : 'bg-rider-900',
         )}
       />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-9 px-4 pt-8 text-white md:grid-cols-[1.2fr_1fr] md:px-8 md:pb-16 md:pt-14 lg:gap-16">
+      <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-9 px-4 pt-8 text-white md:grid-cols-[1.2fr_1fr] md:px-8 md:pb-16 md:pt-14 lg:gap-16">
         <div>
           <h1
             id="door-h"
@@ -59,7 +59,7 @@ export function DoorFacts({
       <h2 id="facts-h" className="text-xl font-bold leading-tight sm:text-[1.65rem]">
         {title}
       </h2>
-      <ul className="mt-6 grid gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-6 grid grid-cols-1 gap-x-10 gap-y-7 sm:grid-cols-2 lg:grid-cols-3">
         {facts.map((f) => (
           <li key={f.name} className="flex gap-4">
             <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-cuke-400">
@@ -90,7 +90,7 @@ export function DoorForm({
     <section
       id="start"
       aria-labelledby="start-h"
-      className="grid scroll-mt-24 items-start gap-x-14 gap-y-12 lg:grid-cols-[1.35fr_1fr]"
+      className="grid grid-cols-1 scroll-mt-24 items-start gap-x-14 gap-y-12 lg:grid-cols-[1.35fr_1fr]"
     >
       <div className="min-w-0">
         <h2 id="start-h" className="mb-6 text-xl font-bold leading-tight sm:text-[1.65rem]">

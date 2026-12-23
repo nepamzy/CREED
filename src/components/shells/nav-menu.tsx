@@ -9,7 +9,10 @@ export function NavMenu({ title, items }: { title: string; items: NavItem[] }) {
   return (
     <>
       <PageHeader title={title} />
-      <nav aria-label={title} className="grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <nav
+        aria-label={title}
+        className="grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-3"
+      >
         {groups.map((g) => (
           <ul
             key={g ?? ''}

@@ -186,7 +186,7 @@ export function CheckoutForm({
         : null
 
   return (
-    <div className="grid gap-10 lg:grid-cols-[1fr_24rem] lg:items-start">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_24rem] lg:items-start">
       <div className="space-y-7">
         {wantsDelivery && (
           <Block title="Deliver to">
@@ -313,7 +313,7 @@ export function CheckoutForm({
                 </ul>
                 <fieldset>
                   <legend className="sr-only">How do you want to get it?</legend>
-                  <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     <Choice
                       name={`fulfilment-${g.vendor_id}`}
                       value="delivery"
@@ -401,7 +401,7 @@ export function CheckoutForm({
             {doorPossible ? (
               <fieldset>
                 <legend className="sr-only">How do you want to pay?</legend>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <Choice
                     name="payment"
                     value="door"

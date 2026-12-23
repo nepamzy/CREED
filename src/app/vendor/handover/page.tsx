@@ -11,7 +11,7 @@ import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
 import { listOrders } from '@/server/modules/orders-and-state-machine/queries'
-import { listPendingRiderPickups } from '@/server/modules/riders/queries'
+import { listPendingRiderPickups, riderOnTheWay } from '@/server/modules/riders/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Handover' }
@@ -33,6 +33,7 @@ export default async function Handover({
         listPendingRiderPickups(),
       ])
     : [[], []]
+  const places = await Promise.all(riders.map((r) => riderOnTheWay(r.order_id)))
   return (
     <>
       <AutoRefresh everySeconds={5} />
@@ -58,8 +59,8 @@ export default async function Handover({
       )}
       {riders.length > 0 && (
         <Section title="Riders" id="riders">
-          <div className="grid items-start gap-5 xl:grid-cols-2">
-            {riders.map((p) => (
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+            {riders.map((p, i) => (
               <Card key={p.order_id} id={`order-${p.order_id}`} className="scroll-mt-20 space-y-4">
                 <div>
                   <h3 className="text-lg font-bold">{p.rider_name}</h3>
@@ -68,7 +69,11 @@ export default async function Handover({
                     Give it to nobody else.
                   </p>
                 </div>
-                <ShopRiderMap orderId={p.order_id} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+                <ShopRiderMap
+                  orderId={p.order_id}
+                  first={places[i] ?? null}
+                  mapKey={process.env.ARCGIS_API_KEY ?? null}
+                />
                 <RiderPickupCard orderId={p.order_id} />
               </Card>
             ))}
@@ -78,7 +83,7 @@ export default async function Handover({
       {customers.length > 0 && (
         <Section title="Customers" id="customers">
           {customers.length > 1 && <FindByCode />}
-          <div className="grid items-start gap-5 xl:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>

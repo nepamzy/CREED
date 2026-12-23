@@ -124,7 +124,7 @@ export default async function CartPage({
     <>
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
       {note}
-      <div className="grid gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
         <div className="space-y-6">
           {cart.groups.map((g) => (
             <section

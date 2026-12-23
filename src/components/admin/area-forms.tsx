@@ -70,7 +70,7 @@ export function AreaForm({
     >
       {area && <input type="hidden" name="id" value={area.id} />}
       {area && <input type="hidden" name="sort" value={area.sort_order} />}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Name of the area"
           name="name"
@@ -212,7 +212,7 @@ export function SpotForm({
     >
       {spot && <input type="hidden" name="id" value={spot.id} />}
       {spot && <input type="hidden" name="sort" value={spot.sort_order} />}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Name of the place"
           name="label"

@@ -85,7 +85,7 @@ export async function mkRider(
   return { id, shift }
 }
 
-export const rider = (id: string): Principal => AAL2(id)
+export const rider = (id: string) => AAL2(id)
 
 export const callJson = async (
   c: PoolClient,

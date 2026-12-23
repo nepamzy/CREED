@@ -26,7 +26,7 @@ export function TodayPanel({
       aria-label="Your sales"
       className="on-dark zig-bottom rounded-t-[1.75rem] bg-brand-900 px-5 pb-11 pt-6 text-white sm:px-8 sm:pt-8"
     >
-      <div className="grid gap-x-10 gap-y-6 md:grid-cols-2 md:items-end">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2 md:items-end">
         <div aria-live="polite">
           <p className="text-lg font-semibold text-brand-100">
             {at === last ? 'Sold today' : `Sold on ${day.label}`}

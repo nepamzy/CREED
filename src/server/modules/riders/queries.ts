@@ -1,7 +1,9 @@
 import 'server-only'
 import { cache } from 'react'
+import type { RiderMap } from '@/components/domain/shop-rider-map'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
 export type MyRider = {
   full_name: string
@@ -197,4 +199,26 @@ export async function getMyBank(): Promise<RiderBank> {
   const sb = await createSupabaseServerClient()
   const { data } = await sb.rpc('my_rider_bank_details')
   return (data as RiderBank | null) ?? { set: false }
+}
+
+/** Has this person asked to ride with Creed, without being a rider yet? */
+export async function waitsAsRider(): Promise<boolean> {
+  const who = await loadPrincipal()
+  if (!who.authenticated || who.roles.includes('rider')) return false
+  const { data } = await (
+    await createSupabaseServerClient()
+  )
+    .from('rider_applications')
+    .select('id')
+    .eq('applicant_id', who.userId!)
+    .in('status', ['pending', 'rejected'])
+    .limit(1)
+  return Boolean(data?.length)
+}
+
+/** Where the rider is who comes to collect this order, for the shop. The database checks that the order is theirs. */
+export async function riderOnTheWay(orderId: string): Promise<RiderMap | null> {
+  const sb = await createSupabaseServerClient()
+  const { data, error } = await sb.rpc('vendor_rider_map', { p_order: orderId })
+  return error ? null : (data as RiderMap)
 }

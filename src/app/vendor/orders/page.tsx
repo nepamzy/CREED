@@ -131,7 +131,7 @@ export default async function ShopOrders({
               <h2 id={`g-${g.id}`} className="mb-3 text-xl font-bold">
                 {g.title} <span className="nums text-muted">{g.rows.length}</span>
               </h2>
-              <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
                 {g.rows.map(card)}
               </div>
             </section>
@@ -139,7 +139,7 @@ export default async function ShopOrders({
         </div>
       ) : (
         <>
-          <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
             {rows.map(card)}
           </div>
           <Pager

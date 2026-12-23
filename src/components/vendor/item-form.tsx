@@ -153,7 +153,7 @@ export function ItemForm({
           placeholder="Atamfa, 6 yards, blue and gold"
           error={at('name')}
         />
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Input
             label="Price (₦)"
             name="price"
@@ -467,7 +467,7 @@ export function ItemForm({
             ))}
           </div>
         </ChoiceGroup>
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Input
             label="Heading in your shop (optional)"
             name="section"

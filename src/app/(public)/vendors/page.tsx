@@ -92,7 +92,7 @@ export default async function ShopsPage({
           </EmptyState>
         ) : (
           <>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {page.items.map((s) => (
                 <li key={s.id}>
                   <ShopTile s={s} />

@@ -44,7 +44,7 @@ export default async function LegalDocument({ params }: Props) {
         {doc.title}
       </h1>
       <p className="mt-2 text-muted">Last changed on {doc.updated}</p>
-      <div className="mt-7 grid items-start gap-x-14 gap-y-8 lg:grid-cols-[1fr_17rem]">
+      <div className="mt-7 grid grid-cols-1 items-start gap-x-14 gap-y-8 lg:grid-cols-[1fr_17rem]">
         <article className="min-w-0 max-w-[70ch]">
           <p className="mb-8 rounded-[1.35rem] bg-cuke-100 px-6 py-5 text-[1.1rem] leading-relaxed">
             <b className="block">In short</b>

@@ -58,7 +58,7 @@ export function CaseDecision({ caseId, items }: { caseId: string; items: ItemBal
     <ActionForm action={caseDecideAction} submitLabel="Send this answer" announce>
       <input type="hidden" name="caseId" value={caseId} />
       <ChoiceGroup legend="What happens now?">
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {choices.map(([k, title, text]) => (
             <ChoiceCard
               key={k}

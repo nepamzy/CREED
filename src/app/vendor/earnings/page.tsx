@@ -47,7 +47,7 @@ export default async function Earnings() {
     <>
       <OpenFromAddress />
       <PageHeader title="Earnings" />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <section
           aria-labelledby="due-h"
           className="zig-bottom rounded-t-[1.75rem] bg-cuke-400 px-5 pb-11 pt-6 sm:px-8 sm:pt-8"
@@ -58,7 +58,7 @@ export default async function Earnings() {
           <p className="display nums mt-1 text-[clamp(2.5rem,10.5vw,4rem)] font-extrabold leading-none tracking-tight">
             {formatNaira(m.balance_kobo)}
           </p>
-          <dl className="mt-6 grid gap-x-8 gap-y-3 border-t border-ink/25 pt-4 sm:grid-cols-2">
+          <dl className="mt-6 grid grid-cols-1 gap-x-8 gap-y-3 border-t border-ink/25 pt-4 sm:grid-cols-2">
             <div>
               <dt>On the way</dt>
               <dd className="nums text-lg font-bold">{formatNaira(m.pending.due_kobo)}</dd>

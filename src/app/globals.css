@@ -216,7 +216,9 @@ input[type='search']::-webkit-search-cancel-button {
 }
 
 /* ---- A row that slides sideways on phones */
+/* `relative`: text only for screen readers inside a row stays in the row; without it that text makes the whole page wider. */
 .slide-row {
+  position: relative;
   display: grid;
   grid-auto-flow: column;
   overflow-x: auto;

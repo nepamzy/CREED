@@ -59,7 +59,7 @@ export function PromoForm({ owner }: { owner: 'shop' | 'creed' }) {
           ))}
         </div>
       </ChoiceGroup>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
         {kind === 'percent' && (
           <Input
             label="How many percent off?"

@@ -122,7 +122,7 @@ export default async function ProductPageView({ params, searchParams }: Props) {
             ]}
           />
         </div>
-        <div className="grid gap-x-12 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-x-12 md:grid-cols-2">
           <div className="relative md:sticky md:top-34 md:self-start">
             <Gallery id={p.id} name={p.name} shots={shots} />
             <div className="absolute inset-x-3 top-3 flex justify-between md:hidden">

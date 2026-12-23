@@ -5,7 +5,7 @@ import { Logo } from '@/components/ui/logo'
 /** The frame around signing in and opening an account: the form, and on wide screens the Creed promise beside it. */
 export function AuthFrame({ children }: { children: ReactNode }) {
   return (
-    <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    <div className="grid grid-cols-1 min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <aside className="on-dark relative hidden overflow-hidden text-white lg:block">
         <div aria-hidden="true" className="zig-right absolute inset-0 bg-brand-700" />
         <div className="sticky top-0 flex h-dvh max-h-[60rem] flex-col px-12 pb-0 pt-10 xl:px-16">

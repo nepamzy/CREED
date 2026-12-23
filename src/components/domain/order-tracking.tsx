@@ -1,4 +1,5 @@
 'use client'
+import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/ui/icons'
 import { LiveMap, type MapPin } from './live-map'
@@ -36,8 +37,21 @@ const WHY: Record<string, string> = {
 }
 const ago = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`)
 
-/** Your rider on the map. Asks this site every ten seconds; the database only answers the person who placed the order. */
-export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
+/**
+ * Your rider on the map. Asks this site every ten seconds; the database only answers the person who placed the order. The moment the
+ * rider is at the door the whole page is read again, so that “Pay” and the signature are there before the rider asks.
+ */
+export function OrderTracking({
+  orderId,
+  arrived,
+  mapKey,
+}: {
+  orderId: string
+  /** What the page around it already shows. */
+  arrived: boolean
+  mapKey?: string | null
+}) {
+  const router = useRouter()
   const [t, setT] = useState<Tracking | null>(null)
   const [err, setErr] = useState(false)
   useEffect(() => {
@@ -50,6 +64,7 @@ export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: s
         if (stop) return
         setT(next)
         setErr(false)
+        if (next.tracking && next.arrival_detected && !arrived) router.refresh()
       } catch {
         if (!stop) setErr(true)
       }
@@ -60,7 +75,7 @@ export function OrderTracking({ orderId, mapKey }: { orderId: string; mapKey?: s
       stop = true
       clearInterval(id)
     }
-  }, [orderId])
+  }, [orderId, arrived, router])
 
   const pins: MapPin[] = []
   if (t?.tracking)

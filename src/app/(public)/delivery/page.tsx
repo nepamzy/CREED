@@ -132,7 +132,7 @@ export default async function Delivery() {
               {areas.length} parts of Kaduna{f && `, up to ${f.delivery_max_km} km from the shop`}.
               If yours is not here, pick the nearest one and put the pin where you are.
             </p>
-            <div className="mt-6 grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mt-6 grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
               {zones.map((z) => (
                 <div key={z}>
                   <h3 className="border-b-2 border-ink pb-1.5 font-sans font-bold">{z}</h3>

@@ -1,6 +1,7 @@
 'use client'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
 import { BrandMark } from '@/components/ui/logo'
 import { Sheet } from '@/components/ui/sheet'
@@ -55,12 +56,25 @@ function look(): string {
     .join('')
 }
 const nothing = () => () => undefined
+/** Pages for looking around: the only ones where the card floats over the page. It must never lie on “Pay” or “Accept”. */
+const BROWSING = /^\/((products|categories|deals|vendors(\/[^/]+)?|orders|account)\/?)?$/
+/** Where a shop, a rider or the team begins the day. */
+const WORK_START = /^\/(vendor|vendor\/orders|rider|admin)$/
 
 /**
- * One small card at the bottom of the page: turn on alerts, or keep Creed on the phone like an app. It never covers a page where
- * someone is paying, never moves the page, and stays away for a week once closed.
+ * One small card: turn on alerts, or keep Creed on the phone like an app. Shoppers see it floating while they look around; at work,
+ * and after an order, it is a part of the page. It stays away for a week once closed.
  */
-export function AppOffer({ publicKey, to }: { publicKey: string | null; to: OfferTo }) {
+export function AppOffer({
+  publicKey,
+  to,
+  inPage = false,
+}: {
+  publicKey: string | null
+  to: OfferTo
+  /** For a page that has a place for it, such as “Your order is in”. */
+  inPage?: boolean
+}) {
   const path = usePathname()
   const push = usePush(publicKey)
   const here = useSyncExternalStore(nothing, look, () => '')
@@ -70,9 +84,9 @@ export function AppOffer({ publicKey, to }: { publicKey: string | null; to: Offe
   const [steps, setSteps] = useState(false)
 
   useEffect(() => {
-    const t = setTimeout(() => setReady(true), WAIT[to])
+    const t = setTimeout(() => setReady(true), inPage ? 0 : WAIT[to])
     return () => clearTimeout(t)
-  }, [to])
+  }, [to, inPage])
   useEffect(() => {
     const onPrompt = (e: Event) => {
       e.preventDefault()
@@ -98,7 +112,9 @@ export function AppOffer({ publicKey, to }: { publicKey: string | null; to: Offe
     (push.phase === 'off' || push.phase === 'working')
   const canInstall = !installed && !installAway && !closed.includes('install') && (phone || prompt)
   const offer: Offer | null = canAlert ? 'alerts' : canInstall ? 'install' : null
-  if (!ready || !here || !offer || /^\/(cart|checkout|confirm)(\/|$)/.test(path)) return null
+  const atWork = to === 'shop' || to === 'rider' || to === 'admin'
+  const place = inPage || (atWork ? WORK_START : BROWSING).test(path)
+  if (!ready || !here || !offer || !place) return null
 
   const close = () => {
     try {
@@ -125,7 +141,12 @@ export function AppOffer({ publicKey, to }: { publicKey: string | null; to: Offe
       <aside
         aria-label={title}
         data-testid="app-offer"
-        className="app-offer fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-md rounded-[1.4rem] bg-plum-900 p-3 text-white shadow-[var(--shadow-pop)] md:bottom-5 md:left-auto md:right-5 md:mx-0 md:w-96"
+        className={cn(
+          'app-offer rounded-[1.4rem] bg-plum-900 p-3 text-white',
+          atWork || inPage
+            ? 'mt-5 sm:max-w-xl'
+            : 'fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-md shadow-[var(--shadow-pop)] md:bottom-5 md:left-auto md:right-5 md:mx-0 md:w-96',
+        )}
       >
         <div className="flex items-start gap-3">
           {offer === 'alerts' ? (

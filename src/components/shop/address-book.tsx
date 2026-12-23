@@ -36,7 +36,7 @@ export function AddressBook({
         </EmptyState>
       ) : (
         <>
-          <ul className="mb-5 grid gap-3 md:grid-cols-2">
+          <ul className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-2">
             {addresses.map((a) => (
               <li key={a.id} className="rounded-[1.35rem] border border-line p-5">
                 <div className="flex items-start gap-3">

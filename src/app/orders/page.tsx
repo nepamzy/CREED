@@ -51,7 +51,7 @@ function OrderCard({
       <span
         className={cn(
           'grid size-20 shrink-0 overflow-hidden rounded-2xl bg-neutral-100 sm:size-24',
-          shown.length > 1 && 'grid-cols-2 gap-0.5',
+          shown.length > 1 ? 'grid-cols-2 gap-0.5' : 'grid-cols-1',
         )}
       >
         {shown.map((i, n) => (
@@ -163,7 +163,7 @@ export default async function OrdersPage({
           {view === 'active' ? 'Nothing is on its way right now.' : 'Nothing here yet.'}
         </p>
       ) : (
-        <ul className="grid gap-3 lg:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           {orders.map((o) => (
             <li key={o.id} className="min-w-0">
               <OrderCard o={o} items={items.get(o.id) ?? []} photos={photos} />

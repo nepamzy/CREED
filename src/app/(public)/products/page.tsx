@@ -103,13 +103,16 @@ export default async function ProductsPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-10 lg:grid-cols-[15rem_1fr]">
+      <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-[15rem_1fr]">
         <aside aria-label="Filters" className="hidden lg:block">
           <FilterForm key={JSON.stringify(f)} f={f} />
         </aside>
         <div className="min-w-0">
           {shops && shops.items.length > 0 && (
-            <ul aria-label="Shops with this name" className="mb-6 grid gap-2.5 sm:grid-cols-2">
+            <ul
+              aria-label="Shops with this name"
+              className="mb-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+            >
               {shops.items.map((s) => (
                 <li key={s.id}>
                   <Link

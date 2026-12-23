@@ -15,7 +15,7 @@ export function LinkTabs({
   label: string
 }) {
   return (
-    <nav aria-label={label} className="-mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+    <nav aria-label={label} className="relative -mx-4 mb-5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
       <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap">
         {tabs.map((t) => (
           <li key={t.key}>

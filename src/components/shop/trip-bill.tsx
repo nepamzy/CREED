@@ -25,7 +25,7 @@ function useTrip({ areas, from, to }: Omit<Trip, 'prices'>, labels: [string, str
   return {
     metres: roadMetres(at(a), at(b)),
     picks: (
-      <div className="mt-4 grid gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-3">
         <AreaSelect
           areas={areas}
           label={labels[0]}

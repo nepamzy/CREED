@@ -276,8 +276,8 @@ export async function fixPricing(c: Q, o: { delivery?: number } = {}) {
   await setSetting(c, 'ordering_open', true)
 }
 
-export const AAL2 = (id: string): Principal => ({ id, aal: 'aal2' })
-export const AAL1 = (id: string): Principal => ({ id, aal: 'aal1' })
+export const AAL2 = (id: string): NonNullable<Principal> => ({ id, aal: 'aal2' })
+export const AAL1 = (id: string): NonNullable<Principal> => ({ id, aal: 'aal1' })
 
 export async function addToCart(
   c: PoolClient,

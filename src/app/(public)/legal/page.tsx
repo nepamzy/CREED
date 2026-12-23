@@ -23,7 +23,7 @@ export default function LegalIndex() {
             <li key={d.slug}>
               <Link
                 href={`/legal/${d.slug}`}
-                className="group grid items-start gap-x-10 gap-y-1 py-5 md:grid-cols-[17rem_1fr_auto]"
+                className="group grid grid-cols-1 items-start gap-x-10 gap-y-1 py-5 md:grid-cols-[17rem_1fr_auto]"
               >
                 <span className="text-[1.05rem] font-bold group-hover:text-brand-700 group-hover:underline">
                   {d.title}

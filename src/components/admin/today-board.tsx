@@ -19,7 +19,7 @@ export function TodayBoard({ days, goal }: { days: Day[]; goal: Goal | null }) {
       aria-label="Sales of Creed"
       className="on-dark zig-bottom rounded-t-[1.75rem] bg-plum-900 px-5 pb-12 pt-6 text-white sm:px-8 sm:pt-8"
     >
-      <div className="grid gap-x-10 gap-y-6 md:grid-cols-2 md:items-end">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-6 md:grid-cols-2 md:items-end">
         <div aria-live="polite">
           <p className="text-lg font-semibold text-plum-text">
             {at === last ? (money ? 'Sold today' : 'Today') : day.label}

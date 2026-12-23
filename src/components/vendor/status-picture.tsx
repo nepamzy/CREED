@@ -62,7 +62,7 @@ export function StatusPicture({
     toast('Picture saved. Post it on your Status.', 'success')
   }
   return (
-    <div className="grid items-start gap-6 sm:grid-cols-[15rem_1fr]">
+    <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-[15rem_1fr]">
       <canvas
         ref={canvas}
         role="img"

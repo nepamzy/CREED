@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { LiveMap, type MapPin } from './live-map'
 
-type RiderMap =
+export type RiderMap =
   | { active: false }
   | {
       active: true
@@ -11,15 +11,32 @@ type RiderMap =
       shop: { lat: number; lng: number } | null
     }
 
-/** For the shop, while a rider is on the way to collect: both on one map. */
-export function ShopRiderMap({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
-  const [m, setM] = useState<RiderMap | null>(null)
+/**
+ * For the shop, while a rider is on the way to collect: both on one map. The first position comes with the page and the last one
+ * stays when the phone goes quiet, so the map does not come and go above the box the rider signs in.
+ */
+export function ShopRiderMap({
+  orderId,
+  first,
+  mapKey,
+}: {
+  orderId: string
+  first: RiderMap | null
+  mapKey?: string | null
+}) {
+  const [m, setM] = useState<RiderMap | null>(first)
   useEffect(() => {
     let stop = false
     const load = async () => {
       try {
         const r = await fetch(`/api/vendor/orders/${orderId}/rider-map`, { cache: 'no-store' })
-        if (r.ok && !stop) setM((await r.json()) as RiderMap)
+        if (!r.ok || stop) return
+        const now = (await r.json()) as RiderMap
+        setM((last) =>
+          now.active && !now.rider && last?.active && last.rider
+            ? { ...last, rider: { ...last.rider, stale: true } }
+            : now,
+        )
       } catch {
         /* the next poll tries again */
       }

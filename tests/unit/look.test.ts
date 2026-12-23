@@ -91,6 +91,22 @@ it('colours come from the style sheet; only what cannot read it writes them out'
   ])
 })
 
+it('a long name cannot make a phone page wider: a grid says how wide its first column may get', () => {
+  const files = execSync('git ls-files "src/**/*.tsx"', { encoding: 'utf8' }).trim().split('\n')
+  const open = files.flatMap((f) =>
+    [...read(f).matchAll(/(["'`])([^"'`\n{}]*\bgrid\b[^"'`\n{}]*)\1/g)]
+      .map((m) => m[2]!.split(/\s+/))
+      .filter(
+        (w) =>
+          w.includes('grid') &&
+          w.some((x) => /^(sm|md|lg|xl|2xl):grid-cols-/.test(x)) &&
+          !w.some((x) => x.startsWith('grid-cols-')),
+      )
+      .map((w) => `${f}: ${w.join(' ')}`),
+  )
+  expect(open).toEqual([])
+})
+
 describe('every page can be reached from a phone', () => {
   const pages = (href: string) =>
     ['src/app', 'src/app/(public)', 'src/app/(auth)'].some((d) =>

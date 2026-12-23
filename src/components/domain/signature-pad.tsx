@@ -36,6 +36,9 @@ export function SignaturePad({
   const capturedPng = useRef<string | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawing = useRef(false)
+  // where the pad was when the finger came down: a line stays true even if the page moves under it (a map or a message
+  // that appears above), and a second finger or the palm of a hand does not draw
+  const stroke = useRef<{ id: number; box: DOMRect } | null>(null)
   const [signed, setSigned] = useState(false)
   const [wiped, setWiped] = useState(false)
   // the parent's callback may be a new function on every render; keep the latest without re-running effects
@@ -79,14 +82,16 @@ export function SignaturePad({
 
   const pos = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const c = canvas.current!
-    const r = c.getBoundingClientRect()
+    const r = stroke.current!.box
     return {
       x: ((e.clientX - r.left) * c.width) / r.width,
       y: ((e.clientY - r.top) * c.height) / r.height,
     }
   }
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (drawing.current) return
     e.currentTarget.setPointerCapture(e.pointerId)
+    stroke.current = { id: e.pointerId, box: e.currentTarget.getBoundingClientRect() }
     drawing.current = true
     if (settle.current) clearTimeout(settle.current)
     const p = pos(e)
@@ -97,14 +102,14 @@ export function SignaturePad({
     g.stroke()
   }
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!drawing.current) return
+    if (!drawing.current || e.pointerId !== stroke.current?.id) return
     const p = pos(e)
     const g = ctx()!
     g.lineTo(p.x, p.y)
     g.stroke()
   }
-  const up = () => {
-    if (!drawing.current) return
+  const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!drawing.current || e.pointerId !== stroke.current?.id) return
     drawing.current = false
     signedRef.current = true
     setSigned(true)

@@ -7,7 +7,7 @@ export function Hero() {
   return (
     <section aria-labelledby="hero-h" className="on-dark relative">
       <div aria-hidden="true" className="zig-bottom absolute inset-0 bg-brand-700" />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pb-14 pt-8 text-white md:grid-cols-[1.25fr_1fr] md:px-8 md:pb-0 md:pt-14 lg:gap-16">
+      <div className="relative mx-auto grid grid-cols-1 max-w-6xl items-center gap-10 px-5 pb-14 pt-8 text-white md:grid-cols-[1.25fr_1fr] md:px-8 md:pb-0 md:pt-14 lg:gap-16">
         <div className="md:pb-20">
           <h1
             id="hero-h"
@@ -49,7 +49,7 @@ export function Promise() {
       <h2 id="promise-h" className="sr-only">
         How buying on Creed works
       </h2>
-      <div className="grid items-end gap-8 md:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 items-end gap-8 md:grid-cols-[1.4fr_1fr]">
         <ol className="display space-y-2.5 text-[1.3rem] font-bold leading-snug sm:text-[1.9rem]">
           <li>You see the full price before you pay.</li>
           <li>You sign for it when it arrives.</li>

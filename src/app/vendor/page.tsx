@@ -232,7 +232,7 @@ export default async function ShopHomePage() {
         before={h.week_before.sales_kobo}
       />
 
-      <div className="mt-8 grid items-start gap-x-8 lg:grid-cols-2">
+      <div className="mt-8 grid grid-cols-1 items-start gap-x-8 lg:grid-cols-2">
         <Section title="Needs you now" id="todo">
           {todo.length > 0 ? (
             <Steps items={todo} strong />
@@ -260,7 +260,7 @@ export default async function ShopHomePage() {
         </Section>
       </div>
 
-      <div className="grid items-start gap-x-8 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-x-8 lg:grid-cols-2">
         {h.best.length > 0 && (
           <Section title="Best sellers, last 30 days" id="best">
             <Things

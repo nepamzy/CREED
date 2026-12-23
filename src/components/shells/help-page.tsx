@@ -45,7 +45,7 @@ export function HelpHero({
         <div
           className={cn(
             !here && 'pt-6 md:pt-10',
-            bill ? 'grid items-center gap-9 md:grid-cols-[1.2fr_1fr] lg:gap-16' : null,
+            bill ? 'grid grid-cols-1 items-center gap-9 md:grid-cols-[1.2fr_1fr] lg:gap-16' : null,
           )}
         >
           <div>
@@ -86,7 +86,7 @@ export function HelpSteps({
       <h2 id={id} className={H2}>
         {title}
       </h2>
-      <ol className="mt-6 grid gap-x-6 md:grid-flow-col md:auto-cols-fr">
+      <ol className="mt-6 grid grid-cols-1 gap-x-6 md:grid-flow-col md:auto-cols-fr">
         {steps.map((s, i) => (
           <li
             key={s.name}
@@ -129,7 +129,10 @@ export function HelpRows({
       </h2>
       <dl className="mt-4 divide-y divide-line border-y border-line">
         {rows.map((r) => (
-          <div key={r.name} className="grid gap-x-10 gap-y-1 py-4 md:grid-cols-[17rem_1fr] md:py-5">
+          <div
+            key={r.name}
+            className="grid grid-cols-1 gap-x-10 gap-y-1 py-4 md:grid-cols-[17rem_1fr] md:py-5"
+          >
             <dt className="text-[1.05rem] font-bold">{r.name}</dt>
             <dd className="max-w-[64ch] space-y-2 [&_a]:font-semibold [&_a]:text-brand-700 [&_a]:underline">
               {r.text}

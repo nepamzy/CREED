@@ -35,7 +35,7 @@ export default async function SavedPage() {
           <h2 id="follow-h" className="mb-4 text-2xl font-bold">
             Shops you follow
           </h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {shops.map((s) => (
               <li key={s.id}>
                 <ShopTile s={s} />

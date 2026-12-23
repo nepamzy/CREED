@@ -121,15 +121,17 @@ export async function AppShell({
             </Menu>
           </div>
         </header>
+        <div className="mx-auto max-w-6xl px-4">
+          <AppOffer
+            publicKey={pushConfig()?.publicKey ?? null}
+            to={theme === 'vendor' ? 'shop' : theme}
+          />
+        </div>
         <main id="main" className="mx-auto max-w-6xl px-4 py-6 pb-28 md:pb-12">
           {children}
         </main>
       </div>
       <BottomNav items={items} moreHref={moreHref} />
-      <AppOffer
-        publicKey={pushConfig()?.publicKey ?? null}
-        to={theme === 'vendor' ? 'shop' : theme}
-      />
     </div>
   )
 }

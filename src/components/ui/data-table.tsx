@@ -36,7 +36,7 @@ export function DataTable<T>({
         role="region"
         aria-label={caption}
         tabIndex={0}
-        className="hidden overflow-x-auto md:block"
+        className="relative hidden overflow-x-auto md:block"
       >
         <table className="w-full text-left">
           <caption className="sr-only">{caption}</caption>

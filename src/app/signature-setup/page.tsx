@@ -22,7 +22,7 @@ export default async function SignatureSetup({
       ? 'You sign when a rider collects an order, so everybody knows it left your shop.'
       : 'You sign when your order arrives. Nobody else can sign for it, unless you name them.'
   return (
-    <div className="grid gap-8 md:grid-cols-[1fr_1.1fr] md:gap-14 md:pt-6">
+    <div className="grid grid-cols-1 gap-8 md:grid-cols-[1fr_1.1fr] md:gap-14 md:pt-6">
       <div>
         <h1 className="max-w-[12ch] text-[2rem] font-extrabold leading-[1.08] sm:text-5xl">
           Sign your name once.

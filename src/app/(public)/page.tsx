@@ -176,7 +176,7 @@ export default async function HomePage() {
             </section>
           )}
 
-          <section aria-labelledby="work-h" className="grid gap-4 md:grid-cols-2">
+          <section aria-labelledby="work-h" className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <h2 id="work-h" className="sr-only">
               Work with Creed
             </h2>

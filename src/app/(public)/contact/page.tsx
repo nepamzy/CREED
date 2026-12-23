@@ -46,7 +46,7 @@ export default async function Contact({
         lead={<p>A person at Creed reads every message and answers by email.</p>}
       />
       <HelpBody>
-        <div className="grid items-start gap-x-16 gap-y-10 lg:grid-cols-[1.35fr_1fr]">
+        <div className="grid grid-cols-1 items-start gap-x-16 gap-y-10 lg:grid-cols-[1.35fr_1fr]">
           <section aria-labelledby="write-h" className="min-w-0">
             <h2 id="write-h" className="mb-5 text-xl font-bold leading-tight sm:text-[1.65rem]">
               Write a message

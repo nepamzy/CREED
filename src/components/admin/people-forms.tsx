@@ -32,7 +32,7 @@ export function GiveRoleForm({ email }: { email?: string }) {
         />
       )}
       <ChoiceGroup legend="What may they do?" field="role">
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           {STAFF_ROLES.map((r, i) => (
             <ChoiceCard
               key={r.role}
@@ -148,7 +148,7 @@ export function CommissionForm({
     <ActionForm action={setCommissionAction} submitLabel="Save" announce>
       <input type="hidden" name="vendorId" value={vendorId} />
       <ChoiceGroup legend="What does Creed keep from a sale here?">
-        <div className="grid gap-2">
+        <div className="grid grid-cols-1 gap-2">
           <ChoiceCard
             name="which"
             value="usual"

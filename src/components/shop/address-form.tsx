@@ -120,7 +120,7 @@ export function AddressForm({
           onChange={(e) => setOther(e.target.checked)}
         />
         {other && (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Input
               label="Their name"
               name="receiverName"

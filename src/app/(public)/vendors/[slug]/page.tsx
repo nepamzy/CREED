@@ -246,7 +246,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             </section>
           ))}
 
-          <div className="grid gap-12 md:grid-cols-[1.6fr_1fr]">
+          <div className="grid grid-cols-1 gap-12 md:grid-cols-[1.6fr_1fr]">
             <section id="reviews" aria-labelledby="rev-h" className="scroll-mt-24">
               <SectionHead id="rev-h" title="What buyers say" />
               {!reviews || reviews.count === 0 ? (

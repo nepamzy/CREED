@@ -36,7 +36,7 @@ export default function ShopApplied() {
           We have your application. Customers see your shop as soon as Creed has checked it, so fill
           it now and you are ready to sell that day.
         </p>
-        <ul className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2">
+        <ul className="mt-8 grid grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2">
           {TODO.map((t) => (
             <li key={t.name} className="flex gap-4">
               <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-cuke-400">

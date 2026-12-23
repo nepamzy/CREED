@@ -83,7 +83,7 @@ export default async function EditItem({
           </Link>
         </Alert>
       )}
-      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <ItemForm key={item.id} item={item} {...data} />
         <aside aria-label="Sell more of it" className="max-w-2xl space-y-5 xl:sticky xl:top-20">
           <Card>
