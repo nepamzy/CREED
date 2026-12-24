@@ -66,7 +66,7 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
 5. **Paystack.** Creed should have a business of its own at Paystack. Two apps on one business share one balance and get each other's messages.
    In the list of businesses (top left), Add a Business, Duplicate an existing business copies the papers of one that is approved already.
    Then under Developers, in live mode:
-   - Webhooks: `https://your-address/api/webhooks/paystack`.
+   - Webhooks: `https://your-address/api/webhooks/paystack`. Creed also works without it: it asks Paystack itself when a customer comes back, when they press “I have paid already”, and every two minutes. Only a customer's complaint at their bank (a dispute) is then not shown in Creed; Paystack sends it by e-mail.
    - API configuration, **webhook signing secret**: make one, it goes into `PAYSTACK_WEBHOOK_SECRET`.
    - API configuration, **restricted key**: Transactions write, Disputes & Refunds write, Banks read, Verification write, and nothing else. It
      goes into `PAYSTACK_SECRET_KEY`. Whoever steals it cannot transfer the balance to an account of their own, which the full key could do

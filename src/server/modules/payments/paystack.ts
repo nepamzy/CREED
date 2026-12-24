@@ -36,6 +36,9 @@ export class KeyRefused extends Error {
   }
 }
 
+/** Paystack has never heard of this payment: it was prepared here and never opened there. */
+export class ReferenceUnknown extends Error {}
+
 const PURPOSE = [
   ['/refund', 'refund'],
   ['/subaccount', 'share'],
@@ -101,8 +104,12 @@ export async function initializeTransaction(a: {
 }
 
 export async function verifyTransaction(reference: string) {
-  const json = await call(`/transaction/verify/${encodeURIComponent(reference)}`)
-  const r = verifyResponse.parse(json).data
+  const path = `/transaction/verify/${encodeURIComponent(reference)}`
+  const res = await ask(path, 'GET', undefined, 10_000)
+  if ((res.status === 400 || res.status === 404) && /not found/i.test(res.why))
+    throw new ReferenceUnknown(reference)
+  if (!res.ok) throw new Error(`Paystack responded ${res.status}${res.why ? `: ${res.why}` : ''}`)
+  const r = verifyResponse.parse(res.body).data
   if (r.reference !== reference) throw new Error('Paystack returned a different reference')
   return r
 }

@@ -102,8 +102,11 @@ createServer(async (req, res) => {
       }
       if (req.method === 'POST') {
         const outcome = new URLSearchParams(await readBody(req)).get('outcome')
-        t.state = outcome === 'success' ? 'success' : 'failed'
-        await sendWebhook(t, outcome === 'success' ? 'charge.success' : 'charge.failed')
+        // `quiet`: the money is there, and nobody calls Creed about it. `slow`: a bank transfer that arrives later
+        if (outcome === 'slow') t.state = 'pending'
+        else t.state = outcome === 'failed' ? 'failed' : 'success'
+        if (outcome === 'success' || outcome === 'failed')
+          await sendWebhook(t, outcome === 'success' ? 'charge.success' : 'charge.failed')
         res.writeHead(303, {
           location: `${t.callback}?reference=${encodeURIComponent(t.reference)}&trxref=${encodeURIComponent(t.reference)}`,
         })
@@ -111,7 +114,7 @@ createServer(async (req, res) => {
       }
       res.writeHead(200, { 'content-type': 'text/html' })
       return res.end(
-        `<!doctype html><html lang="en"><meta charset="utf-8"><title>Fake Paystack checkout</title><body style="font-family:sans-serif;padding:24px"><h1>Fake Paystack (test)</h1><p>Reference ${t.reference}</p><p>Amount NGN ${(t.amount / 100).toFixed(2)}</p><form method="post"><button name="outcome" value="success">Simulate successful payment</button> <button name="outcome" value="failed">Simulate failed payment</button></form></body></html>`,
+        `<!doctype html><html lang="en"><meta charset="utf-8"><title>Fake Paystack checkout</title><body style="font-family:sans-serif;padding:24px"><h1>Fake Paystack (test)</h1><p>Reference ${t.reference}</p><p>Amount NGN ${(t.amount / 100).toFixed(2)}</p><form method="post"><button name="outcome" value="success">Simulate successful payment</button> <button name="outcome" value="failed">Simulate failed payment</button> <button name="outcome" value="quiet">Pay without a call to Creed</button> <button name="outcome" value="slow">Send a slow bank transfer</button></form></body></html>`,
       )
     }
     // ---- refunds. FAKE_REFUND_MODE: processed (default) | pending | failed | rejected

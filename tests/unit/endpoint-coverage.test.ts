@@ -28,8 +28,6 @@ describe('every API route checks who is calling', () => {
     'src/app/api/track/route.ts', // counts a visit: a kind, a short source and a device type
     'src/app/api/search/route.ts', // suggestions while typing, the same for everybody
   ]
-  // compares the owner of the payment itself, and only lets in what Paystack says
-  const LANDING = 'src/app/api/payments/return/route.ts'
   const jobs = read('src/server/jobs/auth.ts')
   const jobsChecked = /JOBS_SECRET/.test(jobs) && /timingSafeEqual/.test(jobs)
   // the signature of the session is checked in the app, whether it is still open in the database with every question
@@ -56,8 +54,7 @@ describe('every API route checks who is calling', () => {
         `${file} does not check who is calling`,
       ).toBe(true)
       // who only shows a session asks the database as that person, never with the master key
-      if (/loadSession\(\)/.test(src) && file !== LANDING)
-        expect(src).not.toMatch(/createSupabaseServiceClient/)
+      if (/loadSession\(\)/.test(src)) expect(src).not.toMatch(/createSupabaseServiceClient/)
     })
 })
 
@@ -81,7 +78,7 @@ describe('limits where people create things or cause costs', () => {
     'src/server/modules/orders-and-state-machine/actions.ts': 1,
     'src/server/modules/orders-and-state-machine/qr-actions.ts': 1,
     'src/server/modules/shop/actions.ts': 1,
-    'src/app/api/payments/return/route.ts': 1,
+    'src/server/modules/payments/came-back.ts': 1, // the way back from Paystack, by the route and by "My orders"
     'src/app/api/orders/[id]/tracking/route.ts': 1,
   }
   for (const [file, floor] of Object.entries(FLOORS))

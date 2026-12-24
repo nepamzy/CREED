@@ -30,6 +30,7 @@ async function clean(c: PoolClient) {
 }
 const JOBS = [
   'expire-orders',
+  'check-payments',
   'dispatch-notifications',
   'settle-refunds',
   'birthdays',

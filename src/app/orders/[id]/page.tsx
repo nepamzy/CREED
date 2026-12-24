@@ -16,6 +16,7 @@ import { QrImage } from '@/components/domain/qr-image'
 import { PICKUP_ORDER_QR_PREFIX } from '@/components/domain/qr-scan-button'
 import { ActionForm } from '@/components/forms/action-form'
 import { Bill } from '@/components/shop/bill'
+import { CheckPayment, StillOnItsWay } from '@/components/shop/check-payment'
 import { OrderTrail } from '@/components/shop/order-trail'
 import { ProductImage } from '@/components/shop/photo'
 import { ShareLocation } from '@/components/shop/share-location'
@@ -42,7 +43,7 @@ import {
   getPickupCode,
   shopSlugs,
 } from '@/server/modules/orders-and-state-machine/queries'
-import { confirmPaymentAction, payWithPaystackAction } from '@/server/modules/payments/actions'
+import { payWithPaystackAction } from '@/server/modules/payments/actions'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 import { productCards } from '@/server/modules/shop/queries'
 import { getMyOrderRefunds } from '@/server/modules/support/queries'
@@ -102,15 +103,7 @@ function PayButtons({ orderId, sum }: { orderId: string; sum: number }) {
         >
           {hidden}
         </ActionForm>
-        <ActionForm
-          action={confirmPaymentAction}
-          submitLabel="I have paid already"
-          pendingLabel="Checking…"
-          variant="secondary"
-          size="lg"
-        >
-          {hidden}
-        </ActionForm>
+        <CheckPayment orderId={orderId} />
       </div>
     )
   if (mockPaymentsAllowed())
@@ -140,14 +133,20 @@ const Code = ({ code }: { code: string }) => (
   </p>
 )
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = (await params).id
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ paying?: string }>
+}) {
+  const [{ id }, { paying }] = await Promise.all([params, searchParams])
   // asked first, so that a change while the page is being drawn is not missed
   const [stamp, found] = await Promise.all([pageStamp('order', id), getOrder(id)])
   if (!found) notFound()
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
-  const [view, to, slugs, cards, pickup, review, money, rider] = await Promise.all([
+  const [view, to, slugs, cards, pickup, review, money, rider, tried] = await Promise.all([
     createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
     delivery ? getDestination(order.id) : null,
     shopSlugs([order.vendor_id]),
@@ -156,6 +155,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(order.status) ? myOrderReview(order.id) : null,
     getMyOrderRefunds(order.id),
     delivery && WITH_RIDER.includes(order.status) ? getOrderRider(order.id) : null,
+    order.status === 'CANCELLED'
+      ? createSupabaseServerClient()
+          .then((sb) => sb.rpc('my_payment_state', { p_order: order.id }))
+          .then((r) => r.data as string | null)
+      : null,
   ])
   const pay = view.data as PaymentView
   const charge = pay?.charge_kobo ?? 0
@@ -214,7 +218,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <h1 className="max-w-3xl text-[1.85rem] font-bold leading-[1.1] sm:text-[2.6rem]">
           {stage.title}
         </h1>
-        <p className="mt-2 max-w-2xl text-lg text-muted">{stage.text}</p>
+        <p className="mt-2 max-w-2xl text-lg text-muted">
+          {/* "You were not charged" is only true when nobody went to Paystack for it */}
+          {tried === 'open' ? 'The time to pay was over.' : stage.text}
+        </p>
       </header>
       {stage.mood !== 'off' && (
         <OrderTrail stage={stage} fulfilment={order.fulfilment} className="mt-7 max-w-2xl" />
@@ -256,8 +263,26 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </p>
           ))}
 
+          {/* the order ended, and the money may have come too late or may still come */}
+          {tried === 'open' && (
+            <Panel id="paid-after-all" title="Did you pay for this order?">
+              <p className="mb-4 text-muted">
+                We did not see your money before the time was over. If it left your account, ask
+                here and we look at once.
+              </p>
+              <CheckPayment orderId={order.id} />
+            </Panel>
+          )}
+          {tried === 'too_late' && !declined && back.length === 0 && (
+            <p className="rounded-[1.35rem] bg-warning-50 px-5 py-4 text-warning-700">
+              <b>Your money came after this order had ended.</b> We have been told and will send it
+              back to you.
+            </p>
+          )}
+
           {payNow && (
             <Panel id="pay" title={unpaid ? 'Pay for your order' : 'Pay, then sign'} loud>
+              {paying && <StillOnItsWay />}
               <p className="mb-4 text-muted">
                 {unpaid ? (
                   <>

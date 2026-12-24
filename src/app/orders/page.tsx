@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
+import { redirect } from 'next/navigation'
 import { ProductImage } from '@/components/shop/photo'
 import { ProductRow } from '@/components/shop/product-tile'
 import { SectionHead } from '@/components/shop/section-head'
@@ -12,6 +13,7 @@ import { formatNaira } from '@/lib/money'
 import { orderStage } from '@/lib/order-view'
 import { lagosDate } from '@/lib/time'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { cameBack, isReference } from '@/server/modules/payments/came-back'
 import { currentArea } from '@/server/modules/location/areas'
 import {
   listItemsForOrders,
@@ -101,13 +103,16 @@ function OrderCard({
 export default async function OrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; view?: string }>
+  searchParams: Promise<{ page?: string; view?: string; reference?: string }>
 }) {
   const sp = await searchParams
   const n = Number(sp.page)
   const page = Number.isInteger(n) && n >= 1 ? n : 1
   const view = VIEWS.some(([v]) => v === sp.view) ? sp.view! : 'all'
   const [area, who] = await Promise.all([currentArea(), loadPrincipal()])
+  // back from Paystack, by way of the sign-in page
+  if (typeof sp.reference === 'string' && isReference(sp.reference))
+    redirect(await cameBack(sp.reference, who.userId!))
   const { orders, hasMore } = await listOrdersPage({
     customerId: who.userId!,
     page,

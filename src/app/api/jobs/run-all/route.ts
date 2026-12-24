@@ -3,13 +3,14 @@ import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { jobAuthorized } from '@/server/jobs/auth'
 import { drainNotifications } from '@/server/modules/engagement/dispatch'
+import { checkOpenPayments } from '@/server/modules/payments/check'
 import { settleAutoRefunds } from '@/server/modules/refunds/auto'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * The one scheduled entry point (hosting cron calls it every day): expires unpaid orders, deletes old GPS history, sends money back that is
+ * The one scheduled entry point (hosting cron calls it every day): asks Paystack about open payments, expires unpaid orders, deletes old GPS history, sends money back that is
  * due, lets the guard check the house and sends the messages that wait. Each step is independent and safe to repeat.
  */
 async function run(req: Request) {
@@ -26,6 +27,8 @@ async function run(req: Request) {
       await sb.rpc('record_job_run', { p_job: job, p_ok: false, p_detail: {} })
     }
   }
+  // before anything is dropped: money that arrived while nobody was looking
+  await step('check-payments', () => checkOpenPayments())
   await step('expire-orders', async () => {
     const { data, error } = await sb.rpc('expire_unpaid_orders')
     if (error) throw new Error(error.code)

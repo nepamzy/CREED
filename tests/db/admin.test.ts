@@ -171,6 +171,7 @@ describe('job log and health', () => {
       }
       expect(h.jobs.map((j) => j.job)).toEqual([
         'expire-orders',
+        'check-payments',
         'dispatch-notifications',
         'settle-refunds',
         'birthdays',
