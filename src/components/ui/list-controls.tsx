@@ -1,5 +1,4 @@
-import Form from 'next/form'
-import Link from 'next/link'
+import Link, { Form } from '@/components/ui/link'
 import { Button } from './button'
 import { cn } from './cn'
 import { Icon } from './icons'

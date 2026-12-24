@@ -1,5 +1,5 @@
 'use client'
-import Form from 'next/form'
+import { Form } from '@/components/ui/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
 import { cn } from '@/components/ui/cn'

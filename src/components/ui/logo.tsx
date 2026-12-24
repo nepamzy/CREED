@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { cn } from './cn'
 import { MARK_MOUTH, WORD_BOX, WORD_C, WORD_RATIO, WORD_REED } from './logo-shape'
 

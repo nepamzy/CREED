@@ -394,6 +394,26 @@ body:has(dialog[open]) .app-offer {
 .cart-bump {
   animation: creed-bump 0.35s ease-out;
 }
+/* Somebody tapped a link: the line at the top runs until the page is there (components/ui/link.tsx). */
+@keyframes creed-going {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+html[data-going] body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  background: var(--color-brand-700);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+  transform-origin: left;
+  animation: creed-going 8s cubic-bezier(0.05, 0.75, 0.1, 1) forwards;
+}
 @keyframes creed-sheet {
   from {
     transform: translateY(24px);

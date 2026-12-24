@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { Icon, type IconName } from '@/components/ui/icons'
 
 export type LinkRow = { href: string; icon: IconName; title: string; text?: string; value?: string }

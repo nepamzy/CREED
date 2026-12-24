@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { HelpBody, HelpHero, HelpRows, HelpSteps, StillStuck } from '@/components/shells/help-page'
 import { Slip, SlipLine, SlipLines, SlipTotal } from '@/components/shop/slip'
 import { ButtonLink } from '@/components/ui/button'

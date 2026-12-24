@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { LinkList } from '@/components/shop/link-list'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'

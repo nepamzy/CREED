@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { ProductImage } from '@/components/shop/photo'
 import { ButtonLink } from '@/components/ui/button'

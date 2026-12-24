@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { Icon } from '@/components/ui/icons'
 import type { OrderRider } from '@/server/modules/orders-and-state-machine/queries'
 

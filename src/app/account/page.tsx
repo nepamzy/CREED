@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ActionButton } from '@/components/forms/action-button'
 import { LinkList, type LinkRow } from '@/components/shop/link-list'
 import { Button } from '@/components/ui/button'

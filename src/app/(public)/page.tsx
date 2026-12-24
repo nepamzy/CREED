@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { CategoryTile } from '@/components/shop/category-tile'
 import { Hero, Promise as CreedPromise } from '@/components/shop/hero'

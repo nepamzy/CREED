@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { ReportReviewForm } from '@/components/domain/engagement-forms'
 import { AreaPicker } from '@/components/shop/area-picker'

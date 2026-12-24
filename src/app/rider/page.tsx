@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { JobCard } from '@/components/rider/job-card'
 import { OfferCard } from '@/components/rider/offer-card'

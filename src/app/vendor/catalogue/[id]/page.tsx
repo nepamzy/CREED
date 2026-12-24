@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { ShareButton } from '@/components/shop/share-button'
 import { Alert } from '@/components/ui/alert'

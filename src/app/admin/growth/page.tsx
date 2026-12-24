@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { GoalLine, type Goal } from '@/components/admin/goal-line'
 import { BarChart } from '@/components/ui/bar-chart'
 import { Card, PageHeader } from '@/components/ui/card'

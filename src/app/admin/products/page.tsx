@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ItemVisibility } from '@/components/admin/support-forms'
 import { ProductImage } from '@/components/shop/photo'
 import { Badge } from '@/components/ui/badge'

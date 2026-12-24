@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useState } from 'react'
 import { RiderFields } from '@/components/domain/rider-fields'
 import { FormNote } from '@/components/forms/form-note'

@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { inOneLine } from '@/lib/place-words'
 import { ProductImage } from '@/components/shop/photo'
 import { Badge } from '@/components/ui/badge'

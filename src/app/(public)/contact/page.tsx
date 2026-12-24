@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ContactForm } from '@/components/domain/contact-form'
 import { WhatsAppLink } from '@/components/domain/whatsapp'
 import { HelpBody, HelpHero } from '@/components/shells/help-page'

@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Form from 'next/form'
-import Link from 'next/link'
+import Link, { Form } from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ProductImage } from '@/components/shop/photo'
 import { ProductRow } from '@/components/shop/product-tile'
 import { SectionHead } from '@/components/shop/section-head'

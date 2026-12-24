@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Form from 'next/form'
-import Link from 'next/link'
+import Link, { Form } from '@/components/ui/link'
 import { ProductImage } from '@/components/shop/photo'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'

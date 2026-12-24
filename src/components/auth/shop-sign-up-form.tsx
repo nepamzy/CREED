@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SHOP_FIELDS, ShopFields, type ShopCategory } from '@/components/domain/shop-fields'
 import { FormNote } from '@/components/forms/form-note'

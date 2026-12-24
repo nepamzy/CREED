@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { PageHeader } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icons'
 import type { NavItem } from './nav-config'

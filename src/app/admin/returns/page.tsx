@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ReturnDecision } from '@/components/admin/support-forms'
 import { Badge } from '@/components/ui/badge'
 import { ButtonLink } from '@/components/ui/button'

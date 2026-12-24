@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useRef, useState, useTransition } from 'react'
 import { Icon } from '@/components/ui/icons'
 import { useToast } from '@/components/ui/toast'

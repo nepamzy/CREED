@@ -1,6 +1,6 @@
 'use client'
 import { inOneLine } from '@/lib/place-words'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
 import { SignaturePad } from '@/components/domain/signature-pad'
 import { Alert } from '@/components/ui/alert'

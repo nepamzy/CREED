@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import type { ReactNode } from 'react'
 import { ActionButton } from '@/components/forms/action-button'
 import { ConfirmAction } from '@/components/ui/confirm-action'

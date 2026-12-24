@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import type { ReactNode } from 'react'
 import { BirthdayField } from '@/components/ui/birthday-field'
 import { Checkbox, Input } from '@/components/ui/fields'

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { Chip, Chips, FilterButton, FilterForm, SortSelect } from '@/components/shop/filters'
 import { ProductGrid } from '@/components/shop/product-tile'

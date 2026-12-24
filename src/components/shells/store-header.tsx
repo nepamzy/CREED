@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { CartLink } from '@/components/shop/cart-link'
 import { ButtonLink } from '@/components/ui/button'
