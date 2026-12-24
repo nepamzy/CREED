@@ -2,7 +2,7 @@ import Link from '@/components/ui/link'
 import type { ReactNode } from 'react'
 import { BirthdayField } from '@/components/ui/birthday-field'
 import { Checkbox, Input } from '@/components/ui/fields'
-import { PasswordInput } from '@/components/ui/password-input'
+import { NewPassword } from './new-password'
 import type { FormState } from '@/server/modules/identity-and-access/actions'
 
 export const LegalLink = ({ href, children }: { href: string; children: ReactNode }) => (
@@ -53,13 +53,7 @@ export function AccountFields({ state, phoneHint }: { state: FormState; phoneHin
         hint="We send a code here to check it is yours."
         error={at('email')}
       />
-      <PasswordInput
-        name="password"
-        autoComplete="new-password"
-        required
-        hint="At least 8 characters, with a letter and a number."
-        error={at('password')}
-      />
+      <NewPassword error={at('password')} />
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { enter, expect, mailAbout, one, PASSWORD, person, signUp, staff, tag, test } from './kit'
+import { askAccount, enter, expect, mailAbout, one, PASSWORD, person, signUp, staff, tag, test } from './kit'
 
 test('a new shop: apply, confirm, fill the shelves, get approved, be found', async ({ open }) => {
   const [name, item] = [`Zainab Fabrics ${tag()}`, `Lace ${tag()}`]
@@ -101,4 +101,15 @@ test('nobody under 18, nobody without a birthday, and nobody twice', async ({ op
   await expect(p.getByText('Email or password is incorrect.')).toBeVisible()
   await enter(p, known.email, PASSWORD)
   await expect(p).not.toHaveURL(/login/)
+})
+
+test('a password with their own name in it is warned about and still taken', async ({ open }) => {
+  const p = await open(null, { start: '/signup' })
+  const warning = p.getByRole('status').filter({ hasText: 'You can still use it' })
+  await p.getByLabel('Your name', { exact: true }).fill('Talatu Bako')
+  await p.locator('input[name=password]').fill('talatu1998')
+  await expect(warning).toBeVisible()
+  await p.locator('input[name=password]').fill('kuli-Kuli-88-Cups')
+  await expect(warning).toHaveCount(0)
+  await askAccount(p, 'Talatu Bako', 'Open my account', { password: 'talatu1998' })
 })

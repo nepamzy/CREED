@@ -93,12 +93,7 @@ async function readAccount(fd: FormData): Promise<
   const email = emailSchema.safeParse(typed.trim())
   if (!email.success) return no('email', 'Enter a valid email address.')
   const password = String(fd.get('password') ?? '')
-  const refused = await passwordRefused(password, {
-    name: person.fullName,
-    email: email.data,
-    phone: person.phone,
-    birthday: person.birthday,
-  })
+  const refused = await passwordRefused(password)
   if (refused) return no('password', refused)
   if (fd.get('agree') !== 'on') return no('agree', 'Tick the box to agree to the terms.')
   return { ...person, email: email.data, password }
@@ -465,7 +460,7 @@ export async function resetPasswordAction(
   if (!/^\d{8}$/.test(code))
     return { error: 'Enter the 8-digit code from your email.', field: 'code', email }
   const password = String(formData.get('password') ?? '')
-  const refused = await passwordRefused(password, { email })
+  const refused = await passwordRefused(password)
   if (refused) return { field: 'password', error: refused, email }
   if (
     !(await crowdLimit('resetcode', 3600, 300)) ||
@@ -497,7 +492,7 @@ export async function choosePasswordAction(
   if (!proof) return { error: LINK_OVER }
   const { email } = proof
   const password = String(formData.get('password') ?? '')
-  const refused = await passwordRefused(password, { email })
+  const refused = await passwordRefused(password)
   if (refused) return { field: 'password', error: refused, email }
   if (!(await rateLimit(`resetcode:email:${sha256Hex(email)}`, 3600, 15)))
     return { error: TOO_MANY, email }

@@ -84,16 +84,24 @@ function aboutThem(password: string, about: About): boolean {
   )
 }
 
+/**
+ * A password made of the person's own name, phone number or birthday is warned about and still taken: it is their account, and some will
+ * insist. Null when there is nothing to say.
+ */
+export function passwordWarning(password: string, about: About): string | null {
+  return password.length >= 8 && aboutThem(password, about)
+    ? 'This has your name, phone number or birthday in it, so it is easier to guess. You can still use it.'
+    : null
+}
+
 /** Null when the password may be used, otherwise what to change. */
-export function passwordProblem(password: string, about: About = {}): string | null {
+export function passwordProblem(password: string): string | null {
   if (password.length < 8) return 'Use at least 8 characters.'
   if (password.length > 72) return 'Use 72 characters or fewer.'
   if (!/\p{L}/u.test(password)) return 'Add at least one letter.'
   if (!/\d/.test(password)) return 'Add at least one number.'
   if (COMMON.test(password) || ROW.test(password))
     return 'That one is easy to guess. Try three words that do not belong together, and a number.'
-  if (aboutThem(password, about))
-    return 'Leave your name, your phone number and your birthday out of it. Those are tried first.'
   return null
 }
 

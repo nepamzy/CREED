@@ -1,7 +1,7 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { appEnv } from '@/lib/env'
-import { passwordProblem, type About } from './signup-details'
+import { passwordProblem } from './signup-details'
 
 /**
  * Is this password on the lists of stolen ones that thieves try first? Asked at haveibeenpwned.com, which only hears the first five of the
@@ -29,9 +29,9 @@ export async function passwordWasStolen(
   }
 }
 
-/** Null when this person may use this password, otherwise what to change. */
-export async function passwordRefused(password: string, about?: About): Promise<string | null> {
-  const weak = passwordProblem(password, about)
+/** Null when this password may be used, otherwise what to change. */
+export async function passwordRefused(password: string): Promise<string | null> {
+  const weak = passwordProblem(password)
   if (weak) return weak
   if (appEnv() === 'production' && (await passwordWasStolen(password)))
     return 'This password is on a list of stolen ones. Choose another.'
