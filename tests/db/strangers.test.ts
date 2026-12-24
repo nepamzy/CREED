@@ -204,6 +204,7 @@ describe('the people around an order', () => {
             "bank account of the shop",
             "email address",
             "encrypted phone",
+            "money held back",
             "name of the customer",
             "name of the rider",
             "name on the signature",

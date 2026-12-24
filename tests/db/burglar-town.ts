@@ -116,7 +116,11 @@ export async function town(c: PoolClient) {
   const vendor = shop.vendor
   const slug = (await one(c, `select slug from public.vendors where id=$1`, [vendor])).slug
   await c.query(`update auth.users set email='zqmail-owner@example.test' where id=$1`, [shop.owner])
-  await c.query(`update public.vendors set contact_phone='0809990002' where id=$1`, [vendor])
+  // the name starts like every secret, so a search for "Zq" finds the shop, however many others there are
+  await c.query(
+    `update public.vendors set contact_phone='0809990002', name='Zqgoods' where id=$1`,
+    [vendor],
+  )
   const helper = await createUser(c, 'zqmail-helper')
   await c.query(
     `insert into public.vendor_staff (vendor_id, user_id, staff_role) values ($1,$2,'staff')`,

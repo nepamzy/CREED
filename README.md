@@ -13,7 +13,7 @@ One app, four places:
 
 ## Start it on your own computer
 
-You need Node 22, pnpm and Docker.
+You need Node 24, pnpm and Docker.
 
 ```bash
 pnpm install
