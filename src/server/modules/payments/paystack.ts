@@ -1,6 +1,8 @@
 import 'server-only'
 import { z } from 'zod'
 import { paystackConfig } from '@/lib/env'
+import { logger } from '@/lib/logger'
+import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import type { PaystackSplit } from './split'
 
 export class PaymentsUnavailable extends Error {}
@@ -24,28 +26,54 @@ const verifyResponse = z.object({
   }),
 })
 
-async function call(path: string, init: RequestInit & { json?: unknown } = {}) {
+/** Paystack turns our key away: it was changed over there (401), or it may not do this (403). The money itself is not at fault: try again later. */
+export class KeyRefused extends Error {
+  constructor(
+    readonly status: number,
+    why: string,
+  ) {
+    super(`Paystack turned the key away (${status}): ${why}`)
+  }
+}
+
+const PURPOSE = [
+  ['/refund', 'refund'],
+  ['/subaccount', 'share'],
+  ['/bank', 'bank'],
+] as const
+
+/** One question to Paystack. A key that it turns away stops the money of the whole town, so the guard tells the owner at once. */
+async function ask(path: string, method: 'GET' | 'POST' | 'PUT', json: unknown, wait: number) {
   const cfg = paystackConfig()
   if (!cfg) throw new PaymentsUnavailable('Paystack is not configured')
   const res = await fetch(cfg.baseUrl + path, {
-    method: init.method ?? 'GET',
+    method,
     headers: {
       Authorization: `Bearer ${cfg.secretKey}`,
-      ...(init.json ? { 'Content-Type': 'application/json' } : {}),
+      ...(json ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: init.json ? JSON.stringify(init.json) : undefined,
-    signal: AbortSignal.timeout(10_000),
+    body: json ? JSON.stringify(json) : undefined,
+    signal: AbortSignal.timeout(wait),
     cache: 'no-store',
   })
-  if (!res.ok) {
-    // Paystack says why in `message` (never anything secret): keep it so the logs show the reason
-    const why = await res.json().then(
-      (j: { message?: unknown }) => String(j?.message ?? '').slice(0, 200),
-      () => '',
-    )
-    throw new Error(`Paystack responded ${res.status}${why ? `: ${why}` : ''}`)
+  const body: unknown = await res.json().catch(() => null)
+  // Paystack says why in `message` (never anything secret): keep it so the logs show the reason
+  const why = String((body as { message?: unknown } | null)?.message ?? '').slice(0, 200)
+  if (res.status === 401 || res.status === 403) {
+    const { error } = await createSupabaseServiceClient().rpc('payment_key_refused', {
+      p_what: PURPOSE.find(([start]) => path.startsWith(start))?.[1] ?? 'pay',
+      p_answer: why || `error ${res.status}`,
+    })
+    if (error) logger.error('the guard was not told about the key', { code: error.code })
+    throw new KeyRefused(res.status, why)
   }
-  return res.json() as Promise<unknown>
+  return { status: res.status, ok: res.ok, body, why }
+}
+
+async function call(path: string, method: 'GET' | 'POST' | 'PUT' = 'GET', json?: unknown) {
+  const res = await ask(path, method, json, 10_000)
+  if (!res.ok) throw new Error(`Paystack responded ${res.status}${res.why ? `: ${res.why}` : ''}`)
+  return res.body
 }
 
 /** amountKobo comes from the database order row, never from the browser. */
@@ -58,17 +86,14 @@ export async function initializeTransaction(a: {
   /** Gives each shop's own Paystack sub-account its share (see split.ts). Absent: everything stays in the main account. */
   split?: PaystackSplit | null
 }) {
-  const json = await call('/transaction/initialize', {
-    method: 'POST',
-    json: {
-      email: a.email,
-      amount: a.amountKobo,
-      currency: 'NGN',
-      reference: a.reference,
-      callback_url: a.callbackUrl,
-      metadata: { order_number: a.orderNumber },
-      ...(a.split ? { split: a.split } : {}),
-    },
+  const json = await call('/transaction/initialize', 'POST', {
+    email: a.email,
+    amount: a.amountKobo,
+    currency: 'NGN',
+    reference: a.reference,
+    callback_url: a.callbackUrl,
+    metadata: { order_number: a.orderNumber },
+    ...(a.split ? { split: a.split } : {}),
   })
   const r = initResponse.parse(json).data
   if (r.reference !== a.reference) throw new Error('Paystack returned a different reference')
@@ -107,49 +132,22 @@ export async function listBanks(): Promise<Bank[]> {
 
 /** The name the bank has on file for this account, or null when Paystack cannot find it. */
 export async function resolveAccountName(number: string, bankCode: string): Promise<string | null> {
-  const cfg = paystackConfig()
-  if (!cfg) throw new PaymentsUnavailable('Paystack is not configured')
-  const res = await fetch(
-    `${cfg.baseUrl}/bank/resolve?account_number=${encodeURIComponent(number)}&bank_code=${encodeURIComponent(bankCode)}`,
-    {
-      headers: { Authorization: `Bearer ${cfg.secretKey}` },
-      signal: AbortSignal.timeout(10_000),
-      cache: 'no-store',
-    },
+  const res = await ask(
+    `/bank/resolve?account_number=${encodeURIComponent(number)}&bank_code=${encodeURIComponent(bankCode)}`,
+    'GET',
+    undefined,
+    10_000,
   )
   if (res.status === 422 || res.status === 404) return null
   if (!res.ok) throw new Error(`Paystack responded ${res.status}`)
-  return resolveResponse.parse(await res.json()).data.account_name.toUpperCase()
+  return resolveResponse.parse(res.body).data.account_name.toUpperCase()
 }
 
 // ---------------------------------------------------------------- the bank accounts shops are paid into
-const envelope = z.object({
-  status: z.boolean(),
-  message: z.string().optional(),
-  data: z
-    .object({
-      subaccount_code: z.string().optional(),
-    })
-    .partial()
-    .optional(),
+const subaccountResponse = z.object({
+  status: z.literal(true),
+  data: z.object({ subaccount_code: z.string().min(1) }),
 })
-
-async function raw(path: string, method: 'GET' | 'POST', json?: unknown) {
-  const cfg = paystackConfig()
-  if (!cfg) throw new PaymentsUnavailable('Paystack is not configured')
-  const res = await fetch(cfg.baseUrl + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${cfg.secretKey}`,
-      ...(json ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: json ? JSON.stringify(json) : undefined,
-    signal: AbortSignal.timeout(15_000),
-    cache: 'no-store',
-  })
-  const body = envelope.safeParse(await res.json().catch(() => null))
-  return { status: res.status, ok: res.ok, body: body.success ? body.data : null }
-}
 
 /** A Paystack sub-account for a shop's bank account: that shop's share of a payment settles straight into it. Created once. */
 export async function createSubaccount(a: {
@@ -158,34 +156,36 @@ export async function createSubaccount(a: {
   accountNumber: string
   commissionPercent: number
 }): Promise<string> {
-  const r = await raw('/subaccount', 'POST', {
-    business_name: a.businessName.slice(0, 100),
-    settlement_bank: a.bankCode,
-    bank_code: a.bankCode,
-    account_number: a.accountNumber,
-    // required by Paystack; the real amounts are sent with every payment (a flat split), this is only the fallback
-    percentage_charge: a.commissionPercent,
-    description: 'Creed shop',
-  })
-  const code = r.body?.data?.subaccount_code
-  if (!r.ok || !code)
+  const r = await ask(
+    '/subaccount',
+    'POST',
+    {
+      business_name: a.businessName.slice(0, 100),
+      settlement_bank: a.bankCode,
+      bank_code: a.bankCode,
+      account_number: a.accountNumber,
+      // required by Paystack; the real amounts are sent with every payment (a flat split), this is only the fallback
+      percentage_charge: a.commissionPercent,
+      description: 'Creed shop',
+    },
+    15_000,
+  )
+  const made = subaccountResponse.safeParse(r.body)
+  if (!r.ok || !made.success)
     throw new Error(
-      `Paystack could not create the sub-account (${r.status}${r.body?.message ? `: ${r.body.message.slice(0, 200)}` : ''})`,
+      `Paystack could not create the sub-account (${r.status}${r.why ? `: ${r.why}` : ''})`,
     )
-  return code
+  return made.data.data.subaccount_code
 }
 
 /** Keeps a sub-account's fallback percentage in step with the platform commission (the real amounts are sent with every payment). */
 export async function setSubaccountPercent(code: string, percent: number): Promise<void> {
-  await call(`/subaccount/${encodeURIComponent(code)}`, {
-    method: 'PUT',
-    json: { percentage_charge: percent },
-  })
+  await call(`/subaccount/${encodeURIComponent(code)}`, 'PUT', { percentage_charge: percent })
 }
 
 /** Switches a shop's old sub-account off at Paystack (it is no longer used for any payment). Never throws: a failure is only logged by the caller. */
 export async function deactivateSubaccount(code: string): Promise<void> {
-  await call(`/subaccount/${encodeURIComponent(code)}`, { method: 'PUT', json: { active: false } })
+  await call(`/subaccount/${encodeURIComponent(code)}`, 'PUT', { active: false })
 }
 
 // ---- refunds (return a customer's payment) -------------------------------------------------------------------------------
@@ -194,7 +194,6 @@ const refundRow = z
   .passthrough()
 const refundEnvelope = z.object({
   status: z.boolean(),
-  message: z.string().optional(),
   data: z.union([refundRow, z.array(refundRow)]).nullish(),
 })
 export type RefundOutcome = {
@@ -216,24 +215,13 @@ export function refundState(s: unknown): RefundOutcome['state'] {
 }
 
 async function refundCall(path: string, method: 'GET' | 'POST', json?: unknown, wait = 15_000) {
-  const cfg = paystackConfig()
-  if (!cfg) throw new PaymentsUnavailable('Paystack is not configured')
-  const res = await fetch(cfg.baseUrl + path, {
-    method,
-    headers: {
-      Authorization: `Bearer ${cfg.secretKey}`,
-      ...(json ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: json ? JSON.stringify(json) : undefined,
-    signal: AbortSignal.timeout(wait),
-    cache: 'no-store',
-  })
-  const parsed = refundEnvelope.safeParse(await res.json().catch(() => null))
+  const res = await ask(path, method, json, wait)
+  const parsed = refundEnvelope.safeParse(res.body)
   const body = parsed.success ? parsed.data : null
   if (res.status === 409) throw new RefundExists('This refund is there already')
   // 408 and 429 only mean "not now"
   if (res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status))
-    throw new RefundRejected((body?.message ?? `Paystack answered ${res.status}`).slice(0, 200))
+    throw new RefundRejected(res.why || `Paystack answered ${res.status}`)
   if (!res.ok || !body?.status) throw new Error(`Paystack responded ${res.status}`)
   return body
 }
@@ -265,7 +253,8 @@ export async function createRefund(a: {
     })
     return outcomeOf(rowOf(body.data))
   } catch (e) {
-    if (e instanceof RefundRejected && !(e instanceof RefundExists)) throw e
+    if (e instanceof KeyRefused || (e instanceof RefundRejected && !(e instanceof RefundExists)))
+      throw e
     const there = await findRefund(a.id).catch(() => null)
     if (there) return there
     throw e instanceof RefundExists ? new Error('Paystack did not show the refund') : e

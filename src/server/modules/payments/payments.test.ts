@@ -82,6 +82,14 @@ describe('the newer signature, with the time in it', () => {
     )
     expect(fromPaystack(body, new Headers(), keys)).toBe(false)
   })
+  it('is the only one that counts with a restricted key: Paystack never signs with that', () => {
+    const rk = 'rk_test_unit_test_key_000'
+    const signedWithIt = new Headers({ 'x-paystack-signature': signBody(body, rk) })
+    expect(fromPaystack(body, signedWithIt, { secretKey: rk, webhookSecret: null })).toBe(false)
+    expect(fromPaystack(body, signedWithIt, { secretKey: rk, webhookSecret: SECRET })).toBe(false)
+    const stamped = new Headers({ 'paystack-signature': stamp(Math.floor(Date.now() / 1000)) })
+    expect(fromPaystack(body, stamped, { secretKey: rk, webhookSecret: SECRET })).toBe(true)
+  })
 })
 
 describe('webhookToCall', () => {

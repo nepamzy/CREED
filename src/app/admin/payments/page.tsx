@@ -79,11 +79,26 @@ export default async function Payments({
           Nobody can pay and no money can go back. Add the Paystack keys in the hosting settings.
         </Alert>
       ) : (
-        pay.mode === 'test' && (
-          <Alert tone="info" title="Paystack is in test mode" className="mb-6">
-            Payments are not real yet. Add the live keys in the hosting settings when you are ready.
-          </Alert>
-        )
+        <>
+          {!pay.hears && (
+            <Alert
+              tone="warning"
+              title="Creed cannot check Paystack’s messages yet"
+              className="mb-6"
+            >
+              With a restricted key it takes one more secret. Open Paystack, go to Developers and
+              API configuration, make a webhook signing secret, and add it in the hosting settings
+              as PAYSTACK_WEBHOOK_SECRET. Until then a payment only counts when the customer comes
+              back to Creed after paying.
+            </Alert>
+          )}
+          {pay.mode === 'test' && (
+            <Alert tone="info" title="Paystack is in test mode" className="mb-6">
+              Payments are not real yet. Add the live keys in the hosting settings when you are
+              ready.
+            </Alert>
+          )}
+        </>
       )}
       <Section id="look" title="To look at">
         {flags.length === 0 ? (

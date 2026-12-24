@@ -53,6 +53,9 @@ createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/transaction/initialize') {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })
       const b = JSON.parse(await readBody(req))
+      // for a buyer of this name Paystack does not know Creed's key any more
+      if (/^stranded-/.test(b.email ?? ''))
+        return json(res, 401, { status: false, message: 'Invalid key' })
       const t = {
         id: ++seq,
         reference: b.reference,

@@ -141,7 +141,7 @@ await look('a finder of holes knows where to write', async () =>
 
 /** What must never be in anything a browser gets. */
 const SECRET =
-  /sk_(live|test)_\w{8}|sb_secret_\w{8}|sbp_[0-9a-f]{8}|whsec_\w{8}|xkeysib-\w{8}|service_role|SUPABASE_DOOR_KEY|x-creed-door|BEGIN (EC |RSA )?PRIVATE KEY|[a-z]{20}\.supabase\.co/
+  /[sr]k_(live|test)_\w{8}|sb_secret_\w{8}|sbp_[0-9a-f]{8}|whsec_\w{8}|xkeysib-\w{8}|service_role|SUPABASE_DOOR_KEY|x-creed-door|BEGIN (EC |RSA )?PRIVATE KEY|[a-z]{20}\.supabase\.co/
 await look('no key and no address of the database in what the browser gets', async () => {
   const files = new Set()
   for (const path of ['/', '/products', '/login', '/signup', '/sell', '/ride']) {

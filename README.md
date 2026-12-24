@@ -63,10 +63,17 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
    shows it to nobody again. The app runs in Dublin (`dub1` in `vercel.json`), next door to the database, because a page asks it several times.
 4. **Brevo** sends every email, also the code for a new account. Until `BREVO_API_KEY` and `MAIL_FROM` are set, Supabase sends the codes: a
    few an hour, and only to people of your own Supabase team. That is enough to try things out, not to open.
-5. **Paystack.** Settings, API Keys & Webhooks: `https://your-address/api/webhooks/paystack` as the webhook address. Creed should have a
-   business of its own at Paystack. Two apps on one business share one balance and get each other's messages.
+5. **Paystack.** Creed should have a business of its own at Paystack. Two apps on one business share one balance and get each other's messages.
+   Under Developers, in live mode:
+   - Webhooks: `https://your-address/api/webhooks/paystack`.
+   - API configuration, **webhook signing secret**: make one, it goes into `PAYSTACK_WEBHOOK_SECRET`.
+   - API configuration, **restricted key**: Transactions write, Disputes & Refunds write, Subaccounts write, Banks read, Verification write, and
+     nothing else. It goes into `PAYSTACK_SECRET_KEY`. Even in the wrong hands it cannot send money out of the account. The full key works too.
+
+   If Paystack ever turns the key away, the guard tells the owner at once.
    When a customer's bank asks for money back (a dispute), Paystack wants an answer **within 16 hours** or it gives the money back from
    your balance. Creed tells you at once; the answer is given at Paystack.
+
 6. **You as the first administrator.** Sign up in the app, then run this once in the Supabase SQL editor. The app asks you to connect an
    authenticator app at the next sign-in. After that you give roles to others under Roles.
 
@@ -132,7 +139,7 @@ the keys below that the person may have seen.
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `SUPABASE_SERVICE_ROLE_KEY` | Delete the old one in Supabase after the deployment                                                                       |
 | `SUPABASE_DOOR_KEY`         | `online-db.mjs keys` with the new one **before** the deployment, delete the old row of `app_private.door_keys` after it   |
-| `PAYSTACK_SECRET_KEY`       | Paystack makes the new one; the old one dies                                                                              |
+| `PAYSTACK_SECRET_KEY`       | Make the new one, put it in, deploy, then delete the old one at Paystack                                                  |
 | `JOBS_SECRET`               | `online-db.mjs keys` with the new one right after the deployment                                                          |
 | `BANK_DATA_KEYS`            | Keep the old key beside the new one until `scripts/rotate-keys.mjs` has moved everything                                  |
 | `PICKUP_CODE_SECRET`        | Codes of open orders change, and phone numbers that already have an account are not recognised any more. Only if you must |

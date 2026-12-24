@@ -31,7 +31,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 
 - No keys, no `.env.local`, no `.demo-login.json`, no real people's data in the repository. It may be public.
 - No code that always works, no hidden door, no switch that turns off a check "for testing".
-- Never edit a migration that a real database already has. Add a new file. (Files that never ran online may still be edited.)
+- Never edit a migration that a real database already has. Add a new file. The online database has all of them since 24 December 2026;
+  `node scripts/online-db.mjs check` says which file it does not have yet.
 - Never let more people see phone numbers, addresses, bank accounts or a rider's place than today. Phone and bank numbers are
   encrypted (`src/server/security/field-crypto.ts`); a rider's trail is deleted after 24 hours. `tests/db/strangers.test.ts` holds the list
   of who sees what; it only gets longer when the owner says so.
@@ -101,6 +102,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - `cn()` only joins. When you hand a shared part a class that fights one of its own (`px-3` on a `Button`, `mb-0` on `Figures`), write it with
   `!` (`px-3!`), or the order in the finished stylesheet decides who wins. Boxes to type in (`control`) stand below the utilities and need none.
 - Phones first (390 px wide). A list in a `grid` starts with `grid-cols-1`, or long names push the page wider than the phone.
+- Links and search forms come from `@/components/ui/link` (`Link`, `Form`), never from `next/link` or `next/form`: those ask the server for a
+  preview of every page on the screen, some twenty questions for one page view. ESLint refuses them.
 - No `<Suspense>` around a part of a page. It wakes up after the rest, and a tap in between makes React redraw it with an error. Every
   page is made for each request, so nothing needs one.
 - On a cheap phone the page is seen a second or two before its buttons work. `FirstMoment` in the root layout notes a tap in that time and does

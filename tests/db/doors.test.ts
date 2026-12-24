@@ -297,6 +297,7 @@ describe('signing in', () => {
         [`select public.password_reset_link($1)`, [PHONE]],
         [`select public.guard_run()`, []],
         [`select public.payment_forged('place-12345')`, []],
+        [`select public.payment_key_refused('pay','x')`, []],
         [`select public.payment_dispute('1','r',1,'pending',null,null)`, []],
         [`select public.guard_refund_limit($1,$1)`, [id]],
       ]

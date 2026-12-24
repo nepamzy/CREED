@@ -37,14 +37,19 @@ export function verifyStamped(
     .some((p) => sameHex(expected, p.slice(p.indexOf(':') + 1)))
 }
 
-/** Does this message really come from Paystack? With a webhook secret on file, a message that carries the newer signature has to pass that one. */
+/**
+ * Does this message really come from Paystack? With a webhook secret on file, a message that carries the newer signature has to pass that one.
+ * The older signature is made with the full key only: a restricted key (`rk_…`) signs nothing, so it proves nothing.
+ */
 export function fromPaystack(
   rawBody: string,
   headers: Headers,
   keys: { secretKey: string; webhookSecret: string | null },
 ): boolean {
   const stamped = headers.get('paystack-signature')
-  return keys.webhookSecret && stamped
-    ? verifyStamped(rawBody, stamped, keys.webhookSecret)
-    : verifySignature(rawBody, headers.get('x-paystack-signature'), keys.secretKey)
+  if (keys.webhookSecret && stamped) return verifyStamped(rawBody, stamped, keys.webhookSecret)
+  return (
+    keys.secretKey.startsWith('sk_') &&
+    verifySignature(rawBody, headers.get('x-paystack-signature'), keys.secretKey)
+  )
 }

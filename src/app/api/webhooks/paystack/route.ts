@@ -18,7 +18,8 @@ const MAX_BYTES = 64 * 1024
  */
 export async function POST(req: Request) {
   const cfg = paystackConfig()
-  if (!cfg) return NextResponse.json({ error: 'not_configured' }, { status: 503 })
+  // without a way to check the sender nothing is read; Paystack asks again for three days
+  if (!cfg?.hears) return NextResponse.json({ error: 'not_configured' }, { status: 503 })
   const declared = Number(req.headers.get('content-length') ?? 0)
   if (declared > MAX_BYTES) return NextResponse.json({ error: 'too_large' }, { status: 413 })
   const raw = await req.text()

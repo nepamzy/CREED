@@ -212,3 +212,21 @@ test('a place at the top is paid for and starts by itself', async ({ open }) => 
     'Sponsored',
   )
 })
+
+test('when Paystack turns Creed’s key away, the buyer can try again and the owner hears of it', async ({
+  open,
+}) => {
+  const [s, buyer] = [await shop(), await person('Stranded Bello')]
+  await address(buyer)
+  await intoCart(buyer, s)
+  const p = await open(buyer, { start: '/checkout' })
+  await p.locator('input[name=payment][value=now]').check()
+  await p.locator('button[form=checkout]').click()
+  // the order is safe, and the button to pay is there
+  await p.waitForURL(/\/checkout\/placed\//)
+  await p.getByRole('button', { name: /^Pay ₦/ }).click()
+  await expect(p.locator('main')).toContainText('We could not reach the payment company')
+  const boss = await open(await staff('platform_admin'), { desk: true, start: '/admin/security' })
+  const line = boss.locator('main li').filter({ hasText: "Paystack turns Creed's key away" })
+  await expect(line.first()).toContainText('take a payment, and Paystack answered: "Invalid key"')
+})

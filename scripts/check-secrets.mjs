@@ -30,7 +30,7 @@ const PATTERNS = [
   [/\bsbp_[A-Za-z0-9_]{20,}/, 'Supabase access token'],
   [/\beyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{10,}/, 'JWT-shaped token'],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'private key'],
-  [/\bsk_(?:live|test)_[A-Za-z0-9]{10,}/, 'Paystack secret key'],
+  [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{10,}/, 'Paystack secret key'],
   [/\bwhsec_([A-Za-z0-9+/=_-]{16,})/, 'webhook secret'],
   [/\bx(?:keysib|smtpsib)-([0-9a-f]{32,})/, 'Brevo key'],
   [/\bvc[piark]_[A-Za-z0-9]{20,}/, 'Vercel token'],

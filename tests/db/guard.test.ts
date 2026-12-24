@@ -465,6 +465,28 @@ describe('messages from Paystack', () => {
       expect(await incident(c, 'forged_payments', 'paystack')).toMatchObject({ level: 'warning' })
     })
   })
+
+  it('a key that Paystack turns away is reported at once, one line for each thing it could not do', async () => {
+    await withTx(async (c) => {
+      const x = await shopWithMoney(c)
+      const refused = (what: string, answer: string) =>
+        svc(c, () => c.query(`select public.payment_key_refused($1,$2)`, [what, answer]))
+      await refused('pay', 'Invalid key')
+      await refused('pay', 'Invalid key')
+      expect(await incident(c, 'payment_key', 'pay')).toMatchObject({ level: 'danger', times: 2 })
+      expect((await incident(c, 'payment_key', 'pay'))!.story).toContain(
+        'take a payment, and Paystack answered: "Invalid key"',
+      )
+      expect((await told(c, x.boss)).map((n) => n.title)).toContain(
+        "Paystack turns Creed's key away",
+      )
+      await refused('refund', '')
+      expect((await incident(c, 'payment_key', 'refund'))!.story).toContain('"no reason"')
+      await refused('bank', 'x')
+      expect(await incident(c, 'payment_key', 'bank')).toMatchObject({ level: 'warning' })
+      await expect(refused('nonsense', 'x')).rejects.toThrow('invalid_choice')
+    })
+  })
 })
 
 describe('the page', () => {

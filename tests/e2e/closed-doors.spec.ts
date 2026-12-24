@@ -192,5 +192,7 @@ test('the page itself is locked down: headers, cookies, and no keys in the code'
   expect(session.length).toBeGreaterThan(0)
   for (const c of session) expect(c, c.name).toMatchObject({ httpOnly: true, sameSite: 'Lax' })
   const html = await r.text()
-  expect(html).not.toMatch(/eyJhbGciOi|sb_secret|sk_(test|live)_|SERVICE_ROLE|127\.0\.0\.1:54321/)
+  expect(html).not.toMatch(
+    /eyJhbGciOi|sb_secret|[sr]k_(test|live)_|SERVICE_ROLE|127\.0\.0\.1:54321/,
+  )
 })

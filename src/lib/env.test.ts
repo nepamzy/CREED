@@ -67,6 +67,7 @@ describe('env validation', () => {
     expect(paystackConfig()).toEqual({
       secretKey: 'sk_test_abc_defg_hijkl',
       webhookSecret: null,
+      hears: true,
       baseUrl: 'https://api.paystack.co',
       mode: 'test',
     })
@@ -76,6 +77,25 @@ describe('env validation', () => {
       process.env.APP_ENV = env
       expect(paystackConfig()).toBeNull() // a live key is refused outside production
     }
+  })
+  it('Paystack: a restricted key works like the full one, but it takes the webhook secret to hear from Paystack', () => {
+    process.env.APP_ENV = 'production'
+    delete process.env.PAYSTACK_WEBHOOK_SECRET
+    process.env.PAYSTACK_SECRET_KEY = 'rk_live_abc_defg_hijkl'
+    expect(paystackConfig()).toMatchObject({ mode: 'live', hears: false, webhookSecret: null })
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'whsec_too_short'
+    expect(paystackConfig()?.hears).toBe(false)
+    process.env.PAYSTACK_WEBHOOK_SECRET = 'whsec_unit_test_secret_000'
+    expect(paystackConfig()).toMatchObject({
+      hears: true,
+      webhookSecret: 'whsec_unit_test_secret_000',
+    })
+    process.env.PAYSTACK_SECRET_KEY = 'rk_test_abc_defg_hijkl'
+    expect(paystackConfig()?.mode).toBe('test')
+    process.env.APP_ENV = 'staging'
+    expect(paystackConfig()?.mode).toBe('test')
+    process.env.PAYSTACK_SECRET_KEY = 'rk_live_abc_defg_hijkl'
+    expect(paystackConfig()).toBeNull()
   })
   it('Paystack: a custom base URL is honoured only when APP_ENV=local', () => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_abc_defg_hijkl'
