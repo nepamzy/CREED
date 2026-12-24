@@ -134,6 +134,7 @@ describe('catalogue-wide authorisation regression', () => {
           "browse_products",
           "browse_vendors",
           "buy_again",
+          "cart_count",
           "cart_merge",
           "checkout_preview",
           "checkout_summary",
