@@ -156,7 +156,8 @@ await look('no key and no address of the database in what the browser gets', asy
     if (hit) return `${file} holds “${hit[0].slice(0, 12)}…”`
   }
   const maps = await Promise.all([...files].slice(0, 5).map((f) => knock(`${f}.map`)))
-  return maps.every((r) => r.status === 404) || 'the source code can be read (.js.map)'
+  // Vercel refuses these files itself, with 403
+  return maps.every((r) => [403, 404].includes(r.status)) || 'the source code can be read (.js.map)'
 })
 
 const db = process.env.SUPABASE_URL?.replace(/\/+$/, '')
