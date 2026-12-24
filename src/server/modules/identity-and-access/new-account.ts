@@ -1,5 +1,5 @@
 import 'server-only'
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { after } from 'next/server'
 import { serverEnv } from '@/lib/env'
 import { logger } from '@/lib/logger'
@@ -48,11 +48,6 @@ const NOTHING = { intended_role: null, shop: null, rider: null, ref: null }
 const site = () => serverEnv().SITE_URL
 const linkFor = (token: string) =>
   `${site()}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=signup`
-/** The sign-in service keeps a code as the fingerprint of address and code together: the same text its link carries. */
-export const tokenOf = (email: string, code: string) =>
-  createHash('sha224')
-    .update(email + code)
-    .digest('hex')
 
 /**
  * Opens an account and sends the confirmation code. The caller has already checked every answer.
@@ -185,12 +180,12 @@ async function sendCode(email: string, token: string, code?: string) {
   await askProvider(email)
 }
 
-/** The last resort: the sign-in service's own mailer. */
+/** The last resort: the sign-in service's own mailer. On its free plan that email has a link of theirs in it, which ends at our sign-in. */
 async function askProvider(email: string) {
   await createSupabaseServiceClient().auth.resend({
     type: 'signup',
     email,
-    options: { emailRedirectTo: `${site()}/auth/confirm` },
+    options: { emailRedirectTo: `${site()}/login?confirmed=1` },
   })
 }
 

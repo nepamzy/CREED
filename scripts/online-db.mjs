@@ -262,6 +262,14 @@ async function check() {
       `${p.status}, ${p.database.version}`
     )
   })
+  await look('the sign-in service is the one our tests run with', async () => {
+    const [{ info }] = await ask('GET', '/health?services=auth')
+    const ours = readFileSync('supabase/gotrue-version', 'utf8').trim()
+    return (
+      info?.version === ours ||
+      `${info?.version} online, ${ours} here. Put the new number into supabase/gotrue-version and run all tests`
+    )
+  })
   await look('sign-in settings', async () => differs(AUTH, await ask('GET', '/config/auth')))
   await look('sessions signed with a key pair', async () =>
     (await ask('GET', '/config/auth/signing-keys')).keys.some(

@@ -24,7 +24,7 @@ import {
   accountOf,
   knock,
   newPasswordSet,
-  ownerOfLink,
+  ownerOfCode,
   rememberDevice,
   rightPassword,
   wrongAuthenticator,
@@ -34,10 +34,10 @@ import {
 import { checkAccess, loadPrincipal } from './guard'
 import { hasSignature } from './identity'
 import { forgetJoiner, rememberJoiner, sameJoiner } from './joiner'
-import { openAccount, sendCodeAgain, settleNewAccount, tokenOf } from './new-account'
+import { openAccount, sendCodeAgain, settleNewAccount } from './new-account'
 import { passwordRefused } from './password'
 import { experienceOf, homeFor, isPrivilegedRole, safeNextPath } from './policy'
-import { carryProof, dropProof, linkMark, proofHere } from './proof'
+import { carryCode, dropProof, linkMark, proofHere } from './proof'
 import { crowdLimit, rateLimit, recordSecurityEvent, sha256Hex, undoCrowd } from './security'
 import { loadSession } from './session'
 import { parseFriendCode, parsePerson } from './signup-details'
@@ -341,21 +341,22 @@ export async function confirmEmailCodeAction(
   )
     return { error: TOO_MANY, email }
   const here = await whereFrom()
-  const token = tokenOf(email, code)
-  const account = await ownerOfLink(token)
-  if (!account || account.email !== email) {
+  const wrong = () => {
     after(() => wrongConfirmCode(here))
     return { error: WRONG_CODE, email }
   }
-  after(() => undoCrowd('confirm-code'))
-  const joiner = await sameJoiner(account.join)
+  const was = await accountOf(email)
+  const joiner = was && was !== '?' && was.waiting ? await sameJoiner(was.join) : null
   if (!joiner) {
-    await carryProof('confirm', token)
+    if (!(await ownerOfCode(email, code))) return wrong()
+    after(() => undoCrowd('confirm-code'))
+    await carryCode(email, code)
     redirect('/reset-password')
   }
   const supabase = await createSupabaseServerClient()
-  const { data, error } = await supabase.auth.verifyOtp({ token_hash: token, type: 'signup' })
-  if (error || !data.user) return { error: WRONG_CODE, email }
+  const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'signup' })
+  if (error || !data.user) return wrong()
+  after(() => undoCrowd('confirm-code'))
   await Promise.all([forgetJoiner(), rememberDevice(data.user.id, here)])
   const task = await settleNewAccount(data.user)
   return finishSignIn(task ?? joiner.next, data.user.user_metadata?.intended_role)
@@ -510,10 +511,11 @@ export async function choosePasswordAction(
   }
   // a new account whose email is confirmed in another browser than the one it was opened in
   const held = await holdSignIn()
-  const { data, error } = await held.client.auth.verifyOtp({
-    token_hash: proof.token,
-    type: 'signup',
-  })
+  const { data, error } = await held.client.auth.verifyOtp(
+    proof.kind === 'code'
+      ? { email, token: proof.code, type: 'signup' }
+      : { token_hash: proof.token, type: 'signup' },
+  )
   if (error || !data.user) return { error: LINK_OVER }
   return saveNewPassword({ id: data.user.id, email, opened: true }, password, here)
 }

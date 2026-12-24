@@ -236,6 +236,37 @@ describe('signing in', () => {
     })
   })
 
+  it('a confirmation link finds its account, whichever way the sign-in service keeps it', async () => {
+    await withTx(async (c) => {
+      const id = await plain(c)
+      await c.query(
+        `update auth.users set email_confirmed_at=null, confirmation_sent_at=now() where id=$1`,
+        [id],
+      )
+      await c.query(
+        `insert into auth.one_time_tokens (id, user_id, token_type, token_hash, link_token_hash, relates_to)
+         values (gen_random_uuid(), $1, 'confirmation_token', 'mark-of-the-code', 'key-in-the-link', 'x')`,
+        [id],
+      )
+      const find = async (token: string) =>
+        (await c.query(`select public.door_link($1) ->> 'id' id`, [token])).rows[0].id
+      expect(await find('mark-of-the-code')).toBe(id)
+      expect(await find('key-in-the-link')).toBe(id)
+      expect(await find('something else')).toBeNull()
+      // too late, or used already
+      await c.query(
+        `update auth.users set confirmation_sent_at=now() - interval '2 hours' where id=$1`,
+        [id],
+      )
+      expect(await find('key-in-the-link')).toBeNull()
+      await c.query(
+        `update auth.users set confirmation_sent_at=now(), email_confirmed_at=now() where id=$1`,
+        [id],
+      )
+      expect(await find('key-in-the-link')).toBeNull()
+    })
+  })
+
   it('a locked account stays shut, whatever is right', async () => {
     await withTx(async (c) => {
       const id = await plain(c)

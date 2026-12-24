@@ -9,7 +9,7 @@ export const metadata: Metadata = { title: 'Sign in', robots: { index: false } }
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string; reset?: string }>
+  searchParams: Promise<{ next?: string; error?: string; reset?: string; confirmed?: string }>
 }) {
   const sp = await searchParams
   const next = safeNextPath(sp.next)
@@ -20,7 +20,11 @@ export default async function LoginPage({
     <SignInForm
       next={next}
       note={{
-        message: sp.reset ? 'Your password was changed. Sign in with the new one.' : undefined,
+        message: sp.reset
+          ? 'Your password was changed. Sign in with the new one.'
+          : sp.confirmed
+            ? 'Now sign in with the password you chose.'
+            : undefined,
         error: sp.error
           ? 'That link has been used or has run out. Sign in, and we will send you a new code if you need one.'
           : undefined,

@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: 'Choose a new password', robots: { in
 export default async function ResetPasswordPage() {
   const proof = await proofHere()
   return proof ? (
-    <ChoosePasswordForm email={proof.email} opened={proof.kind === 'confirm'} />
+    <ChoosePasswordForm email={proof.email} opened={proof.kind !== 'reset'} />
   ) : (
     <ResetPasswordForm />
   )

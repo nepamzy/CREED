@@ -1,4 +1,5 @@
 import 'server-only'
+import { createHash } from 'node:crypto'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import type { Here } from './device'
@@ -82,9 +83,17 @@ export async function accountOf(email: string, h?: Here): Promise<Waiting | null
   return (data as Waiting | null) ?? null
 }
 
-/** Whose unconfirmed account a confirmation link (or the code that says the same) belongs to. Looking does not use it up. */
-export const ownerOfLink = (token: string) =>
-  ask<{ id: string; email: string; join: string | null }>('door_link', { p_token: token })
+type Owner = { id: string; email: string; join: string | null }
+/** Whose unconfirmed account a confirmation link belongs to. Looking does not use it up. */
+export const ownerOfLink = (token: string) => ask<Owner>('door_link', { p_token: token })
+/** The same for the code in that email. The sign-in service keeps it as the fingerprint of address and code together. */
+export async function ownerOfCode(email: string, code: string): Promise<Owner | null> {
+  const mark = createHash('sha224')
+    .update(email + code)
+    .digest('hex')
+  const owner = await ownerOfLink(mark)
+  return owner?.email === email ? owner : null
+}
 
 export const accountOpened = (user: string, h: Here) =>
   ask<void>('door_opened', { p_user: user, p_place: h.place, p_device: h.device })

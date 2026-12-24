@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { drainNotifications } from './dispatch'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
-import { forget } from '@/server/kept'
+import { forget, forgetNowAndThen } from '@/server/kept'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { CATALOGUE_TAG, FACTS_TAG, PAGES_TAG } from '@/server/modules/shop/queries'
@@ -81,6 +81,7 @@ export async function createReviewAction(_p: ActionState, fd: FormData): Promise
     p_comment: text(fd, 'comment', 500) || null,
   })
   if (error) return dbFailed(error, 'Your review could not be saved.')
+  forgetNowAndThen(PAGES_TAG)
   revalidatePath(`/orders/${order}`)
   return done('Thank you. Your review is published and cannot be edited.')
 }
@@ -114,6 +115,7 @@ export async function moderateReportAction(_p: ActionState, fd: FormData): Promi
     p_reason: text(fd, 'reason', 500),
   })
   if (error) return dbFailed(error, 'Say why in a few more words.')
+  forget(PAGES_TAG)
   refresh()
   return done(
     text(fd, 'decision', 10) === 'hide'
@@ -133,6 +135,7 @@ export async function unhideReviewAction(_p: ActionState, fd: FormData): Promise
     p_reason: text(fd, 'reason', 500),
   })
   if (error) return dbFailed(error, 'Say why in a few more words.')
+  forget(PAGES_TAG)
   refresh()
   return done('Everybody can see the review again.')
 }

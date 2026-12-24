@@ -24,6 +24,8 @@ EXCLUDE="studio,imgproxy,vector,logflare,edge-runtime,realtime,storage-api,postg
 if ! pgrep -f "^node scripts/mail-sink" >/dev/null; then
   (nohup node scripts/mail-sink.mjs >/tmp/mail-sink.log 2>&1 &)
 fi
+# The sign-in service that runs online, not the older one this version of the CLI would take (`online-db.mjs check` compares the two).
+mkdir -p supabase/.temp && cp supabase/gotrue-version supabase/.temp/gotrue-version
 # `supabase start` can exit non-zero while the DB container is still warming up; wait for health instead.
 ${SB} start -x "${EXCLUDE}" || echo "supabase start reported a status error; waiting for containers to become healthy..."
 for _ in $(seq 1 60); do
