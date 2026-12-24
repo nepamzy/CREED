@@ -720,8 +720,9 @@ export function tries(v: Town, fn: string, arg: string, type: string): unknown[]
     p_other_category: [null],
     p_options: [[]],
     p_data_request: [null],
-    p_q: ['Zq'],
-    p_search: ['Zq'],
+    // the whole list, and what is found by a word (an order number has a "ZQ" in it only now and then)
+    p_q: [null, 'Zq'],
+    p_search: [null, 'Zq'],
     p_key: [randomUUID()],
     p_token: ['f'.repeat(64)],
     p_version: ['creed-1'],
