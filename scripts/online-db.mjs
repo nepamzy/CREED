@@ -31,7 +31,8 @@ if (needsSite && !/^https?:\/\/[^/\s]+$/.test(site ?? ''))
 if (!/^(https:\/\/api\.supabase\.com|http:\/\/127\.0\.0\.1:\d+)$/.test(API))
   stop(`${API} is not Supabase`)
 
-async function ask(method, path, body) {
+/** Supabase's gateway sometimes loses a request or its answer. So everything asked here can be asked twice without harm. */
+async function ask(method, path, body, tries = 5) {
   const token = process.env.SUPABASE_ACCESS_TOKEN
   const res = await fetch(`${API}/v1/projects/${project}${path}`, {
     method,
@@ -41,9 +42,13 @@ async function ask(method, path, body) {
     },
     body: body && JSON.stringify(body),
     signal: AbortSignal.timeout(300_000),
-  })
+  }).catch((e) => ({ status: 0, text: async () => e.cause?.code ?? e.message }))
   const text = await res.text()
   if (res.ok) return text ? JSON.parse(text) : null
+  if (tries > 1 && [0, 429, 502, 503, 504].includes(res.status)) {
+    await new Promise((r) => setTimeout(r, 6_000))
+    return ask(method, path, body, tries - 1)
+  }
   let said = text
   try {
     said = JSON.parse(text).message ?? text
@@ -99,15 +104,22 @@ const REST = { db_schema: 'public', db_extra_search_path: 'public, extensions', 
 const NOBODY = { dbAllowedCidrs: ['192.0.2.1/32'], dbAllowedCidrsV6: ['2001:db8::1/128'] }
 
 async function settings() {
-  await ask('PATCH', '/config/auth', {
-    ...AUTH,
-    mailer_subjects_confirmation: 'Your Creed code: {{ .Token }}',
-    mailer_templates_confirmation_content: readFileSync(
-      'supabase/templates/confirmation.html',
-      'utf8',
-    ),
-  })
+  await ask('PATCH', '/config/auth', AUTH)
   console.log('sign-in: set')
+  try {
+    await ask('PATCH', '/config/auth', {
+      mailer_subjects_confirmation: 'Your Creed code: {{ .Token }}',
+      mailer_templates_confirmation_content: readFileSync(
+        'supabase/templates/confirmation.html',
+        'utf8',
+      ),
+    })
+  } catch (e) {
+    if (!/: 400 .*template/i.test(e.message)) throw e
+    console.log(
+      'email: Supabase sends a link instead of a code, its free plan allows no other text. Connect Brevo before anybody signs up',
+    )
+  }
   await ask('PATCH', '/postgrest', REST)
   console.log('API: set')
   // a session signed with a key pair is checked by the app itself, without asking Supabase each time
@@ -121,6 +133,12 @@ async function settings() {
   }
   await ask('PATCH', '/config/realtime', { suspend: true })
   console.log('live channels: off, Creed does not use them')
+  // Supabase's own helper, which switches the row rules on for every new table. It works without anybody being allowed to call it
+  await sql(`do $$ begin
+    if to_regprocedure('public.rls_auto_enable()') is not null then
+      revoke all on function public.rls_auto_enable() from public, anon, authenticated, service_role;
+    end if;
+  end $$`)
   await ask('PUT', '/ssl-enforcement', { requestedConfig: { database: true } })
   try {
     await ask('POST', '/network-restrictions/apply', NOBODY)
@@ -167,10 +185,12 @@ async function push() {
         'insert into supabase_migrations.creed_parts (version, n, part) values ($1, $2::int, $3) on conflict (version, n) do update set part = excluded.part',
         [f.slice(0, 14), n, part],
       )
-    // One single command: all of the file and the note that it ran, or nothing at all.
+    // One single command: all of the file and the note that it ran, or nothing at all. Asked a second time it does nothing.
     await sql(`do $creed_push$
       declare v_file text;
       begin
+        perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('creed push'));
+        if exists (select 1 from supabase_migrations.schema_migrations where version = '${f.slice(0, 14)}') then return; end if;
         select string_agg(p.part, '' order by p.n) into v_file from supabase_migrations.creed_parts p
           where p.version = '${f.slice(0, 14)}' and p.n < ${parts.length};
         if md5(v_file) is distinct from '${createHash('md5').update(text).digest('hex')}' then

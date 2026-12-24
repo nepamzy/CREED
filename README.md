@@ -44,7 +44,7 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
 
 1. **Keys of our own.** Make them once and keep a copy in a safe place: `openssl rand -hex 32` for `SUPABASE_DOOR_KEY`, and
    `openssl rand -base64 32` for `JOBS_SECRET`, `CRON_SECRET`, `PICKUP_CODE_SECRET` and the key in `BANK_DATA_KEYS`.
-2. **Supabase.** Make a project with Postgres 17 in **London** (`eu-west-2`). Its 20 letters stand in its address. Each command says what
+2. **Supabase.** Make a project with Postgres 17 in **Ireland** (`eu-west-1`). Its 20 letters stand in its address. Each command says what
    it did and may run again at any time:
 
    ```bash
@@ -60,7 +60,7 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
 
 3. **Vercel.** Import this repository and set the variables from `.env.example`. `APP_ENV` must be `production`. Take the **publishable**
    and the **secret** key of Supabase, not the old `anon` and `service_role` ones. Mark every key and secret as Sensitive, so that Vercel
-   shows it to nobody again. The app runs in London too (`vercel.json`), because a page asks the database several times.
+   shows it to nobody again. The app runs in Dublin (`dub1` in `vercel.json`), next door to the database, because a page asks it several times.
 4. **Brevo** sends every email, also the code for a new account. Until `BREVO_API_KEY` and `MAIL_FROM` are set, Supabase sends the codes: a
    few an hour, and only to people of your own Supabase team. That is enough to try things out, not to open.
 5. **Paystack.** Settings, API Keys & Webhooks: `https://your-address/api/webhooks/paystack` as the webhook address. Creed should have a
