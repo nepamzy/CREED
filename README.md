@@ -88,6 +88,23 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
 
 **A new version** goes to the database first (`online-db.mjs push`) and to Vercel second. A file runs as a whole or not at all.
 
+## How many people it carries
+
+Measured in December 2026 on one machine with four cores that ran everything, with 800 shops, 32,000 items, 12,000 customers and 150,000
+orders in the database. Visitors, customers, shops and riders opened pages as fast as they were answered: 109 pages and 34 small questions a second,
+half of the pages within a third of a second, and not one error. A page costs about 24 ms of a processor at the app and 6 ms at the
+database.
+
+| People                                                 | Pages a second | What the database needs                                    |
+| ------------------------------------------------------ | -------------- | ---------------------------------------------------------- |
+| 12,000 spread over a day                               | 10 to 20       | a tenth of a core: Pro with the machine that comes with it |
+| 2,000 in the same minute                               | 80             | half a core: Pro with a Small or Medium machine            |
+| 12,000 in the same minute, a new page every 25 seconds | 480            | three cores: Pro with an XL machine (four cores)           |
+
+The app itself grows by itself at Vercel (Pro). The machine of the database is changed under Project Settings, Compute and Disk; it takes a
+minute or two in which Creed does not answer, so do it at night and before a big day, not during it. An order sends about four emails, so the
+plan at Brevo has to grow with the orders. Photos lie in the database: a gigabyte holds about 4,000.
+
 ## The guard
 
 Creed watches itself. The guard lives in the database, works by fixed rules, and shows everything it does under **Guard** in the admin area.

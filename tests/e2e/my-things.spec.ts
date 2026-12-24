@@ -272,7 +272,8 @@ test('a customer saves an item, follows the shop, changes the cart and chooses w
   await many.getByRole('button', { name: 'One less' }).click()
   await expect(p.locator('main')).not.toContainText('₦3,000')
   await many.getByRole('button', { name: 'Remove' }).click()
-  await expect(p.locator('main')).not.toContainText('Head tie')
+  await expect(p.getByText('Nothing in here yet')).toBeVisible()
+  await expect(many).toHaveCount(0)
 
   await p.goto('/account/addresses')
   await sure(p, 'Remove', 'Remove')
