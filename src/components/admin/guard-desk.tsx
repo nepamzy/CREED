@@ -15,6 +15,7 @@ import {
   pullBrakeAction,
   releaseBrakeAction,
   rulesWereOursAction,
+  settleAlikeAction,
   settleIncidentAction,
 } from '@/server/modules/guard/actions'
 import type {
@@ -80,13 +81,20 @@ const sinceWords = (at: string) => {
   return s === 'just now' ? s : `${s} ago`
 }
 
+/** What is open. Three or more of the same kind share one card, so that the one that matters is not lost between them. Dangers never do. */
 export function Incidents({ rows }: { rows: Incident[] }) {
+  const kinds = new Map<string, Incident[]>()
+  for (const i of rows) {
+    const kind = i.level === 'danger' || i.alike < 3 ? String(i.id) : `${i.kind} ${i.level}`
+    kinds.set(kind, [...(kinds.get(kind) ?? []), i])
+  }
   return (
     <ul className="space-y-4">
-      {rows.map((i) => {
+      {[...kinds].map(([kind, [i, ...others]]) => {
+        if (!i) return null
         const look = LOOK[i.level]
         return (
-          <li key={i.id} className="rounded-[1.35rem] border border-line bg-card p-4 sm:p-5">
+          <li key={kind} className="rounded-[1.35rem] border border-line bg-card p-4 sm:p-5">
             <div className="flex items-start gap-4">
               <span
                 className={cn('grid size-11 shrink-0 place-items-center rounded-full', look.mark)}
@@ -147,6 +155,7 @@ export function Incidents({ rows }: { rows: Incident[] }) {
                     </ActionForm>
                   </details>
                 </div>
+                {others.length > 0 && <Alike first={i} others={others} />}
               </div>
             </div>
           </li>
@@ -155,6 +164,41 @@ export function Incidents({ rows }: { rows: Incident[] }) {
     </ul>
   )
 }
+
+/** The rest of a kind, folded away under the newest one. */
+const Alike = ({ first, others }: { first: Incident; others: Incident[] }) => (
+  <details className="mt-4 border-t border-line pt-2">
+    <summary className="touch-target flex cursor-pointer items-center font-bold text-brand-700">
+      {first.alike - 1} more like this
+    </summary>
+    <ul className="mb-4 max-w-prose divide-y divide-line">
+      {others.map((o) => (
+        <li key={o.id} className="py-2.5 [overflow-wrap:anywhere]">
+          <span className="block text-sm text-muted">{lagosDateTime(o.last_at)}</span>
+          {o.story}{' '}
+          {o.link && o.link !== '/admin/security' && (
+            <Link href={o.link} className="font-bold text-brand-700 hover:underline">
+              Open it
+            </Link>
+          )}
+        </li>
+      ))}
+      {first.alike > others.length + 1 && (
+        <li className="py-2.5 text-muted">And {first.alike - others.length - 1} older ones.</li>
+      )}
+    </ul>
+    <ConfirmAction
+      action={settleAlikeAction}
+      fields={{ kind: first.kind, level: first.level, seen: first.last_at }}
+      label={`Settle all ${first.alike}`}
+      title={`Settle all ${first.alike}?`}
+      description="Do this when you have read them and know what happened. What comes in later is shown again."
+      confirmLabel="Settle them"
+      reasonLabel="What was it? Your team reads this."
+      reasonName="note"
+    />
+  </details>
+)
 
 const BRAKES: { what: Stop; name: string; on: string; off: string; ask: string }[] = [
   {

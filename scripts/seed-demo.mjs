@@ -239,6 +239,14 @@ async function finishedOrder(who, vendor, shopName, lines, daysAgo, place) {
      select id, vendor_id, items_total_kobo, 500, commission_kobo, delivery_fee_kobo, vendor_due_kobo, created_at from public.orders where id = $1`,
     [order.id],
   )
+  // the payment, or the guard says rightly that an order went on without money
+  await q(
+    `with paid as (insert into public.payment_transactions (order_id, reference, amount_kobo, status, succeeded_at, created_at)
+       select id, 'DEMO-' || id, total_kobo, 'succeeded', created_at, created_at from public.orders where id = $1 returning id, order_id, amount_kobo, created_at)
+     insert into public.ledger_entries (order_id, transaction_id, entry_type, amount_kobo, created_at)
+       select order_id, id, 'payment_received', amount_kobo, created_at from paid`,
+    [order.id],
+  )
   return order.id
 }
 for (let day = 59; day >= 0; day--) {

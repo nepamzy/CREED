@@ -57,7 +57,20 @@ export function releaseWords(why: string | null): string {
   return 'Taken back'
 }
 
-const ACTIONS: Record<string, string> = {
+export const ACTIONS: Record<string, string> = {
+  'auth.others_signed_out': 'Signed out everywhere else',
+  'delivery_point.imported': 'Added places from a list',
+  'guard.account_locked': 'The guard locked an account',
+  'guard.block_lifted': 'Lifted a block of an internet address',
+  'guard.hold_lifted': 'Set held money free',
+  'guard.incident_handled': 'Settled a warning of the guard',
+  'guard.money_held': 'Held money back',
+  'guard.place_blocked': 'The guard blocked an internet address',
+  'guard.rules_accepted': 'Said that a change of the rules was ours',
+  'guard.started_again': 'Let an emergency brake go',
+  'guard.stopped': 'Pulled an emergency brake',
+  'notification.requeue_refused': 'A message could not be sent again',
+  'notification.requeued': 'Sent a message again',
   'account.created': 'Opened an account',
   'auth.login_failed': 'Wrong password at sign-in',
   'auth.login_rate_limited': 'Too many tries to sign in',

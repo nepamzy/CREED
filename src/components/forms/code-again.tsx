@@ -40,9 +40,9 @@ export function CodeAgain() {
     window.addEventListener(ASK, ask)
     return () => window.removeEventListener(ASK, ask)
   }, [])
-  const send = () =>
+  const send = (typed: string) =>
     start(async () => {
-      const r = await codeAgainAction(code)
+      const r = await codeAgainAction(typed)
       if (!r.ok) {
         setCode('')
         setError(r.error ?? 'That code is not correct.')
@@ -58,7 +58,8 @@ export function CodeAgain() {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
-          send()
+          // the last digit sends the form by itself, before React has put it into `code`
+          send(String(new FormData(e.currentTarget).get('freshCode') ?? ''))
         }}
       >
         <p className="text-muted">

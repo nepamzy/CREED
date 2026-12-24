@@ -1,4 +1,4 @@
-import { expect, one, person, signUp, staff, tag, test } from './kit'
+import { enter, expect, mailAbout, one, PASSWORD, person, signUp, staff, tag, test } from './kit'
 
 test('a new shop: apply, confirm, fill the shelves, get approved, be found', async ({ open }) => {
   const [name, item] = [`Zainab Fabrics ${tag()}`, `Lace ${tag()}`]
@@ -81,7 +81,7 @@ test('nobody under 18, nobody without a birthday, and nobody twice', async ({ op
   await box('Your name').fill('Amina Isa')
   await box('Phone number').fill('0803 555 0199')
   await box('Email').fill(known.email)
-  await p.locator('input[name=password]').fill('zobo-Two-9-Nights')
+  await p.locator('input[name=password]').fill('kuli-Kuli-88-Cups')
   await p.locator('input[name=agree]').check()
   await send.click()
   await expect(alerts.first()).toContainText(/born|birthday/i)
@@ -92,5 +92,13 @@ test('nobody under 18, nobody without a birthday, and nobody twice', async ({ op
   await expect(alerts.first()).toContainText('18')
   await box('Year you were born').fill('1998')
   await send.click()
-  await expect(alerts.first()).toContainText('already has an account')
+  // the page says the same as for a new address, so nobody finds out here who is a customer; the owner of the address gets an e-mail
+  await expect(p.getByTestId('email-code')).toBeVisible()
+  const mail = await mailAbout(known.email, /already have/, '/login')
+  expect(mail.code, 'no code for somebody else').toBe('')
+  await p.goto(mail.link)
+  await enter(p, known.email, 'kuli-Kuli-88-Cups')
+  await expect(p.getByText('Email or password is incorrect.')).toBeVisible()
+  await enter(p, known.email, PASSWORD)
+  await expect(p).not.toHaveURL(/login/)
 })

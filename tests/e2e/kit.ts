@@ -1,4 +1,4 @@
-import { createCipheriv, randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { createCipheriv, createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
@@ -301,6 +301,27 @@ type Look = {
   start?: string
   /** the text of a QR code that the camera of this phone looks at */
   camera?: string
+  /** a phone this person has never signed in on */
+  strange?: boolean
+}
+/** Gives the phone its number and lets the account know it, as if the person had signed in on it before. */
+async function theirOwn(context: BrowserContext, baseURL: string, who: Person) {
+  const value = randomBytes(32).toString('base64url')
+  await context.addCookies([
+    {
+      name: '__Host-creed-device',
+      value,
+      domain: new URL(baseURL).hostname,
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ])
+  await q(
+    `insert into app_private.known_devices (user_id, device, name) values ($1,$2,'Chrome on Android')`,
+    [who.id, createHash('sha256').update(value).digest('hex')],
+  )
 }
 /** A film of a QR code. Chromium plays it in place of a real camera. */
 function film(text: string, path: string) {
@@ -374,7 +395,10 @@ export const test = base.extend<{
         if (m.type() === 'error' && !FOREIGN.test(from) && !/status of 4\d\d/.test(from))
           errors.push(`${label} on ${page.url()}: ${m.text()}`)
       })
-      if (who) await signIn(page, who)
+      if (who) {
+        if (!look.strange) await theirOwn(context, info.project.use.baseURL!, who)
+        await signIn(page, who)
+      }
       if (look.start) await page.goto(look.start)
       return page
     })
@@ -390,11 +414,16 @@ export const test = base.extend<{
   },
 })
 
+/** Types the two boxes of the sign-in page and sends them. */
+export async function enter(page: Page, email: string, password: string) {
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+}
+
 export async function signIn(page: Page, who: Person) {
   await page.goto('/login')
-  await page.getByLabel('Email').fill(who.email)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await enter(page, who.email, PASSWORD)
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   if (who.secret) {
     await page.waitForURL(/\/mfa\/challenge/)
@@ -420,31 +449,54 @@ export async function draw(page: Page, where: Page | Locator = page) {
   await expect(kept).toHaveCount(before + 1)
 }
 
-/** The newest e-mail to this address, as text (the local mail catcher keeps everything). */
-export async function mailed(to: string) {
+type Mail = { subject: string; html: string; text: string; at: string }
+const mails = async (to: string): Promise<Mail[]> => {
   const sink = process.env.MAIL_SINK_URL ?? 'http://127.0.0.1:54326'
-  const r = await (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
-  return JSON.stringify((Array.isArray(r) ? r : r.messages).at(-1) ?? '')
+  return (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
 }
+/** The newest e-mail to this address, as text (the local mail catcher keeps everything). */
+export const mailed = async (to: string) => JSON.stringify((await mails(to)).at(-1) ?? '')
+const codeIn = (mail: string) =>
+  /\b(\d{6,8})\b/.exec(mail.replace(/https?:[^\s"']+|#[0-9a-f]{6}|\d+px/gi, ''))?.[1] ?? ''
 /** The code in it. */
 export async function mailedCode(to: string) {
   let code = ''
   await expect(async () => {
-    const mail = await mailed(to)
-    code = /\b(\d{6,8})\b/.exec(mail.replace(/https?:[^\s"']+|#[0-9a-f]{6}|\d+px/gi, ''))?.[1] ?? ''
+    code = codeIn(await mailed(to))
     expect(code).not.toBe('')
   }).toPass({ timeout: 20_000 })
   return code
 }
+/** Waits until so many e-mails with this subject have come, and gives the newest: its text, its code, and its link to `path`. */
+export async function mailAbout(to: string, subject: RegExp, path = '/', count = 1) {
+  let mail: Mail | undefined
+  await expect(async () => {
+    const right = (await mails(to)).filter((m) => subject.test(m.subject))
+    expect(right.length, `e-mails about ${subject}`).toBeGreaterThanOrEqual(count)
+    mail = right.at(-1)
+  }).toPass({ timeout: 20_000 })
+  const { html, text } = mail!
+  const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replaceAll('&amp;', '&'))
+  return {
+    text,
+    code: codeIn(JSON.stringify({ html, text })),
+    link: links.find((l) => new URL(l).pathname.startsWith(path)) ?? '',
+  }
+}
 
 /** The part all three doors share: who you are, your birthday and a password. It ends where the code from the mail is asked. */
-export async function askAccount(page: Page, name: string, button: string) {
-  const email = `${name.split(' ')[0]!.toLowerCase()}-${tag()}${tag()}@example.test`
+export async function askAccount(
+  page: Page,
+  name: string,
+  button: string,
+  o: { email?: string; password?: string } = {},
+) {
+  const email = o.email ?? `${name.split(' ')[0]!.toLowerCase()}-${tag()}${tag()}@example.test`
   const box = (label: string) => page.getByLabel(label, { exact: true })
   await box('Your name').fill(name)
   await box('Phone number').fill(`0803 ${randomInt(100, 999)} ${randomInt(1000, 9999)}`)
   await box('Email').fill(email)
-  await page.locator('input[name=password]').fill(PASSWORD)
+  await page.locator('input[name=password]').fill(o.password ?? PASSWORD)
   await box('Day you were born').fill('14')
   await box('Month you were born').selectOption({ label: 'March' })
   await box('Year you were born').fill('1998')
@@ -457,15 +509,16 @@ export async function askAccount(page: Page, name: string, button: string) {
 /** The whole door, with the code from the mail. */
 export async function signUp(page: Page, name: string, button: string) {
   const email = await askAccount(page, name, button)
+  await confirmWith(page, await mailedCode(email))
+  return email
+}
+/** Types the code of a new account and waits until the page moves on. */
+export async function confirmWith(page: Page, code: string) {
   const from = page.url()
-  await page
-    .locator('input[name=code]')
-    .first()
-    .fill(await mailedCode(email))
+  await page.locator('input[name=code]').first().fill(code)
   const go = page.getByRole('button', { name: 'Confirm and continue' })
   if (await go.isEnabled().catch(() => false)) await go.click().catch(() => {})
   await page.waitForURL((u) => u.href !== from)
-  return email
 }
 
 /** What the little note at the bottom of the screen says. */

@@ -156,8 +156,9 @@ begin
     update app_private.guard_incidents i set times = i.times + 1, last_at = now(), title = left(p_title, 80), story = left(p_story, 600), did = coalesce(left(p_did, 400), i.did),
            link = coalesce(p_link, i.link), level = case when array_position(v_rank, p_level) > array_position(v_rank, i.level) then p_level else i.level end where i.id = v_id;
   end if;
-  -- told once, and once more when it gets worse; never more than a dozen messages an hour, however busy the attacker is
-  if p_level <> 'note' and (v_was is null or array_position(v_rank, p_level) > array_position(v_rank, v_was)) and public.rate_limit_hit('guard:told', 3600, 12) then
+  -- told once, and once more when it gets worse; never more than a dozen messages an hour, however busy the attacker is. A danger has a dozen of its
+  -- own, so that nobody can hide it behind a lot of noise
+  if p_level <> 'note' and (v_was is null or array_position(v_rank, p_level) > array_position(v_rank, v_was)) and public.rate_limit_hit('guard:told:' || p_level, 3600, 12) then
     perform app_private.notify_roles(array['platform_admin']::public.app_role[], left(p_title, 80), left(p_story || coalesce(' ' || p_did, ''), 200), '/admin/security', 'guard:' || v_id || ':' || p_level);
   end if;
   return v_id;

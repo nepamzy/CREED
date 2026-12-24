@@ -15,6 +15,8 @@ export type Incident = {
   times: number
   first_at: string
   last_at: string
+  /** how many open ones there are of this kind; at most twelve of them are here */
+  alike: number
 }
 export type Stop = 'accounts' | 'payouts' | 'refunds'
 export type Mode = {

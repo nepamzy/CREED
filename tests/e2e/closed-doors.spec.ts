@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { expect, one, order, PASSWORD, person, rider, shop, signIn, test } from './kit'
+import { enter, expect, order, PASSWORD, person, rider, shop, signIn, test } from './kit'
 
 const PRIVATE = [
   '/account',
@@ -34,32 +33,27 @@ test('a visitor is sent to the sign-in page and comes back afterwards', async ({
   await p.waitForURL(/\/account\/addresses$/)
 })
 
-test('ten wrong passwords close an account for a while; right ones never count', async ({
+test('five wrong passwords and the guessing is over; the owner still gets in on their own phone', async ({
   open,
 }) => {
   const who = await person('Aisha Bello')
-  const key = `login:email:${createHash('sha256').update(who.email).digest('hex')}`
-  const counted = async () =>
-    (await one('select hits from app_private.rate_limits where key = $1', [key]))?.hits
-  await open(who)
-  await expect.poll(counted).toBe(0)
-
+  const own = await open(who)
   const p = await open(null, { start: '/login' })
-  const guess = async (password: string) => {
-    await p.getByLabel('Email').fill(who.email)
-    await p.getByLabel('Password').fill(password)
-    await p.getByRole('button', { name: 'Sign in' }).click()
+  const say = (text: string) => p.locator('form').getByText(text)
+  for (let n = 1; n <= 5; n++) {
+    await enter(p, who.email, `Wrong-${n}-Guess`)
+    await expect(say('Email or password is incorrect.')).toBeVisible()
+    await p.reload() // so that the next answer is a new one
   }
-  for (let n = 1; n <= 10; n++) {
-    await guess(`Wrong-${n}-Guess`)
-    await expect.poll(counted).toBe(n)
-    await expect(p.getByText('Email or password is incorrect.')).toBeVisible()
-  }
-  await guess(PASSWORD)
-  await expect(p.getByText('Too many attempts.')).toBeVisible()
+  await enter(p, who.email, PASSWORD)
+  await expect(say('Too many attempts.')).toBeVisible()
   // the neighbour behind the same address is not locked out with them
-  const neighbour = await person('Musa Ibrahim')
-  await signIn(p, neighbour)
+  await signIn(p, await person('Musa Ibrahim'))
+  // and the owner of the account comes in as always
+  await own.context().clearCookies({ name: /session/ })
+  await signIn(own, who)
+  await own.goto('/account')
+  await expect(own.locator('main')).toContainText('Aisha')
 })
 
 test('after signing in nobody is sent to another website', async ({ open }) => {
@@ -124,13 +118,34 @@ test('customers, shops and riders stay on their own side, and nobody reads a str
 
 test('the timers and the payment messages refuse strangers', async ({ request }) => {
   for (const path of ['/api/jobs/run-all', '/api/jobs/health'])
-    for (const headers of [undefined, { authorization: 'Bearer wrong' }])
+    for (const headers of [
+      {},
+      { authorization: 'Bearer wrong' },
+      { 'user-agent': 'vercel-cron/1.0', 'x-vercel-cron': '1' },
+    ] as Record<string, string>[])
       expect((await request.get(path, { headers })).status(), path).toBe(401)
   const fake = await request.post('/api/webhooks/paystack', {
     headers: { 'x-paystack-signature': 'f'.repeat(128) },
     data: { event: 'charge.success', data: { reference: 'CRG-1', amount: 100 } },
   })
   expect(fake.status()).toBe(401)
+})
+
+test('programs that try the doors of other software find nothing', async ({ request }) => {
+  for (const path of [
+    '/.env',
+    '/.git/config',
+    '/wp-login.php',
+    '/phpmyadmin/index.php',
+    '/api/.env.local',
+    // a photo has one address; a made-up one costs no work
+    '/_next/image?url=%2Ficon.svg&w=640&q=75',
+    '/api/products/00000000-0000-4000-8000-000000000000/image?w=9999',
+  ]) {
+    const r = await request.get(path, { maxRedirects: 0 })
+    expect(r.status(), path).toBe(404)
+    expect(await r.text(), path).not.toMatch(/SUPABASE|PAYSTACK|node_modules|at .*\.js:/)
+  }
 })
 
 test('the page itself is locked down: headers, cookies, and no keys in the code', async ({

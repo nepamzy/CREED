@@ -1,7 +1,10 @@
 import {
   askAccount,
+  confirmWith,
   draw,
+  enter,
   expect,
+  mailAbout,
   mailed,
   mailedCode,
   one,
@@ -60,15 +63,36 @@ test('a forgotten password: a code by e-mail, a new password, signed in', async 
   await p.locator('main button[type=submit]').click()
   await expect(p).not.toHaveURL(/password/)
   const again = await open(null, { start: '/login' })
-  const enter = async (password: string) => {
-    await again.getByLabel('Email').fill(who.email)
-    await again.getByLabel('Password', { exact: true }).fill(password)
-    await again.locator('main button[type=submit]').click()
-  }
-  await enter(PASSWORD)
+  await enter(again, who.email, PASSWORD)
   await expect(again.getByRole('alert').first()).toBeVisible()
-  await enter('kubewa-7-Pots')
+  await enter(again, who.email, 'kubewa-7-Pots')
   await expect(again).not.toHaveURL(/login/)
+})
+
+test('a forgotten password: the button in the e-mail works once, and everybody else is out', async ({
+  open,
+}) => {
+  const who = await person('Maryam Lawal')
+  const lost = await open(who, { start: '/account' })
+  const p = await open(null, { start: '/forgot-password' })
+  await p.getByLabel('Email').fill(who.email)
+  await p.getByRole('button', { name: 'Send me the email' }).click()
+  const { link } = await mailAbout(who.email, /reset code/, '/auth/reset')
+  // the key is not in the address of the page, and a password everybody knows is not taken
+  await p.goto(link)
+  await expect(p).toHaveURL(/\/reset-password$/)
+  await expect(p.locator('main')).toContainText(who.email)
+  await p.getByLabel('New password').fill('password1')
+  await p.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(p.locator('form [role=alert]:visible').first()).toBeVisible()
+  await p.getByLabel('New password').fill('kubewa-7-Pots')
+  await p.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(p).not.toHaveURL(/password/)
+  await lost.goto('/account')
+  await expect(lost).toHaveURL(/\/login/)
+  // whoever finds the e-mail later cannot use it
+  const late = await open(null, { start: link })
+  await expect(late.getByLabel('Code from the email')).toBeVisible()
 })
 
 test('a new address, a new signature, and an answer in the questions', async ({ open }) => {
@@ -141,19 +165,9 @@ test('no street name: the address gets a pin where the person stands', async ({ 
   expect(Math.abs(Number(kept.lng) - at.lng)).toBeLessThan(0.0005)
 })
 
-const linkFor = async (email: string) => {
-  let link = ''
-  await expect(async () => {
-    link =
-      /https?:\/\/[^\s"'<>\\]+\/auth\/confirm[^\s"'<>\\]*/
-        .exec(await mailed(email))?.[0]
-        ?.replaceAll('&amp;', '&') ?? ''
-    expect(link).not.toBe('')
-  }).toPass({ timeout: 20_000 })
-  return link
-}
+const linkFor = async (email: string) => (await mailAbout(email, /./, '/auth/confirm')).link
 
-test('the link in the e-mail opens the account here, and only confirms it on another phone', async ({
+test('the link in the e-mail opens the account here, and asks for the password once more on another phone', async ({
   open,
 }) => {
   const p = await open(null, { start: '/signup' })
@@ -166,14 +180,21 @@ test('the link in the e-mail opens the account here, and only confirms it on ano
   const email = await askAccount(mine, 'Safiya Ali', 'Open my account')
   const link = await linkFor(email)
   const other = await open(null, { start: link })
-  await expect(other).toHaveURL(/\/login\?confirmed=1/)
-  await expect(other.locator('main')).toContainText(/confirmed/i)
+  await expect(other).toHaveURL(/\/reset-password$/)
+  await expect(other.locator('main')).toContainText('Your email is confirmed')
+  // whoever opened the account may not be who reads the e-mail, so nobody is in yet
+  const page = await other.context().newPage()
+  await page.goto('/account')
+  await expect(page).toHaveURL(/\/login/)
+  await other.getByLabel('Password', { exact: true }).fill('kubewa-7-Pots')
+  await other.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(other).not.toHaveURL(/password|login/)
   await other.goto('/account')
-  await expect(other).toHaveURL(/\/login/)
-  await other.getByLabel('Email').fill(email)
-  await other.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await other.locator('main button[type=submit]').click()
-  await expect(other).not.toHaveURL(/login/)
+  await expect(other.locator('main')).toContainText('Safiya')
+  // the password from before opens nothing any more
+  await mine.goto('/login')
+  await enter(mine, email, PASSWORD)
+  await expect(mine.getByText('Email or password is incorrect.')).toBeVisible()
   // the link works once
   const third = await open(null, { start: link })
   await expect(third).toHaveURL(/\/login\?error=1/)
@@ -185,18 +206,11 @@ test('signing in before the e-mail was confirmed asks for the code', async ({ op
   await mailedCode(email)
   await new Promise((r) => setTimeout(r, 1500)) // the mail service sends one e-mail a second to an address
   const p = await open(null, { start: '/login' })
-  await p.getByLabel('Email').fill(email)
-  await p.getByLabel('Password', { exact: true }).fill(PASSWORD)
   const before = await mailed(email)
-  await p.locator('main button[type=submit]').click()
+  await enter(p, email, PASSWORD)
   await expect(p.getByTestId('email-code')).toBeVisible()
   await expect.poll(() => mailed(email)).not.toBe(before)
-  await p
-    .locator('input[name=code]')
-    .first()
-    .fill(await mailedCode(email))
-  const go = p.getByRole('button', { name: 'Confirm and continue' })
-  if (await go.isEnabled().catch(() => false)) await go.click().catch(() => {})
+  await confirmWith(p, await mailedCode(email))
   await expect(p).not.toHaveURL(/login/)
   await p.goto('/account')
   await expect(p.locator('main')).toContainText('Khadija')

@@ -11,6 +11,13 @@ begin
   return exists (select 1 from public.vendor_staff vs where vs.vendor_id = p_vendor and (vs.user_id = p_customer or vs.user_id in (select app_private.other_selves(p_customer))));
 end $$;
 
+-- Who carries an order, or carried it. (orders.assigned_rider_id is something else: the rider a shop has picked out of its own.)
+create function app_private.rider_of(p_order uuid) returns uuid
+language plpgsql stable security definer set search_path to '' as $$
+begin
+  return (select a.rider_id from public.delivery_assignments a where a.order_id = p_order and a.status <> 'released' order by a.assignment_no desc limit 1);
+end $$;
+
 create function app_private.lock_account(p_user uuid, p_why text, p_until timestamptz default null) returns void
 language plpgsql security definer set search_path to '' as $$
 begin
@@ -30,7 +37,7 @@ create function app_private.guard_rule_same_person(p_from timestamptz) returns v
 language plpgsql security definer set search_path to '' as $$
 declare o record; s record; v_times int; v_sum bigint;
 begin
-  for o in select x.id, x.order_number, x.vendor_id, x.vendor_name, x.customer_id, x.vendor_due_kobo, x.assigned_rider_id, x.delivery_by, x.rider_pay_kobo, x.creed_discount_kobo + x.credit_kobo as gift, x.creed_delivery_kobo
+  for o in select x.id, x.order_number, x.vendor_id, x.vendor_name, x.customer_id, x.vendor_due_kobo, app_private.rider_of(x.id) as rider, x.delivery_by, x.rider_pay_kobo, x.creed_discount_kobo + x.credit_kobo as gift, x.creed_delivery_kobo
              from public.orders x where x.created_at > p_from - interval '3 days' and x.updated_at > p_from - interval '10 minutes' and x.status not in ('PENDING_PAYMENT', 'CANCELLED', 'REFUNDED')
   loop
     if app_private.buys_from_own_shop(o.vendor_id, o.customer_id) then
@@ -54,9 +61,9 @@ begin
           format('Order %s at %s came from a phone the shop itself uses. That is fine for a test.', o.order_number, o.vendor_name), null, '/admin/orders/' || o.id::text, interval '7 days');
       end if;
     end if;
-    if o.delivery_by = 'creed' and o.assigned_rider_id is not null and o.assigned_rider_id in (select app_private.other_selves(o.customer_id)) then
-      if o.creed_delivery_kobo > 0 then perform app_private.hold_money(null, o.assigned_rider_id, o.id, o.rider_pay_kobo, 'Order ' || o.order_number || ' went to the rider''s own phone'); end if;
-      perform app_private.guard_report('own_delivery', case when o.creed_delivery_kobo > 0 then 'warning' else 'note' end, o.assigned_rider_id::text, 'A rider delivered to themself',
+    if o.delivery_by = 'creed' and o.rider in (select app_private.other_selves(o.customer_id)) then
+      if o.creed_delivery_kobo > 0 then perform app_private.hold_money(null, o.rider, o.id, o.rider_pay_kobo, 'Order ' || o.order_number || ' went to the rider''s own phone'); end if;
+      perform app_private.guard_report('own_delivery', case when o.creed_delivery_kobo > 0 then 'warning' else 'note' end, o.rider::text, 'A rider delivered to themself',
         format('Order %s went to a customer who uses the same phone as the rider.', o.order_number), case when o.creed_delivery_kobo > 0 then 'The rider''s pay for this trip is held back, because Creed paid for it.' end,
         '/admin/orders/' || o.id::text, interval '7 days');
     end if;
@@ -101,8 +108,9 @@ begin
         format('%s says so about %s of %s orders in sixty days. Look at the signature, the time and the place of each delivery before you send money back.', app_private.name_of(r.reporter_id), r.n, v_all), null, '/admin/users/' || r.reporter_id::text, interval '14 days');
     end if;
   end loop;
-  for r in select o.assigned_rider_id as rider, count(distinct c.reporter_id) as n from public.support_cases c join public.orders o on o.id = c.order_id
-            where c.case_type = 'not_received' and c.created_at > now() - interval '14 days' and o.assigned_rider_id is not null group by o.assigned_rider_id having count(distinct c.reporter_id) >= 3
+  for r in select x.rider, count(distinct x.reporter_id) as n
+             from (select app_private.rider_of(c.order_id) as rider, c.reporter_id from public.support_cases c where c.case_type = 'not_received' and c.created_at > now() - interval '14 days') x
+            where x.rider is not null group by x.rider having count(distinct x.reporter_id) >= 3
   loop
     perform app_private.guard_report('lost_parcels', 'warning', r.rider::text, 'Parcels of one rider did not arrive',
       format('%s customers say within two weeks that a parcel from %s never came.', r.n, app_private.name_of(r.rider)), null, '/admin/riders/' || r.rider::text, interval '14 days');
@@ -351,8 +359,10 @@ begin
     'watched_at', (select s.watched_at from app_private.guard_state s),
     'modes', coalesce((select jsonb_agg(jsonb_build_object('what', m.what, 'reason', m.reason, 'since', m.since, 'until', m.until, 'by', app_private.name_of(m.set_by)) order by m.since) from app_private.guard_modes m where m.until is null or m.until > now()), '[]'::jsonb),
     'open_count', (select count(*) from app_private.guard_incidents i where i.status = 'open' and i.level <> 'note'),
-    'open', coalesce((select jsonb_agg(to_jsonb(x) order by x.rank, x.last_at desc) from (select i.id, i.kind, i.level, i.title, i.story, i.did, i.link, i.times, i.first_at, i.last_at, case i.level when 'danger' then 0 when 'warning' then 1 else 2 end as rank
-        from app_private.guard_incidents i where i.status = 'open' order by case i.level when 'danger' then 0 when 'warning' then 1 else 2 end, i.last_at desc limit 60) x), '[]'::jsonb),
+    -- the newest twelve of each kind, so that a flood of one kind cannot push another one off the page
+    'open', coalesce((select jsonb_agg(to_jsonb(x) - 'nr' order by x.rank, x.last_at desc, x.id desc) from (select i.id, i.kind, i.level, i.title, i.story, i.did, i.link, i.times, i.first_at, i.last_at,
+        case i.level when 'danger' then 0 when 'warning' then 1 else 2 end as rank, count(*) over w as alike, row_number() over (w order by i.last_at desc, i.id desc) as nr
+        from app_private.guard_incidents i where i.status = 'open' window w as (partition by i.kind, i.level)) x where x.nr <= 12), '[]'::jsonb),
     'handled', coalesce((select jsonb_agg(to_jsonb(x) order by x.handled_at desc) from (select i.id, i.level, i.title, i.story, i.link, i.last_at, i.handled_at, i.note, app_private.name_of(i.handled_by) as by
         from app_private.guard_incidents i where i.status = 'handled' order by i.handled_at desc limit 20) x), '[]'::jsonb),
     'blocks', coalesce((select jsonb_agg(to_jsonb(x) order by x.since desc) from (select b.id, b.reason, b.since, b.until from app_private.guard_blocks b where b.lifted_at is null and b.until > now() order by b.since desc limit 40) x), '[]'::jsonb),
@@ -373,6 +383,19 @@ begin
   update app_private.guard_incidents set status = 'handled', handled_by = v_actor, handled_at = now(), note = nullif(left(btrim(coalesce(p_note, '')), 300), '') where id = p_incident and status = 'open' returning kind into v_kind;
   if v_kind is null then raise exception 'incident_gone' using errcode = 'P0002'; end if;
   perform app_private.audit_write(v_actor, 'guard.incident_handled', 'security', p_incident::text, jsonb_build_object('kind', v_kind));
+end $$;
+
+-- Every open one of a kind at once. What came in after the page was made (p_seen) stays open: nobody has read it yet.
+create function public.guard_handle_alike(p_kind text, p_level text, p_seen timestamptz, p_note text) returns int
+language plpgsql security definer set search_path to '' as $$
+declare v_actor uuid := app_private.require_staff(array['platform_admin']::public.app_role[]); v_n int;
+begin
+  update app_private.guard_incidents set status = 'handled', handled_by = v_actor, handled_at = now(), note = nullif(left(btrim(coalesce(p_note, '')), 300), '')
+   where kind = p_kind and level = p_level and level <> 'danger' and status = 'open' and last_at <= p_seen;
+  get diagnostics v_n = row_count;
+  if v_n = 0 then raise exception 'incident_gone' using errcode = 'P0002'; end if;
+  perform app_private.audit_write(v_actor, 'guard.incident_handled', 'security', p_kind, jsonb_build_object('kind', p_kind, 'count', v_n));
+  return v_n;
 end $$;
 
 create function public.guard_lift_block(p_block uuid) returns void
@@ -462,7 +485,7 @@ begin
     'This refund was refused. If it was right, another person of the team can send it, or raise the limit under Settings.', '/admin/orders/' || p_order::text);
 end $$;
 
-grant execute on function public.guard_overview(), public.guard_handle(bigint, text), public.guard_lift_block(uuid), public.guard_lift_hold(uuid), public.guard_hold(uuid, uuid, text), public.guard_stop(text, text),
+grant execute on function public.guard_overview(), public.guard_handle(bigint, text), public.guard_handle_alike(text, text, timestamptz, text), public.guard_lift_block(uuid), public.guard_lift_hold(uuid), public.guard_hold(uuid, uuid, text), public.guard_stop(text, text),
   public.guard_start(text), public.guard_check_now(), public.guard_accept_rules() to authenticated;
 grant execute on function public.guard_run(), public.guard_refund_limit(uuid, uuid), public.door_opened(uuid, text, text) to service_role;
 

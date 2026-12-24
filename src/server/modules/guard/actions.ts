@@ -33,6 +33,24 @@ export async function settleIncidentAction(_p: ActionState, fd: FormData): Promi
   return ask('guard_handle', { p_incident: Number(id), p_note: text(fd, 'note', 300) }, 'Settled.')
 }
 
+/** Every open one of a kind at once, but only those that were on the page when it was made. */
+export async function settleAlikeAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(ADMIN)
+  if ('state' in g) return g.state
+  const seen = text(fd, 'seen', 40)
+  if (Number.isNaN(Date.parse(seen))) return failed('That was not found.')
+  return ask(
+    'guard_handle_alike',
+    {
+      p_kind: text(fd, 'kind', 60),
+      p_level: text(fd, 'level', 10),
+      p_seen: seen,
+      p_note: text(fd, 'note', 300),
+    },
+    'Settled.',
+  )
+}
+
 export async function liftBlockAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate(ADMIN)
   if ('state' in g) return g.state
