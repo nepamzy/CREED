@@ -21,6 +21,8 @@ ADMIN_ALERT_TO=owner@creed.test
 APP_ENV=local
 PAYSTACK_SECRET_KEY=sk_test_local_fake_key_for_dev
 PAYSTACK_BASE_URL=http://127.0.0.1:3002
+OPENROUTESERVICE_API_KEY=local-roads-stand-in-no-real-key
+ROADS_BASE_URL=http://127.0.0.1:3002/roads
 JOBS_SECRET=local-jobs-secret-for-tests-only-0000
 PICKUP_CODE_SECRET=$(head -c 24 /dev/urandom | base64 | tr -d '+/=\n')pickupLocal0123
 BANK_DATA_KEY_ID=local1

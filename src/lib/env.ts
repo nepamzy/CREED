@@ -64,6 +64,17 @@ export function paystackConfig(): {
   }
 }
 
+/**
+ * The map service that knows the roads (openrouteservice, key OPENROUTESERVICE_API_KEY). Null without a key: maps then show a straight line
+ * and prices count 1.3 times the straight line. Another address (the local stand-in) is honoured only when APP_ENV=local.
+ */
+export function roadsConfig(): { key: string; baseUrl: string } | null {
+  const key = (process.env.OPENROUTESERVICE_API_KEY ?? '').trim()
+  if (!/^[\x21-\x7e]{20,}$/.test(key)) return null
+  const custom = appEnv() === 'local' ? process.env.ROADS_BASE_URL : undefined
+  return { key, baseUrl: (custom || 'https://api.heigit.org/openrouteservice').replace(/\/+$/, '') }
+}
+
 /** 'live' only when a real-money key is configured in production; otherwise 'test'. Used to word the screens. */
 export const paystackIsLive = () => paystackConfig()?.mode === 'live'
 

@@ -5,6 +5,7 @@ import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { learnRoads } from '@/server/modules/location/ways'
 import { readBag } from './bag-cookie'
 import type { Cart, Checkout, CheckoutChoices } from './types'
 
@@ -18,6 +19,10 @@ export const cartOwner = cache(async (): Promise<'visitor' | 'customer' | null> 
 })
 
 export async function checkoutPreview(c: CheckoutChoices): Promise<Checkout | null> {
+  if (c.address) {
+    const { who } = await loadMe()
+    if (who.userId) await learnRoads(who.userId, c.address)
+  }
   const { data, error } = await (
     await createSupabaseServerClient()
   ).rpc('checkout_preview', {

@@ -1,4 +1,18 @@
-import { draw, expect, one, order, person, rider, shop, statusOf, test, toTheDoor } from './kit'
+import {
+  asPerson,
+  draw,
+  expect,
+  looksRight,
+  one,
+  order,
+  person,
+  q,
+  rider,
+  shop,
+  statusOf,
+  test,
+  toTheDoor,
+} from './kit'
 
 const KADUNA = { lat: 10.5231, lng: 7.4403 }
 
@@ -180,4 +194,51 @@ test('a shop that has run out says no: the customer is told and the money goes b
         (await one(`select count(*)::int n from public.refunds where order_id=$1`, [o.id])).n,
     )
     .toBe(1)
+})
+
+test('the road on the map: times on foot, by bike and by car, and a line that gets shorter as the rider comes closer', async ({
+  open,
+}) => {
+  const [s, buyer, carrier] = [await shop(), await person('Hauwa Musa'), await rider()]
+  const o = await order(buyer, s)
+  await toTheDoor(o, s, carrier, { arrived: false })
+  await q(
+    `update public.order_destinations set lat=10.52, lng=7.44, kind='pin' where order_id=$1`,
+    [o.id],
+  )
+  const moveTo = async (lat: number, lng: number) => {
+    await q(
+      `update public.rider_location_current set received_at = now() - interval '1 minute' where rider_id=$1`,
+      [carrier.id],
+    )
+    await asPerson(carrier.id, `select public.rider_post_location($1,$2,10,now())`, [lat, lng])
+  }
+  await moveTo(10.48, 7.42)
+
+  const p = await open(buyer, { start: `/orders/${o.id}` })
+  const map = p.getByRole('region', { name: /^Live map/ })
+  const line = map.locator('path.creed-way-way.creed-way-core')
+  await expect(line).toBeVisible()
+  await expect(map.locator('path.creed-way-other.creed-way-core')).toBeVisible()
+  await expect(p.getByText('6.4 km to go')).toBeVisible()
+  for (const how of ['On foot', 'By bike', 'By car'])
+    await expect(p.getByRole('listitem').filter({ hasText: how })).toContainText(/\d+ (min|h)/)
+  await expect(p.getByText(/^Another way, the white line/)).toBeVisible()
+  await looksRight(p, 'the road to the customer')
+
+  const long = () => line.evaluate((e) => (e as SVGPathElement).getTotalLength())
+  const before = await long()
+  // nobody touches the page: the rider drives on, past the corner where the other way would have turned off
+  await moveTo(10.51, 7.42)
+  await expect(p.getByText('6.4 km to go')).toBeHidden({ timeout: 25_000 })
+  await expect(map.locator('path.creed-way-other')).toHaveCount(0)
+  expect(await long()).toBeLessThan(before * 0.7)
+  const asked = `select asks from app_private.trip_ways where order_id=$1`
+  expect(await one(asked, [o.id])).toEqual({ asks: 1 })
+
+  // the rider sees the same road
+  const bike = await open(carrier, { start: '/rider' })
+  await expect(bike.locator('path.creed-way-way.creed-way-core')).toBeVisible()
+  await expect(bike.getByText(/ to go, about /)).toBeVisible()
+  await looksRight(bike, 'the road for the rider')
 })

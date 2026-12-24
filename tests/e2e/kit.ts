@@ -280,7 +280,12 @@ export async function order(
   return { id: id as string, number: number as string }
 }
 /** Takes a paid order from the shelf to the customer's door, the way the three of them would. */
-export async function toTheDoor(o: { id: string }, s: Shop, carrier: Person) {
+export async function toTheDoor(
+  o: { id: string },
+  s: Shop,
+  carrier: Person,
+  { arrived = true } = {},
+) {
   const as = (who: Person, call: string, ...args: unknown[]) =>
     asPerson(who.id, `select public.${call} r`, args)
   await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
@@ -289,7 +294,7 @@ export async function toTheDoor(o: { id: string }, s: Shop, carrier: Person) {
   const { token } = await as(s.owner, 'vendor_issue_pickup_token($1)', o.id)
   await as(carrier, 'rider_confirm_pickup($1)', token)
   await as(carrier, 'rider_start_route($1)', a.assignment_id)
-  await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
+  if (arrived) await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
 }
 export const statusOf = async (id: string) =>
   (await one(`select status from public.orders where id=$1`, [id])).status as string

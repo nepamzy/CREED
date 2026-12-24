@@ -76,6 +76,30 @@ createServer(async (req, res) => {
         },
       })
     }
+    // The same program also plays the map service (openrouteservice): two ways around a block, 1.3 times the straight line, 30 km an hour.
+    const road = /^\/roads\/v2\/directions\/(driving-car|foot-walking)\/geojson$/.exec(url.pathname)
+    if (req.method === 'POST' && road) {
+      const b = JSON.parse(await readBody(req))
+      const [[x1, y1], [x2, y2]] = b.coordinates
+      const rad = Math.PI / 180
+      const h =
+        Math.sin(((y2 - y1) * rad) / 2) ** 2 +
+        Math.cos(y1 * rad) * Math.cos(y2 * rad) * Math.sin(((x2 - x1) * rad) / 2) ** 2
+      const distance = 2 * 6371000 * Math.asin(Math.sqrt(h)) * 1.3
+      const way = (corner, longer) => ({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: [[x1, y1], corner, [x2, y2]] },
+        properties: {
+          summary: {
+            distance: distance * longer,
+            duration: (distance * longer) / (road[1] === 'driving-car' ? 8.3 : 1.35),
+          },
+        },
+      })
+      const ways = [way([x1, y2], 1)]
+      if (b.alternative_routes) ways.push(way([x2, y1], 1.2))
+      return json(res, 200, { type: 'FeatureCollection', features: ways })
+    }
     const v = /^\/transaction\/verify\/(.+)$/.exec(url.pathname)
     if (req.method === 'GET' && v) {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })

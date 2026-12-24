@@ -49,5 +49,6 @@ export function addTiles(
 }
 export const TILE_CREDIT = {
   satellite: 'Satellite imagery © Esri and its data providers.',
+  roads: 'Roads © openrouteservice.org by HeiGIT, map data © OpenStreetMap contributors.',
   streets: 'Map © OpenStreetMap contributors.',
 }

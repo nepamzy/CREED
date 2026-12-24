@@ -15,6 +15,15 @@ export type MapPin = {
   radiusM?: number
 }
 
+/** A road on the map: the one to take, another one, or a straight line while no road is known. */
+export type MapLine = {
+  id: string
+  kind: 'way' | 'other' | 'guess'
+  points: [number, number][]
+}
+/** Nothing to change it from outside: an empty list that is always the same one. */
+const NO_LINES: MapLine[] = []
+
 // People are drawn above the delivery-point flag, so a rider standing at the flag is still visible.
 const Z: Record<MapPin['id'], number> = {
   rider: 1000,
@@ -46,11 +55,14 @@ const pinHtml = (p: MapPin) =>
  */
 export function LiveMap({
   pins,
+  lines = NO_LINES,
   label,
   size = 'large',
   mapKey,
 }: {
   pins: MapPin[]
+  /** Drawn under the pins, the first one on top. */
+  lines?: MapLine[]
   label: string
   size?: 'small' | 'medium' | 'large' | 'tall'
   /** ArcGIS Location Platform API key. It is public by design: restrict it to the site's address in the ArcGIS dashboard. */
@@ -62,9 +74,11 @@ export function LiveMap({
     L: typeof import('leaflet')
     markers: Map<string, import('leaflet').Marker>
     circles: Map<string, import('leaflet').Circle>
+    roads: Map<string, import('leaflet').Polyline[]>
     fitted: string
   } | null>(null)
   const latest = useRef(pins)
+  const latestLines = useRef(lines)
   const wrap = useRef<HTMLDivElement>(null)
   const [full, setFull] = useState(false)
   const [streets, setStreets] = useState(false)
@@ -72,8 +86,28 @@ export function LiveMap({
   const sync = () => {
     const s = state.current
     if (!s) return
-    const { L, map, markers, circles } = s
+    const { L, map, markers, circles, roads } = s
     const now = latest.current
+    const ways = latestLines.current
+    // a road is two lines: a dark edge and the colour in it, so that it stands out on a picture from the sky as well as on a street map
+    const nameOf = (w: MapLine) => `${w.id} ${w.kind}`
+    for (const [name, parts] of roads)
+      if (!ways.some((w) => nameOf(w) === name)) {
+        for (const part of parts) part.remove()
+        roads.delete(name)
+      }
+    for (const w of [...ways].reverse()) {
+      const parts =
+        roads.get(nameOf(w)) ??
+        ['edge', 'core'].map((part) =>
+          L.polyline(w.points, {
+            className: `creed-way creed-way-${w.kind} creed-way-${part}`,
+            interactive: false,
+          }).addTo(map),
+        )
+      roads.set(nameOf(w), parts)
+      for (const part of parts) part.setLatLngs(w.points).bringToFront()
+    }
     for (const [id, m] of markers)
       if (!now.some((p) => p.id === id)) {
         m.remove()
@@ -127,14 +161,23 @@ export function LiveMap({
       .map((p) => p.id)
       .sort()
       .join(',')
+      .concat(ways.some((w) => w.kind !== 'guess') ? ' by road' : '')
     if (key !== s.fitted && now.length) {
       s.fitted = key
       if (now.length === 1) map.setView([now[0]!.lat, now[0]!.lng], 16)
       else
-        map.fitBounds(L.latLngBounds(now.map((p) => [p.lat, p.lng] as [number, number])), {
-          padding: [40, 40],
-          maxZoom: 17,
-        })
+        map.fitBounds(
+          L.latLngBounds([
+            ...now.map((p) => [p.lat, p.lng] as [number, number]),
+            ...ways.flatMap((w) => w.points),
+          ]),
+          {
+            // the button for the bigger map lies over the top
+            paddingTopLeft: [40, 80],
+            paddingBottomRight: [40, 40],
+            maxZoom: 17,
+          },
+        )
     }
   }
 
@@ -150,7 +193,14 @@ export function LiveMap({
         attributionControl: false,
       })
       addTiles(L, map, mapKey, () => !cancelled && setStreets(true))
-      state.current = { map, L, markers: new Map(), circles: new Map(), fitted: '' }
+      state.current = {
+        map,
+        L,
+        markers: new Map(),
+        circles: new Map(),
+        roads: new Map(),
+        fitted: '',
+      }
       sync()
     })()
     return () => {
@@ -162,6 +212,7 @@ export function LiveMap({
 
   useEffect(() => {
     latest.current = pins
+    latestLines.current = lines
     sync()
   })
 
@@ -214,6 +265,7 @@ export function LiveMap({
       {!full && (
         <p className="mt-1 text-xs text-muted">
           {streets ? TILE_CREDIT.streets : TILE_CREDIT.satellite}
+          {lines.some((l) => l.kind !== 'guess') && ` ${TILE_CREDIT.roads}`}
         </p>
       )}
     </div>

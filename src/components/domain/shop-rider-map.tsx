@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
+import { TripAhead, useTrip } from './trip-ahead'
 
 export type RiderMap =
   | { active: false }
@@ -26,10 +27,9 @@ export function ShopRiderMap({
   mapKey?: string | null
 }) {
   const [m, setM] = useState<RiderMap | null>(first)
+  const trip = useTrip()
   usePoll(async () => {
-    const r = await fetch(`/api/vendor/orders/${orderId}/rider-map`, { cache: 'no-store' })
-    if (!r.ok) throw new Error(String(r.status))
-    const now = (await r.json()) as RiderMap
+    const now = await trip.read<RiderMap>(`/api/vendor/orders/${orderId}/rider-map`)
     setM((last) =>
       now.active && !now.rider && last?.active && last.rider
         ? { ...last, rider: { ...last.rider, stale: true } }
@@ -42,14 +42,22 @@ export function ShopRiderMap({
   const pins: MapPin[] = []
   if (m.shop) pins.push({ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: 'Your shop' })
   pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: who })
+  const way = trip.ready && m.shop ? trip.ahead(m.rider, m.shop) : null
   return (
     <div className="space-y-1.5">
-      <LiveMap pins={pins} mapKey={mapKey} label={`Map with ${who} and your shop`} size="small" />
+      <LiveMap
+        lines={way?.lines}
+        pins={pins}
+        mapKey={mapKey}
+        label={`Map with ${who} and your shop`}
+        size="small"
+      />
       <p className="text-sm text-muted">
         {m.rider.stale
           ? `${who} was here ${Math.max(1, Math.round(m.rider.age_seconds / 60))} min ago.`
           : `${who} is on the way to you.`}
       </p>
+      {way && <TripAhead way={way} vehicle={trip.vehicle} />}
     </div>
   )
 }

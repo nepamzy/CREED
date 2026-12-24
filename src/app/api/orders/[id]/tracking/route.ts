@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { loadSession } from '@/server/modules/identity-and-access/session'
-import { describeEstimate, estimateTrip } from '@/server/modules/location/routing'
+import { wayFor } from '@/server/modules/location/ways'
 
 export const dynamic = 'force-dynamic'
 const noStore = { 'Cache-Control': 'private, no-store' }
@@ -12,7 +12,7 @@ const noStore = { 'Cache-Control': 'private, no-store' }
  * Live tracking for ONE order, for the customer who placed it. The database function decides (owner only, second step done, order in
  * transit, rider on shift).
  */
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const id = (await ctx.params).id
   if (!z.uuid().safeParse(id).success)
     return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStore })
@@ -29,11 +29,16 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     rider?: { lat: number; lng: number }
     destination?: { lat: number | null; lng: number | null }
   }
-  let estimate = null
-  if (t.tracking && t.rider && t.destination?.lat != null && t.destination.lng != null) {
-    estimate = describeEstimate(
-      estimateTrip(t.rider, { lat: t.destination.lat, lng: t.destination.lng }),
-    )
-  }
-  return NextResponse.json({ ...t, estimate }, { headers: noStore })
+  const [rider, to] = [t.rider, t.destination]
+  const way =
+    t.tracking && rider && to?.lat != null && to.lng != null
+      ? await wayFor(
+          { order: id },
+          'to_customer',
+          rider,
+          { lat: to.lat, lng: to.lng },
+          new URL(req.url).searchParams.get('way'),
+        )
+      : null
+  return NextResponse.json({ ...t, way }, { headers: noStore })
 }

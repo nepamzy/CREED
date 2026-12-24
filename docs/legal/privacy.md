@@ -45,7 +45,7 @@ NOBS Agent [registration number, once the company is registered] runs Creed, dec
 - **The rider** sees your name, number and address until the delivery is over.
 - **Creed's team** sees what each person's work needs. Opening a signature is written down with a name and a reason.
 - **Companies that work for us:** Paystack (payments), Supabase (database and sign-in), Vercel (hosting and visit counting), Brevo (email), and the alert services of Google, Apple and Mozilla.
-- **Map providers** (Esri and OpenStreetMap) see that your device asked for a piece of map. If you open directions, Google Maps sees the place.
+- **Map providers** (Esri and OpenStreetMap) see that your device asked for a piece of map. **openrouteservice** (HeiGIT, Germany) works out the way by road: our server sends it the start and the end of a trip, without a name, an order or a phone number. If you open directions, Google Maps sees the place.
 - **Authorities**, when the law requires it.
 
 We do not sell personal data and we do not show other companies' advertising.
