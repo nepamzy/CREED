@@ -8,6 +8,7 @@ import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
 import { OpenSwitch } from '@/components/vendor/open-switch'
 import { TodayPanel } from '@/components/vendor/today-panel'
+import { amount } from '@/lib/amount'
 import { formatNaira } from '@/lib/money'
 import { opensAt, stars } from '@/lib/shop-text'
 import { lagosDay, since } from '@/lib/time'
@@ -279,7 +280,7 @@ export default async function ShopHomePage() {
             <Things
               rows={h.low.map((l) => ({
                 ...l,
-                text: l.left === 0 ? 'Sold out' : `Only ${l.left} left`,
+                text: l.left === 0 ? 'Sold out' : `Only ${amount(l.left)} left`,
               }))}
             />
           </Section>

@@ -553,10 +553,18 @@ export const said = (page: Page) => page.locator('div[role=status] div.on-dark p
 
 /** Readable for everybody (WCAG AA), and nothing sticks out of the side of the screen. */
 export async function looksRight(page: Page, label: string) {
+  // the lines that stay at the top and the bottom cover half of whatever lies under them just now; what counts is the page without them
+  const bar = (position: string) =>
+    page.evaluate((to) => {
+      for (const e of document.querySelectorAll<HTMLElement>('.buy-bar, header.sticky'))
+        e.style.position = to
+    }, position)
+  await bar('static')
   const found = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .exclude('.leaflet-container') // the map is somebody else's code and has a list beside it
     .analyze()
+  await bar('')
   expect
     .soft(
       found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`),

@@ -2,18 +2,27 @@
 import { nairaToKobo } from '@/server/modules/shared/money-input'
 
 export type OptionGroupInput = {
+  /** the group it already is, so carts keep what was chosen */
+  id?: string
+  kind?: boolean
   name: string
   min: number
   max: number
-  options: { name: string; price_delta_kobo: number; available: boolean }[]
+  options: { id?: string; name: string; price_delta_kobo: number; available: boolean }[]
 }
 
 type Raw = {
+  id?: unknown
   name?: unknown
   min?: unknown
   max?: unknown
-  options?: { name?: unknown; price?: unknown; available?: unknown }[]
+  options?: { id?: unknown; name?: unknown; price?: unknown; available?: unknown }[]
 }
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+/** The id something already has, to pass on. Anything else is nothing: the database then goes by the name. */
+export const knownId = (v: unknown): { id?: string } =>
+  typeof v === 'string' && UUID.test(v) ? { id: v } : {}
 
 export function parseOptionGroups(
   json: string,
@@ -59,9 +68,14 @@ export function parseOptionGroups(
       const kobo = priceText.trim() === '' ? 0 : nairaToKobo(priceText)
       if (kobo === null)
         return { error: `"${on}": enter the extra price in naira, for example 200 or 0.` }
-      options.push({ name: on, price_delta_kobo: kobo, available: o.available !== false })
+      options.push({
+        ...knownId(o.id),
+        name: on,
+        price_delta_kobo: kobo,
+        available: o.available !== false,
+      })
     }
-    groups.push({ name, min, max, options })
+    groups.push({ ...knownId(g.id), name, min, max, options })
   }
   return { groups }
 }

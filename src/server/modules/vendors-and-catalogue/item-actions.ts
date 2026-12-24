@@ -15,6 +15,7 @@ import {
 } from '@/server/modules/shared/action-helpers'
 import { listCategories } from '@/server/modules/shop/queries'
 import { DEAL_DAYS, dealEnd, parseItem } from './item-details'
+import { MAX_CHOICES } from './kinds'
 import { jpegFrom, myShop, shopChanged } from './my-shop'
 
 const uuid = z.uuid()
@@ -45,6 +46,26 @@ async function savePhotos(sb: Db, product: string, fd: FormData): Promise<boolea
   return fine
 }
 
+/** The photos of the flavours or colours, by their place in the first choice. */
+async function saveKindPhotos(sb: Db, product: string, fd: FormData): Promise<boolean> {
+  let fine = true
+  for (let place = 0; place < MAX_CHOICES; place++) {
+    const sent = fd.get(`kindPhoto${place}`)
+    if (!sent && fd.get(`kindDrop${place}`) !== '1') continue
+    const jpeg = sent ? jpegFrom(sent, PHOTO_BYTES) : null
+    const r =
+      sent && !jpeg
+        ? null
+        : await sb.rpc('product_kind_photo_set', {
+            p_product: product,
+            p_place: place,
+            p_jpeg: jpeg,
+          })
+    if (!r || r.error) fine = false
+  }
+  return fine
+}
+
 /** Adds an item or saves its changes, with its photos and its prices for buying more. */
 export async function saveItemAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const me = await myShop()
@@ -68,6 +89,9 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
     p_category: i.categoryId,
     p_condition: i.condition,
     p_unit: i.unit,
+    p_kinds: i.kinds,
+    p_halves: i.halves,
+    p_keep_stock: old !== null && i.keepStock,
   })
   if (error) {
     // the database's own words (never the item's text), so a failure can be traced from the log
@@ -79,7 +103,9 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
   }
   const product = old ?? String(data)
   const bulk = await sb.rpc('product_set_bulk', { p_product: product, p_rows: i.bulk })
-  const photos = await savePhotos(sb, product, fd)
+  const photos =
+    (await savePhotos(sb, product, fd)) &&
+    (i.kinds.length === 0 || (await saveKindPhotos(sb, product, fd)))
   shopChanged(me.shop, product)
   if (!old) redirect(`/vendor/catalogue/${product}?new=${photos ? 1 : 'photo'}`)
   if (bulk.error) return dbFailed(bulk.error, 'The item is saved, but not the prices for more.')

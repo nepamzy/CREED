@@ -24,11 +24,14 @@ export function DealForm({
   itemId,
   priceKobo,
   commissionBps,
+  kinds,
   deal,
 }: {
   itemId: string
   priceKobo: number
   commissionBps: number
+  /** the price is the cheapest of several kinds */
+  kinds?: boolean
   /** the deal that is on now, with its end written out */
   deal: { priceKobo: number; ends: string } | null
 }) {
@@ -69,8 +72,12 @@ export function DealForm({
         placeholder={String(Math.floor((priceKobo * 0.85) / 5_000) * 50)}
         hint={
           off
-            ? `${off}% off. You get ${formatNaira(keeps)} for each one.`
-            : `The usual price is ${formatNaira(priceKobo)}. Take at least 5% off.`
+            ? kinds
+              ? `${off}% off. Every kind goes down by ${off}%.`
+              : `${off}% off. You get ${formatNaira(keeps)} for each one.`
+            : kinds
+              ? `Your cheapest kind is ${formatNaira(priceKobo)}. Say what it costs on deal; the others go down by the same share.`
+              : `The usual price is ${formatNaira(priceKobo)}. Take at least 5% off.`
         }
         error={state.field === 'dealPrice' ? state.error : undefined}
       />

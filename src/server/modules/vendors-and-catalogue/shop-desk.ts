@@ -106,6 +106,8 @@ export type ShopItemRow = {
   unit: string | null
   condition: string
   price_kobo: number
+  kinds: number
+  from: boolean
   deal_kobo: number | null
   deal_starts_at: string | null
   deal_ends_at: string | null
@@ -136,6 +138,8 @@ export type ShopItem = {
   stock: number | null
   category_id: string | null
   condition: 'new' | 'used' | 'refurbished'
+  /** sold by the half */
+  halves: boolean
   unit: string | null
   sold: number
   saved: number
@@ -144,11 +148,27 @@ export type ShopItem = {
   /** slot (0 is the main photo) to version */
   photos: Record<string, number>
   bulk: { min_qty: number; unit_price_kobo: number }[]
+  kinds: {
+    a: string
+    b: string | null
+    price_kobo: number
+    stock: number | null
+    available: boolean
+  }[]
   groups: {
+    id: string
+    /** its options make kinds with a price and a count of their own */
+    kind: boolean
     name: string
     min: number
     max: number
-    options: { name: string; price_kobo: number; available: boolean }[]
+    options: {
+      id: string
+      name: string
+      price_kobo: number
+      available: boolean
+      photo: { slot: number; photo: number } | null
+    }[]
   }[]
 }
 export const shopItem = async (id: string): Promise<ShopItem | null> =>

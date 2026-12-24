@@ -78,7 +78,7 @@ export function PhotoBoxes({
     <div>
       <p className="font-semibold">Photos</p>
       <p className="mt-0.5 text-sm text-muted">
-        Show the real thing in daylight. People buy what they can see.
+        Show the real thing in daylight. Wide or tall, every picture is fitted so all of it shows.
       </p>
       <input
         ref={input}
@@ -90,11 +90,11 @@ export function PhotoBoxes({
         tabIndex={-1}
         onChange={(e) => void choose(e.target.files)}
       />
-      <div className="mt-3 grid max-w-md grid-cols-4 gap-2">
+      <div className="mt-3 grid max-w-xs grid-cols-4 gap-2">
         {boxes.map((b, n) => (
           <div
             key={n}
-            className={cn('relative', n === 0 ? 'col-span-4 aspect-[4/3]' : 'aspect-square')}
+            className={cn('relative', n === 0 ? 'col-span-4 aspect-square' : 'aspect-square')}
           >
             <button
               type="button"
@@ -113,7 +113,7 @@ export function PhotoBoxes({
             >
               {b.src ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a picture that is still on the phone
-                <img src={b.src} alt="" className="size-full object-cover" />
+                <img src={b.src} alt="" className="size-full object-contain" />
               ) : (
                 <span className="grid justify-items-center gap-1.5 font-semibold">
                   <Icon name={n === 0 ? 'camera' : 'plus'} size={n === 0 ? 38 : 24} />

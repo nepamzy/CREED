@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { photoUrl } from '@/components/shop/photo'
 import { FormNote } from '@/components/forms/form-note'
 import { useForm } from '@/components/forms/use-form'
 import { Button } from '@/components/ui/button'
@@ -13,15 +14,25 @@ import { nairaToKobo } from '@/server/modules/shared/money-input'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 import { saveItemAction } from '@/server/modules/vendors-and-catalogue/item-actions'
 import { UNITS } from '@/server/modules/vendors-and-catalogue/item-details'
+import { readKinds, sendKinds, takeOver, type KindsState } from '@/lib/kinds-form'
 import type { ShopItem } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import { KindsEditor } from './kinds-editor'
 import { PhotoBoxes } from './photo-boxes'
 
 export type ItemCategory = { id: string; name: string; mine: boolean }
 
 type Rule = 'one' | 'maybe' | 'some' | 'many' | 'exact'
-type Opt = { key: number; name: string; price: string; available: boolean }
-type Group = { key: number; name: string; rule: Rule; min: number; max: number; options: Opt[] }
-type Bulk = { key: number; qty: string; price: string }
+type Opt = { key: number; id?: string; name: string; price: string; available: boolean }
+type Group = {
+  key: number
+  id?: string
+  name: string
+  rule: Rule
+  min: number
+  max: number
+  options: Opt[]
+}
+type Bulk = { key: number; qty: string; price: string; percent: string }
 
 const RULES: [Rule, string][] = [
   ['one', 'They must choose one'],
@@ -30,21 +41,8 @@ const RULES: [Rule, string][] = [
   ['many', 'They must choose at least one'],
 ]
 const READY: { label: string; name: string; rule: Rule; options: string[] }[] = [
-  { label: 'Sizes', name: 'Size', rule: 'one', options: ['S', 'M', 'L', 'XL', 'XXL'] },
-  {
-    label: 'Shoe sizes',
-    name: 'Size',
-    rule: 'one',
-    options: ['38', '39', '40', '41', '42', '43', '44', '45'],
-  },
-  {
-    label: 'Colours',
-    name: 'Colour',
-    rule: 'one',
-    options: ['Black', 'White', 'Blue', 'Red', 'Brown'],
-  },
-  { label: 'Extras to add', name: 'Add something', rule: 'some', options: ['', ''] },
-  { label: 'Something else', name: '', rule: 'one', options: ['', ''] },
+  { label: 'Things to add on top', name: 'Add something', rule: 'some', options: ['', ''] },
+  { label: 'One of several', name: '', rule: 'one', options: ['', ''] },
 ]
 
 let nextKey = 1
@@ -103,27 +101,44 @@ export function ItemForm({
   const { state, pending, form } = useForm<ActionState>(saveItemAction, {})
   const [price, setPrice] = useState(item ? naira(item.price_kobo) : '')
   const [groups, setGroups] = useState<Group[]>(() =>
-    (item?.groups ?? []).map((g) => ({
-      key: key(),
-      name: g.name,
-      min: g.min,
-      max: g.max,
-      rule: ruleOf(g.min, g.max, g.options.length),
-      options: g.options.map((o) => ({
+    (item?.groups ?? [])
+      .filter((g) => !g.kind)
+      .map((g) => ({
         key: key(),
-        name: o.name,
-        price: o.price_kobo ? naira(o.price_kobo) : '',
-        available: o.available,
+        id: g.id,
+        name: g.name,
+        min: g.min,
+        max: g.max,
+        rule: ruleOf(g.min, g.max, g.options.length),
+        options: g.options.map((o) => ({
+          key: key(),
+          id: o.id,
+          name: o.name,
+          price: o.price_kobo ? naira(o.price_kobo) : '',
+          available: o.available,
+        })),
       })),
-    })),
   )
   const [bulk, setBulk] = useState<Bulk[]>(() =>
     (item?.bulk ?? []).map((b) => ({
       key: key(),
       qty: String(b.min_qty),
       price: naira(b.unit_price_kobo),
+      percent: String(Math.round((1 - b.unit_price_kobo / item!.price_kobo) * 100)),
     })),
   )
+  const saved = () => readKinds(item, (slot, v) => (item ? photoUrl(item.id, v, 200, slot) : ''))
+  const [kinds, setKinds] = useState<KindsState>(saved)
+  const count = item?.stock === null || item?.stock === undefined ? '' : String(item.stock)
+  const [stock, setStock] = useState({ now: count, was: count })
+  // the item came back from the server, after saving or because something was sold: counts and ids follow, typed words stay
+  const [seen, setSeen] = useState(item)
+  if (item !== seen) {
+    setSeen(item)
+    setKinds((k) => takeOver(k, saved()))
+    setStock((x) => ({ now: x.now === x.was || x.now === count ? count : x.now, was: count }))
+  }
+  const many = kinds.groups.length > 0
   const kobo = nairaToKobo(price)
   const keeps = kobo ? kobo - Math.round((kobo * commissionBps) / 10_000) : null
   const at = (field: string) => (state.field === field ? state.error : undefined)
@@ -153,38 +168,70 @@ export function ItemForm({
           placeholder="Atamfa, 6 yards, blue and gold"
           error={at('name')}
         />
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-          <Input
-            label="Price (₦)"
-            name="price"
-            inputMode="decimal"
-            autoComplete="off"
-            required
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            placeholder="1500"
-            error={at('price')}
-            hint={
-              keeps
-                ? `You get ${formatNaira(keeps)} for each one sold. Creed keeps ${commissionBps / 100}%.`
-                : 'What the customer pays for one.'
-            }
-          />
-          <Input
-            label="Sold per (optional)"
-            name="unit"
-            list="units"
-            maxLength={20}
-            autoCapitalize="none"
-            defaultValue={item?.unit ?? ''}
-            placeholder="yard, mudu, kg, pack"
-          />
-          <datalist id="units">
-            {UNITS.map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
+        <div className={cn('grid grid-cols-1 gap-5 sm:grid-cols-2', many && 'hidden')}>
+          {!many && (
+            <Input
+              label="Price (₦)"
+              name="price"
+              inputMode="decimal"
+              autoComplete="off"
+              required
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              placeholder="1500"
+              error={at('price')}
+              hint={
+                keeps
+                  ? `You get ${formatNaira(keeps)} for each one sold. Creed keeps ${commissionBps / 100}%.`
+                  : 'What the customer pays for one.'
+              }
+            />
+          )}
+          {!many && (
+            <Input
+              label="How many do you have? (optional)"
+              name="stock"
+              inputMode="decimal"
+              autoComplete="off"
+              value={stock.now}
+              onChange={(e) => setStock((x) => ({ ...x, now: e.target.value }))}
+              placeholder="Leave empty if you never run out"
+              hint="It counts down with every sale and stops at zero."
+              error={at('stock')}
+            />
+          )}
+          {item && !many && <input type="hidden" name="stockWas" value={stock.was} />}
         </div>
+        <input type="hidden" name="kinds" value={sendKinds(kinds)} />
+        <KindsEditor
+          s={kinds}
+          set={setKinds}
+          commissionBps={commissionBps}
+          price={price}
+          stock={stock.now}
+          error={at('kinds')}
+        />
+        <Switch
+          label="People can buy half"
+          hint="Like half a mudu or 1½ yards. They pick ½, 1, 1½, 2 and up, and the price follows."
+          name="halves"
+          defaultChecked={item?.halves ?? false}
+        />
+        <Input
+          label="Sold per (optional)"
+          name="unit"
+          list="units"
+          maxLength={20}
+          autoCapitalize="none"
+          defaultValue={item?.unit ?? ''}
+          placeholder="yard, mudu, kg, pack"
+        />
+        <datalist id="units">
+          {UNITS.map((u) => (
+            <option key={u} value={u} />
+          ))}
+        </datalist>
+
         <Textarea
           label="About it (optional)"
           name="description"
@@ -197,19 +244,25 @@ export function ItemForm({
 
       <section aria-labelledby="choices-h" data-field="options">
         <h2 id="choices-h" className="text-lg font-bold">
-          Sizes, colours and extras
+          Extras
         </h2>
         <p className="mt-0.5 text-sm text-muted">
-          Only if the customer has something to choose. Tap one to start, then change the words.
+          Things they can take with it, like meat, a gift box or a spoon. The price is added on top.
         </p>
         <input
           type="hidden"
           name="options"
           value={JSON.stringify(
             groups.map((g) => ({
+              id: g.id,
               name: g.name,
               ...limits(g),
-              options: g.options.map(({ name, price, available }) => ({ name, price, available })),
+              options: g.options.map(({ id, name, price, available }) => ({
+                id,
+                name,
+                price,
+                available,
+              })),
             })),
           )}
         />
@@ -311,7 +364,7 @@ export function ItemForm({
               )}
             </div>
           ))}
-          {groups.length < 10 && (
+          {groups.length < 8 && (
             <div className="flex flex-wrap gap-2">
               {READY.map((t) => (
                 <Button
@@ -361,7 +414,9 @@ export function ItemForm({
         <input
           type="hidden"
           name="bulk"
-          value={JSON.stringify(bulk.map(({ qty, price }) => ({ qty, price })))}
+          value={JSON.stringify(
+            bulk.map(({ qty, price, percent }) => (many ? { qty, percent } : { qty, price })),
+          )}
         />
         <ul className="mt-3 space-y-2.5">
           {bulk.map((b, i) => (
@@ -379,20 +434,41 @@ export function ItemForm({
                 }
                 className={cn(control, 'min-h-12 w-20 px-3 py-2')}
               />
-              <span>pieces, ₦</span>
-              <input
-                aria-label={`Price each in naira, step ${i + 1}`}
-                value={b.price}
-                inputMode="decimal"
-                placeholder="1300"
-                onChange={(e) =>
-                  setBulk((all) =>
-                    all.map((x) => (x.key === b.key ? { ...x, price: e.target.value } : x)),
-                  )
-                }
-                className={cn(control, 'min-h-12 w-28 px-3 py-2')}
-              />
-              <span>each</span>
+              {many ? (
+                <>
+                  <span>pieces,</span>
+                  <input
+                    aria-label={`Percent off, step ${i + 1}`}
+                    value={b.percent}
+                    inputMode="numeric"
+                    placeholder="5"
+                    onChange={(e) =>
+                      setBulk((all) =>
+                        all.map((x) => (x.key === b.key ? { ...x, percent: e.target.value } : x)),
+                      )
+                    }
+                    className={cn(control, 'min-h-12 w-20 px-3 py-2')}
+                  />
+                  <span>% off each</span>
+                </>
+              ) : (
+                <>
+                  <span>pieces, ₦</span>
+                  <input
+                    aria-label={`Price each in naira, step ${i + 1}`}
+                    value={b.price}
+                    inputMode="decimal"
+                    placeholder="1300"
+                    onChange={(e) =>
+                      setBulk((all) =>
+                        all.map((x) => (x.key === b.key ? { ...x, price: e.target.value } : x)),
+                      )
+                    }
+                    className={cn(control, 'min-h-12 w-28 px-3 py-2')}
+                  />
+                  <span>each</span>
+                </>
+              )}
               <Remove
                 label={`Remove step ${i + 1}`}
                 onClick={() => setBulk((all) => all.filter((x) => x.key !== b.key))}
@@ -406,7 +482,9 @@ export function ItemForm({
             variant="secondary"
             size="sm"
             className="mt-3"
-            onClick={() => setBulk((all) => [...all, { key: key(), qty: '', price: '' }])}
+            onClick={() =>
+              setBulk((all) => [...all, { key: key(), qty: '', price: '', percent: '' }])
+            }
           >
             <Icon name="plus" size={18} /> Add a price for more
           </Button>
@@ -482,16 +560,6 @@ export function ItemForm({
               <option key={s} value={s} />
             ))}
           </datalist>
-          <Input
-            label="How many do you have? (optional)"
-            name="stock"
-            inputMode="numeric"
-            autoComplete="off"
-            defaultValue={item?.stock ?? ''}
-            placeholder="Leave empty if you never run out"
-            hint="It counts down with every sale and stops at zero."
-            error={at('stock')}
-          />
         </div>
         <Switch
           label="On sale"

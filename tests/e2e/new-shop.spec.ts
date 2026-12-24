@@ -142,7 +142,7 @@ test('a shop fills in its page, and customers see every part of it', async ({ op
   await expect(picture).toHaveCount(0)
 })
 
-test('an item with two photos and sizes goes on the shelf, sells out, and comes off again', async ({
+test('an item with two photos goes on the shelf, sells out, and comes off again', async ({
   open,
 }) => {
   const s = await shop({ items: [] })
@@ -156,8 +156,7 @@ test('an item with two photos and sizes goes on the shelf, sells out, and comes 
   await p.getByLabel('Price (₦)').fill('10000')
   await expect(p.getByText('You get ₦9,500 for each one sold. Creed keeps 5%.')).toBeVisible()
   await p.getByLabel('About it (optional)').fill('Soft cotton, sewn in Kaduna.')
-  await p.getByRole('button', { name: 'Sizes', exact: true }).click()
-  await looksRight(p, 'an item with sizes')
+  await looksRight(p, 'an item before it is on sale')
   await p.getByRole('button', { name: 'Put it on sale' }).click()
   await p.waitForURL(/\/vendor\/catalogue\/[0-9a-f-]{36}\?new=/)
   await expect(p.getByText('It is on sale', { exact: true })).toBeVisible()
@@ -173,7 +172,6 @@ test('an item with two photos and sizes goes on the shelf, sells out, and comes 
     .toBeGreaterThan(300)
   await v.getByRole('button', { name: 'Show photo 2' }).click()
   await expect(v.getByAltText(`${name}, photo 2 of 2`)).toBeInViewport()
-  await expect(v.getByRole('button', { name: 'XXL', exact: true })).toBeVisible()
 
   // one photo less and nothing left
   await p.getByRole('button', { name: 'Remove photo 2' }).click()

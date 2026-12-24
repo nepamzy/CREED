@@ -6,6 +6,9 @@ const local = () => process.env.APP_ENV === 'local'
 const seconds = (n: number) => (local() ? 1 : n)
 
 type Held = { until: number; tags: string[]; answer: Promise<unknown> }
+/** Kept answers outlive a new version of Creed. Count up when their shape changes, so that no page meets an answer it cannot read. */
+const SHAPE = '2'
+
 /** The answers this server gave in the last few seconds. The oldest go first when there are too many. */
 const held = new Map<string, Held>()
 const MOST = 800
@@ -29,7 +32,7 @@ export function kept<A extends unknown[], T>(
     const same = held.get(key)
     if (same && same.until > now) return same.answer as Promise<T>
     const under = tags(args)
-    const answer = unstable_cache((_drawer: number, ...a: A) => read(...a), [name], {
+    const answer = unstable_cache((_drawer: number, ...a: A) => read(...a), [name, SHAPE], {
       tags: under,
       revalidate: seconds(fresh),
     })(drawer, ...args)

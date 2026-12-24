@@ -100,6 +100,7 @@ export default async function EditItem({
                 key={deal?.ends_at ?? 'none'}
                 itemId={item.id}
                 priceKobo={item.price_kobo}
+                kinds={item.kinds.length > 0}
                 commissionBps={data.commissionBps}
                 deal={deal && { priceKobo: deal.price_kobo, ends: lagosDateTime(deal.ends_at) }}
               />

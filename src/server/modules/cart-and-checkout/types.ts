@@ -4,7 +4,10 @@ export type CartLine = {
   item_id: string | null
   product_id: string
   name: string
+  /** half pieces when `halves` */
   quantity: number
+  halves: boolean
+  unit: string | null
   option_ids: string[]
   options: { id: string; group: string; name: string; price_delta_kobo: number }[]
   regular_price_kobo: number
@@ -14,6 +17,8 @@ export type CartLine = {
   line_regular_kobo: number
   stock_left: number | null
   photo: number | null
+  /** which photo that is: 0 is the main one, a kind can have its own */
+  photo_slot: number
 }
 export type CartGroup = {
   vendor_id: string

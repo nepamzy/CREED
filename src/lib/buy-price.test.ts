@@ -14,6 +14,12 @@ describe('linePrice', () => {
   it('keeps a deal that is lower than the bulk price', () => {
     expect(linePrice(1_400_000, bulk, [], 12).unit).toBe(1_400_000)
   })
+  it('prices half pieces', () => {
+    expect(linePrice(100_000, [], [], 1, 2)).toEqual({ unit: 100_000, total: 50_000 })
+    expect(linePrice(100_000, [], [], 5, 2).total).toBe(250_000)
+    expect(linePrice(1_850_000, bulk, [], 11, 2).unit).toBe(1_850_000)
+    expect(linePrice(1_850_000, bulk, [], 12, 2).unit).toBe(1_600_000)
+  })
   it('adds what the chosen options cost to every piece', () => {
     const extra = [{ id: 'a', price_delta_kobo: 50_000 }]
     expect(linePrice(1_000_000, [], extra, 3)).toEqual({ unit: 1_050_000, total: 3_150_000 })

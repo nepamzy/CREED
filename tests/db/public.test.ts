@@ -130,6 +130,8 @@ describe('what a visitor sees', () => {
         'distance_m',
         'food',
         'free_over_kobo',
+        'from',
+        'halves',
         'id',
         'name',
         'needs_choice',
@@ -144,7 +146,7 @@ describe('what a visitor sees', () => {
         'shop_area',
         'shop_slug',
         'sold',
-        'stock_left', // only a number when a handful are left, so a shop's stock is not on show
+        'stock_left',
         'too_far',
         'unit',
       ])

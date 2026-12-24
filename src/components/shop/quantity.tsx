@@ -1,4 +1,5 @@
 'use client'
+import { pieces } from '@/lib/amount'
 import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
 
@@ -10,6 +11,7 @@ export function Quantity({
   onChange,
   label,
   busy,
+  halves,
   size = 'lg',
 }: {
   value: number
@@ -18,6 +20,8 @@ export function Quantity({
   onChange: (n: number) => void
   label: string
   busy?: boolean
+  /** the number counts half pieces: ½, 1, 1½ */
+  halves?: boolean
   size?: 'md' | 'lg'
 }) {
   const b = cn(
@@ -37,19 +41,19 @@ export function Quantity({
         type="button"
         onClick={() => onChange(value - 1)}
         disabled={value <= min}
-        aria-label={min === 0 && value === 1 ? 'Remove' : 'One less'}
+        aria-label={min === 0 && value === 1 ? 'Remove' : halves ? 'Half less' : 'One less'}
         className={b}
       >
         <Icon name={min === 0 && value === 1 ? 'trash' : 'minus'} size={20} strokeWidth={2.2} />
       </button>
       <span aria-live="polite" className="nums min-w-7 text-center text-lg font-bold">
-        {value}
+        {pieces(value, halves)}
       </span>
       <button
         type="button"
         onClick={() => onChange(value + 1)}
         disabled={value >= max}
-        aria-label="One more"
+        aria-label={halves ? 'Half more' : 'One more'}
         className={b}
       >
         <Icon name="plus" size={20} strokeWidth={2.2} />

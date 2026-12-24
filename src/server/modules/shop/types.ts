@@ -1,3 +1,5 @@
+import type { Kind } from '@/lib/kinds'
+
 /** What the public catalogue functions of the database return. Money is whole kobo; `photo` is the picture's version (epoch). */
 export type Area = {
   id: string
@@ -43,6 +45,8 @@ export type ProductCard = {
   unit: string | null
   condition: 'new' | 'used' | 'refurbished'
   price_kobo: number
+  /** other kinds cost more, so the price reads "from" */
+  from: boolean
   regular_kobo: number | null
   deal_ends_at: string | null
   bulk: { min_qty: number; unit_price_kobo: number } | null
@@ -53,6 +57,8 @@ export type ProductCard = {
   rating_count: number
   sold: number | null
   needs_choice: boolean
+  /** can be bought by the half: ½, 1, 1½ */
+  halves: boolean
   section: string | null
   category: string | null
   shop: string
@@ -102,9 +108,13 @@ export type ProductOption = {
   name: string
   price_delta_kobo: number
   available: boolean
+  /** the photo of this flavour or colour */
+  photo: { slot: number; photo: number } | null
 }
 export type OptionGroup = {
   id: string
+  /** its options make kinds with a price and a count of their own */
+  kind: boolean
   name: string
   min: number
   max: number
@@ -117,6 +127,7 @@ export type ProductPage = {
     photos: { slot: number; photo: number }[]
     bulk_prices: { min_qty: number; unit_price_kobo: number }[]
     options: OptionGroup[]
+    kinds: Kind[]
   }
   shop: ShopCard
   area: AreaRef | null

@@ -1,3 +1,4 @@
+import { amount } from './amount'
 import { NO_CONTACTS, NOT_CREED } from './contact-in-text'
 
 /** Maps database function errors to short, plain-language messages. Never leaks SQL text. */
@@ -124,6 +125,7 @@ const MESSAGES: Record<string, string> = {
   invalid_name: 'Enter a name.',
   invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
   invalid_image: 'That picture could not be used. Try another one.',
+  invalid_kinds: 'Check the kinds: each one needs a name of its own and a price.',
   invalid_slot: 'You can add four extra photos.',
   invalid_delivery_fee: 'Enter a delivery fee you can charge.',
   invalid_free_delivery: 'Check the amount for free delivery.',
@@ -209,7 +211,7 @@ const CHECKOUT_PROBLEMS: Record<string, string | ((p: CheckoutProblem) => string
   unavailable: (p) => `${named(p)} is no longer available. Remove it to continue.`,
   out_of_stock: (p) =>
     p.left
-      ? `Only ${p.left} left of ${named(p)}.`
+      ? `Only ${amount(p.left)} left of ${named(p)}.`
       : `${named(p)} is sold out. Remove it to continue.`,
   invalid_quantity: (p) => `Change how many you want of ${named(p)}.`,
   invalid_option: (p) => `A choice for ${named(p)} has changed. Remove it and add it again.`,

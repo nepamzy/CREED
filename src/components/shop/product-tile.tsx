@@ -1,6 +1,7 @@
 import Link from '@/components/ui/link'
 import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
+import { amount } from '@/lib/amount'
 import { formatNaira } from '@/lib/money'
 import { percentOff } from '@/lib/shop-text'
 import type { ProductCard } from '@/server/modules/shop/types'
@@ -85,7 +86,13 @@ export function ProductTile({
           {p.name}
         </Link>
       </h3>
-      <Price kobo={p.price_kobo} was={p.regular_kobo} unit={p.unit} className="mt-1" />
+      <Price
+        kobo={p.price_kobo}
+        from={p.from}
+        was={p.regular_kobo}
+        unit={p.unit}
+        className="mt-1"
+      />
       {!hideShop && (
         <p className="mt-0.5 truncate text-sm text-muted">
           {p.shop}
@@ -96,7 +103,9 @@ export function ProductTile({
       )}
       <Delivery p={p} />
       {p.stock_left !== null && p.available ? (
-        <p className="mt-0.5 text-sm font-semibold text-brand-700">Only {p.stock_left} left</p>
+        <p className="mt-0.5 text-sm font-semibold text-brand-700">
+          Only {amount(p.stock_left)} left
+        </p>
       ) : p.bulk ? (
         <p className="mt-0.5 text-sm text-muted">
           {formatNaira(p.bulk.unit_price_kobo)} each from {p.bulk.min_qty}

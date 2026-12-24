@@ -10,14 +10,17 @@ import {
   type StoredPhoto,
 } from '@/server/modules/shop/photo-response'
 
+/** Four extra photos, and one for each flavour or colour. */
+const PLACES = [1, 2, 3, 4, ...Array.from({ length: 30 }, (_, i) => i + 11)].map(String)
+
 /**
- * An item's photo: the main one, or an extra one with `n=1` to `n=4`. Public on purpose, like the catalogue itself. Only photos of
+ * An item's photo: the main one, or another one with `n`. Public on purpose, like the catalogue itself. Only photos of
  * active items are served, and only of approved shops and of new shops that are setting up; a hidden item looks the same as one that
  * does not exist.
  */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
-  const ask = readPhotoAsk(req.nextUrl.searchParams, ['1', '2', '3', '4'])
+  const ask = readPhotoAsk(req.nextUrl.searchParams, PLACES)
   if (!ask || !z.uuid().safeParse(id).success) return notAnAddress()
   // the limit is generous (a page of items loads many photos); both are asked together, so a photo costs one round trip
   const [allowed, { data }] = await Promise.all([

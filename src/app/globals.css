@@ -195,6 +195,10 @@ html {
   color-scheme: light;
   scroll-padding-top: 6rem;
 }
+/* what gets the focus is not hidden behind the button line at the bottom of a phone */
+html:has(.buy-bar) {
+  scroll-padding-bottom: 7rem;
+}
 body {
   background: var(--color-card);
   color: var(--color-ink);

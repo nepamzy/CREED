@@ -47,7 +47,7 @@ export function ProductImage({
       loading={eager ? 'eager' : 'lazy'}
       fetchPriority={eager ? 'high' : undefined}
       decoding="async"
-      className={cn('size-full object-cover', className)}
+      className={cn('size-full bg-surface object-contain', className)}
     />
   )
 }

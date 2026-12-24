@@ -25,6 +25,7 @@ import type {
   Fulfilment,
 } from '@/server/modules/cart-and-checkout/types'
 import type { Address } from '@/server/modules/customer/addresses'
+import { pieces } from '@/lib/amount'
 import type { Area } from '@/server/modules/shop/types'
 import { AddressForm } from './address-form'
 import { Bill } from './bill'
@@ -297,12 +298,22 @@ export function CheckoutForm({
                       className="flex w-60 items-center gap-3 rounded-2xl bg-surface p-2"
                     >
                       <span className="block size-14 shrink-0 overflow-hidden rounded-xl">
-                        <ProductImage id={l.product_id} photo={l.photo} sizes="56px" />
+                        <ProductImage
+                          id={l.product_id}
+                          photo={l.photo}
+                          slot={l.photo_slot}
+                          sizes="56px"
+                        />
                       </span>
                       <span className="min-w-0 text-[0.95rem] leading-tight">
                         <span className="line-clamp-2 font-medium">{l.name}</span>
+                        {l.options.length > 0 && (
+                          <span className="line-clamp-1 text-sm text-muted">
+                            {l.options.map((o) => o.name).join(', ')}
+                          </span>
+                        )}
                         <span className="text-sm text-muted">
-                          {l.quantity} × {formatNaira(l.unit_price_kobo)}
+                          {pieces(l.quantity, l.halves)} × {formatNaira(l.unit_price_kobo)}
                         </span>
                       </span>
                     </li>

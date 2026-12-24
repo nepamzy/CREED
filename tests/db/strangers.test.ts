@@ -65,6 +65,7 @@ describe('strangers', () => {
             if (!reached.has(f.name) && (await attempt(AAL2(id), sqlFor(f), params)).ok)
               reached.add(f.name)
       expect(functions.map((f) => f.name).filter((n) => !reached.has(n))).toEqual([
+        'product_kind_photo_set', // needs an item that comes in kinds: kinds.test.ts
         'vendor_assign_rider', // needs a shop with its own riders: shop-riders.test.ts
       ])
     })
