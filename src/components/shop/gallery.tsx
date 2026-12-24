@@ -60,7 +60,7 @@ export function Gallery({ id, name, shots }: { id: string; name: string; shots: 
               className={cn(
                 'size-20 overflow-hidden rounded-2xl',
                 i === at
-                  ? 'outline outline-3 outline-offset-2 outline-ink'
+                  ? 'outline-3 outline-offset-2 outline-ink'
                   : 'opacity-75 hover:opacity-100',
               )}
             >

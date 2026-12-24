@@ -747,7 +747,7 @@ begin
   if v_items <= 0 then raise exception 'order_not_payable' using errcode = '22023'; end if;
   v_charge := app_private.paystack_charge(v_items);
   v_split := coalesce((select (s.value #>> '{}') = 'true' from public.platform_settings s where s.key = 'payment_split_enabled'), false) and not app_private.guard_on('payouts');
-  v_bps := app_private.setting_int('vendor_commission_bps', 450);
+  v_bps := app_private.setting_int('vendor_commission_bps', 500);
   -- always a fresh reference: Paystack refuses to start the same reference twice
   v_ref := 'CRG-' || encode(extensions.gen_random_bytes(6), 'hex');
   insert into public.payment_groups (customer_id, reference, items_kobo, fee_kobo, amount_kobo)
@@ -1474,7 +1474,6 @@ CREATE FUNCTION app_private.setting_rule(p_key text) RETURNS TABLE(kind text, lo
     ('vendor_commission_bps', 'int', 0, 2000, null),
     ('unpaid_order_expiry_minutes', 'int', 5, 1440, null),
     ('max_cart_item_quantity', 'int', 1, 500, null),
-    ('handover_token_ttl_minutes', 'int', 5, 720, null),
     ('location_max_accuracy_m', 'int', 5, 500, null),
     ('location_max_age_seconds', 'int', 5, 600, null),
     ('location_min_interval_seconds', 'int', 1, 60, null),
@@ -1483,7 +1482,6 @@ CREATE FUNCTION app_private.setting_rule(p_key text) RETURNS TABLE(kind text, lo
     ('arrival_max_age_seconds', 'int', 5, 120, null),
     ('default_geofence_radius_m', 'int', 10, 500, null),
     ('location_history_retention_hours', 'int', 1, 720, null),
-    ('delivery_proof_ttl_minutes', 'int', 5, 120, null),
     ('refund_support_approval_limit_kobo', 'int', 0, 100000000, null),
     ('typed_signature_enabled', 'bool', null, null, null),
     ('refund_fee_policy', 'enum', null, null, array['none', 'proportional_service_fee']),
@@ -2688,74 +2686,6 @@ begin
     'pay_now_total_kobo', v_now + app_private.paystack_charge(v_now));
 end $$;
 
--- function: complete_delivery(uuid, text, text, bytea, text)
-CREATE FUNCTION public.complete_delivery(p_order uuid, p_token text, p_recipient text, p_signature bytea, p_method text DEFAULT 'drawn'::text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_actor uuid := (select auth.uid()); v_o public.orders%rowtype; v_a public.delivery_assignments%rowtype;
-        v_s public.delivery_proof_sessions%rowtype; v_hash text;
-begin
-  if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
-  if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
-  select * into v_o from public.orders where id = p_order;
-  if not found or v_o.customer_id <> v_actor then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform app_private.lock_order_row(p_order);
-  select * into v_o from public.orders where id = p_order;
-  if v_o.fulfilment <> 'delivery' then raise exception 'invalid_transition' using errcode = '22023'; end if;
-  if v_o.status in ('DELIVERED', 'COMPLETED') and exists (select 1 from public.handover_evidence e
-                                                          where e.order_id = p_order and e.evidence_kind = 'delivery') then
-    return jsonb_build_object('ok', false, 'reason', 'already_completed');
-  end if;
-  if v_o.status <> 'AWAITING_RECIPIENT_PROOF' then raise exception 'invalid_transition' using errcode = '22023'; end if;
-  -- the proof must be a DRAWN signature; typed acknowledgement is not accepted for deliveries (owner decision K27)
-  if p_method = 'typed_acknowledgement' then raise exception 'typed_signature_disabled' using errcode = '42501'; end if;
-  if p_method is distinct from 'drawn' then raise exception 'signature_required' using errcode = '22023'; end if;
-  if p_recipient is null or char_length(btrim(p_recipient)) not between 2 and 80 then
-    raise exception 'recipient_required' using errcode = '22023';
-  end if;
-  if p_signature is null or octet_length(p_signature) not between 300 and 400000
-     or get_byte(p_signature, 0) <> 137 or get_byte(p_signature, 1) <> 80 or get_byte(p_signature, 2) <> 78 or get_byte(p_signature, 3) <> 71 then
-    raise exception 'signature_required' using errcode = '22023';
-  end if;
-  select * into v_a from public.delivery_assignments
-   where order_id = p_order and status in ('accepted', 'picked_up', 'en_route') for update;
-  if not found or v_a.status <> 'en_route' or v_a.arrival_detected_at is null then
-    raise exception 'invalid_transition' using errcode = '22023';
-  end if;
-  if v_a.rider_id = v_actor then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform app_private.test_seam('after_proof_checks');
-
-  select * into v_s from public.delivery_proof_sessions
-   where order_id = p_order and assignment_id = v_a.id and used_at is null and invalidated_at is null for update;
-  if not found then return jsonb_build_object('ok', false, 'reason', 'proof_unavailable'); end if;
-  if v_s.expires_at <= now() then return jsonb_build_object('ok', false, 'reason', 'proof_expired'); end if;
-  if v_s.failed_attempts >= 5 then return jsonb_build_object('ok', false, 'reason', 'proof_locked'); end if;
-  v_hash := encode(extensions.digest(upper(btrim(coalesce(p_token, ''))), 'sha256'), 'hex');
-  if v_hash <> v_s.token_hash then
-    update public.delivery_proof_sessions set failed_attempts = failed_attempts + 1 where id = v_s.id;
-    perform app_private.audit_write(v_actor, 'delivery_proof.wrong_token', 'order', p_order::text, '{}'::jsonb);
-    return jsonb_build_object('ok', false, 'reason', 'wrong_proof', 'attempts_left', greatest(0, 4 - v_s.failed_attempts));
-  end if;
-
-  update public.delivery_proof_sessions set used_at = now() where id = v_s.id;
-  insert into public.handover_evidence (order_id, recipient_name, signature_png, signature_sha256, completed_by, capture_method,
-                                        evidence_kind, assignment_id, proof_session_id, arrival_detected_at)
-    values (p_order, btrim(p_recipient), p_signature, encode(extensions.digest(p_signature, 'sha256'), 'hex'), v_actor, 'drawn',
-            'delivery', v_a.id, v_s.id, v_a.arrival_detected_at);
-  update public.delivery_assignments set status = 'completed', completed_at = now() where id = v_a.id;
-  perform app_private.step_order(p_order, 'AWAITING_RECIPIENT_PROOF', 'DELIVERED', v_actor, 'recipient_signed');
-  perform app_private.step_order(p_order, 'DELIVERED', 'COMPLETED', v_actor, 'delivery_completed');
-  -- location sharing is only for riders with a parcel: drop the stored position when no active work remains
-  if not exists (select 1 from public.delivery_assignments d where d.rider_id = v_a.rider_id
-                  and d.status in ('accepted', 'picked_up', 'en_route')) then
-    delete from public.rider_location_current where rider_id = v_a.rider_id;
-  end if;
-  perform app_private.audit_write(v_actor, 'delivery.completed', 'order', p_order::text,
-    jsonb_build_object('assignment', v_a.id, 'method', 'drawn', 'session', v_s.id));
-  return jsonb_build_object('ok', true);
-end $$;
-
 -- function: complete_pickup(uuid, text, text, bytea, text, text)
 CREATE FUNCTION public.complete_pickup(p_order uuid, p_code text, p_recipient text, p_signature bytea, p_method text DEFAULT 'drawn'::text, p_typed text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -3128,6 +3058,7 @@ begin
    where order_id = p_order and status = 'en_route' and arrival_detected_at is not null for update;
   if not found then raise exception 'invalid_transition' using errcode = '22023'; end if;
   if v_a.rider_id = v_actor then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform app_private.test_seam('after_proof_checks');
   select * into v_q from public.delivery_qr_codes
    where order_id = p_order and assignment_id = v_a.id and created_by = v_a.rider_id
      and used_at is null and invalidated_at is null for update;
@@ -3380,42 +3311,6 @@ begin
   end if;
   perform app_private.audit_write(v_actor, 'delivery_point.saved', 'delivery_point', v_id::text, '{}'::jsonb);
   return v_id;
-end $$;
-
--- function: delivery_proof_begin(uuid)
-CREATE FUNCTION public.delivery_proof_begin(p_order uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_actor uuid := (select auth.uid()); v_o public.orders%rowtype; v_a public.delivery_assignments%rowtype;
-        v_token text; v_exp timestamptz; v_id uuid;
-begin
-  if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
-  if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
-  select * into v_o from public.orders where id = p_order;
-  if not found or v_o.customer_id <> v_actor then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform app_private.lock_order_row(p_order);
-  select * into v_o from public.orders where id = p_order;
-  if v_o.fulfilment <> 'delivery' or v_o.status not in ('ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF') then
-    raise exception 'invalid_transition' using errcode = '22023';
-  end if;
-  select * into v_a from public.delivery_assignments
-   where order_id = p_order and status in ('accepted', 'picked_up', 'en_route') for update;
-  if not found or v_a.status <> 'en_route' or v_a.arrival_detected_at is null then
-    raise exception 'invalid_transition' using errcode = '22023';
-  end if;
-  if v_a.rider_id = v_actor then raise exception 'forbidden' using errcode = '42501'; end if; -- nobody confirms their own delivery
-  update public.delivery_proof_sessions set invalidated_at = now()
-   where assignment_id = v_a.id and used_at is null and invalidated_at is null;
-  if v_o.status = 'ARRIVAL_DETECTED' then
-    perform app_private.step_order(p_order, 'ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF', v_actor, 'recipient_started_confirmation');
-  end if;
-  v_token := upper(encode(extensions.gen_random_bytes(6), 'hex'));
-  v_exp := now() + make_interval(mins => app_private.setting_int('delivery_proof_ttl_minutes', 20)::int);
-  insert into public.delivery_proof_sessions (order_id, assignment_id, created_by, token_hash, expires_at)
-    values (p_order, v_a.id, v_actor, encode(extensions.digest(v_token, 'sha256'), 'hex'), v_exp) returning id into v_id;
-  perform app_private.audit_write(v_actor, 'delivery_proof.started', 'order', p_order::text, jsonb_build_object('session', v_id));
-  return jsonb_build_object('token', v_token, 'expires_at', v_exp);
 end $$;
 
 -- function: dispatch_claim(integer)
@@ -4756,20 +4651,6 @@ begin
   perform app_private.audit_write(v_actor, 'review.reported', 'review', p_review::text, jsonb_build_object('reason', p_reason));
 end $$;
 
--- function: report_window_end(uuid)
-CREATE FUNCTION public.report_window_end(p_order uuid) RETURNS timestamp with time zone
-    LANGUAGE plpgsql STABLE SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_actor uuid := (select auth.uid()); v_done timestamptz;
-begin
-  if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
-  if not exists (select 1 from public.orders where id = p_order and customer_id = v_actor) then return null; end if;
-  select min(created_at) into v_done from public.order_status_history where order_id = p_order and to_status = 'COMPLETED';
-  if v_done is null then return null; end if;
-  return app_private.report_window_end(v_done);
-end $$;
-
 -- function: resolve_reconciliation_flag(uuid, text)
 CREATE FUNCTION public.resolve_reconciliation_flag(p_flag uuid, p_note text) RETURNS void
     LANGUAGE plpgsql SECURITY DEFINER
@@ -4862,12 +4743,11 @@ begin
 
   select count(*) into v_count from public.delivery_assignments d where d.rider_id = v_rider and d.status in ('accepted', 'picked_up', 'en_route');
   if v_count >= 5 then raise exception 'capacity_reached' using errcode = '22023'; end if;
-  perform app_private.test_seam('after_capacity_check');
-
   select min(s) into v_slot from generate_series(1, 5) s
    where not exists (select 1 from public.delivery_assignments d where d.rider_id = v_rider and d.slot = s
                       and d.status in ('accepted', 'picked_up', 'en_route'));
   if v_slot is null then raise exception 'capacity_reached' using errcode = '22023'; end if;
+  perform app_private.test_seam('after_capacity_check');
   select coalesce(max(assignment_no), 0) + 1 into v_no from public.delivery_assignments where order_id = p_order;
   select * into v_dp from public.approved_delivery_points where id = v_o.delivery_point_id;
 
@@ -5019,6 +4899,7 @@ begin
      or get_byte(p_rider_sig, 0) <> 137 or get_byte(p_rider_sig, 1) <> 80 or get_byte(p_rider_sig, 2) <> 78 or get_byte(p_rider_sig, 3) <> 71 then
     raise exception 'signature_required' using errcode = '22023';
   end if;
+  perform app_private.test_seam('after_proof_checks');
   if v_o.status = 'ARRIVAL_DETECTED' then
     perform app_private.step_order(p_order, 'ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF', p_actor, 'rider_opened_handover');
   end if;
@@ -5087,25 +4968,6 @@ begin
   delete from public.rider_location_current where rider_id = v_actor;
   perform app_private.audit_write(v_actor, 'rider.went_inactive', 'rider', v_actor::text, jsonb_build_object('released', v_released));
   return jsonb_build_object('released', v_released);
-end $$;
-
--- function: rider_issue_handover_token(uuid)
-CREATE FUNCTION public.rider_issue_handover_token(p_assignment uuid) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_rider uuid := app_private.require_rider(); v_a public.delivery_assignments%rowtype; v_token text; v_exp timestamptz;
-begin
-  select * into v_a from public.delivery_assignments where id = p_assignment for update;
-  if not found or v_a.rider_id <> v_rider then raise exception 'forbidden' using errcode = '42501'; end if;
-  if v_a.status <> 'accepted' then raise exception 'token_not_needed' using errcode = '22023'; end if;
-  update public.assignment_tokens set invalidated_at = now()
-   where assignment_id = p_assignment and used_at is null and invalidated_at is null;
-  v_token := upper(encode(extensions.gen_random_bytes(5), 'hex'));
-  v_exp := now() + make_interval(mins => app_private.setting_int('handover_token_ttl_minutes', 60)::int);
-  insert into public.assignment_tokens (assignment_id, token_hash, expires_at)
-    values (p_assignment, encode(extensions.digest(v_token, 'sha256'), 'hex'), v_exp);
-  return jsonb_build_object('token', v_token, 'expires_at', v_exp);
 end $$;
 
 -- function: rider_job_map(uuid)
@@ -5279,6 +5141,7 @@ begin
    where order_id = p_order and status = 'en_route' and arrival_detected_at is not null for update;
   if not found then raise exception 'invalid_transition' using errcode = '22023'; end if;
   if v_a.rider_id <> v_actor or v_o.customer_id = v_actor then raise exception 'forbidden' using errcode = '42501'; end if;
+  perform app_private.test_seam('after_proof_checks');
   select * into v_q from public.delivery_qr_codes
    where order_id = p_order and assignment_id = v_a.id and created_by = v_o.customer_id
      and used_at is null and invalidated_at is null for update;
@@ -5636,19 +5499,6 @@ begin
     'signature_png_base64', case when p_include_signature then encode(v_e.signature_png, 'base64') end);
 end $$;
 
--- function: staff_get_order_tracking(uuid, text)
-CREATE FUNCTION public.staff_get_order_tracking(p_order uuid, p_purpose text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_actor uuid := app_private.require_ops();
-begin
-  if p_purpose is null or char_length(btrim(p_purpose)) < 10 then raise exception 'purpose_required' using errcode = '22023'; end if;
-  if not exists (select 1 from public.orders where id = p_order) then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform app_private.audit_write(v_actor, 'tracking.staff_viewed', 'order', p_order::text, jsonb_build_object('purpose', left(btrim(p_purpose), 200)));
-  return app_private.tracking_payload(p_order);
-end $$;
-
 -- function: staff_list_cases(text, integer, integer, text)
 CREATE FUNCTION public.staff_list_cases(p_status text DEFAULT NULL::text, p_limit integer DEFAULT 25, p_offset integer DEFAULT 0, p_search text DEFAULT NULL::text) RETURNS jsonb
     LANGUAGE plpgsql SECURITY DEFINER
@@ -5889,7 +5739,7 @@ CREATE FUNCTION public.vendor_commission_terms() RETURNS jsonb
 begin
   if (select auth.uid()) is null then raise exception 'authentication required' using errcode = '28000'; end if;
   if not app_private.is_aal2() then raise exception 'MFA (aal2) required' using errcode = '42501'; end if;
-  return jsonb_build_object('commission_bps', app_private.setting_int('vendor_commission_bps', 450));
+  return jsonb_build_object('commission_bps', app_private.setting_int('vendor_commission_bps', 500));
 end $$;
 
 -- function: vendor_confirm_return_received(uuid, text)
@@ -5911,38 +5761,6 @@ begin
    where id = p_return;
   perform app_private.try_step_order(r.order_id, array['RETURN_IN_PROGRESS'], 'RETURNED_TO_VENDOR', v_actor, 'return_received:' || p_return);
   perform app_private.audit_write(v_actor, 'return.received_by_vendor', 'order', r.order_id::text, jsonb_build_object('return', p_return));
-end $$;
-
--- function: vendor_confirm_rider_pickup(uuid, text)
-CREATE FUNCTION public.vendor_confirm_rider_pickup(p_order uuid, p_token text) RETURNS jsonb
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO ''
-    AS $$
-declare v_actor uuid := (select auth.uid()); v_o public.orders%rowtype; v_a public.delivery_assignments%rowtype;
-        v_t public.assignment_tokens%rowtype; v_hash text;
-begin
-  if v_actor is null then raise exception 'authentication required' using errcode = '28000'; end if;
-  select * into v_o from public.orders where id = p_order;
-  if not found then raise exception 'forbidden' using errcode = '42501'; end if;
-  perform app_private.require_vendor_actor(v_o.vendor_id);
-  select * into v_a from public.delivery_assignments where order_id = p_order and status in ('accepted', 'picked_up', 'en_route') for update;
-  if not found or v_a.status <> 'accepted' then return jsonb_build_object('ok', false, 'reason', 'no_pending_pickup'); end if;
-  select * into v_t from public.assignment_tokens
-   where assignment_id = v_a.id and used_at is null and invalidated_at is null for update;
-  if not found then return jsonb_build_object('ok', false, 'reason', 'token_unavailable'); end if;
-  if v_t.expires_at <= now() then return jsonb_build_object('ok', false, 'reason', 'token_expired'); end if;
-  if v_t.failed_attempts >= 5 then return jsonb_build_object('ok', false, 'reason', 'token_locked'); end if;
-  v_hash := encode(extensions.digest(upper(btrim(coalesce(p_token, ''))), 'sha256'), 'hex');
-  if v_hash <> v_t.token_hash then
-    update public.assignment_tokens set failed_attempts = failed_attempts + 1 where id = v_t.id;
-    perform app_private.audit_write(v_actor, 'rider_handover.wrong_token', 'order', p_order::text, '{}'::jsonb);
-    return jsonb_build_object('ok', false, 'reason', 'wrong_token', 'attempts_left', greatest(0, 4 - v_t.failed_attempts));
-  end if;
-  update public.assignment_tokens set used_at = now() where id = v_t.id;
-  update public.delivery_assignments set status = 'picked_up', picked_up_at = now() where id = v_a.id;
-  perform app_private.step_order(p_order, 'RIDER_ASSIGNED', 'PICKED_UP_BY_RIDER', v_actor, 'vendor_handed_to_rider');
-  perform app_private.audit_write(v_actor, 'rider_handover.confirmed', 'order', p_order::text, jsonb_build_object('assignment', v_a.id));
-  return jsonb_build_object('ok', true);
 end $$;
 
 -- function: vendor_find_pickup_by_code(text)
@@ -9836,10 +9654,6 @@ REVOKE ALL ON FUNCTION public.checkout_summary(p_checkout uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.checkout_summary(p_checkout uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.checkout_summary(p_checkout uuid) TO service_role;
 
-REVOKE ALL ON FUNCTION public.complete_delivery(p_order uuid, p_token text, p_recipient text, p_signature bytea, p_method text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.complete_delivery(p_order uuid, p_token text, p_recipient text, p_signature bytea, p_method text) TO authenticated;
-GRANT ALL ON FUNCTION public.complete_delivery(p_order uuid, p_token text, p_recipient text, p_signature bytea, p_method text) TO service_role;
-
 REVOKE ALL ON FUNCTION public.complete_pickup(p_order uuid, p_code text, p_recipient text, p_signature bytea, p_method text, p_typed text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.complete_pickup(p_order uuid, p_code text, p_recipient text, p_signature bytea, p_method text, p_typed text) TO authenticated;
 GRANT ALL ON FUNCTION public.complete_pickup(p_order uuid, p_code text, p_recipient text, p_signature bytea, p_method text, p_typed text) TO service_role;
@@ -9910,10 +9724,6 @@ GRANT ALL ON FUNCTION public.delivery_point_set_geo(p_id uuid, p_lat double prec
 REVOKE ALL ON FUNCTION public.delivery_point_upsert(p_id uuid, p_label text, p_instructions text, p_active boolean, p_sort integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.delivery_point_upsert(p_id uuid, p_label text, p_instructions text, p_active boolean, p_sort integer) TO authenticated;
 GRANT ALL ON FUNCTION public.delivery_point_upsert(p_id uuid, p_label text, p_instructions text, p_active boolean, p_sort integer) TO service_role;
-
-REVOKE ALL ON FUNCTION public.delivery_proof_begin(p_order uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.delivery_proof_begin(p_order uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.delivery_proof_begin(p_order uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.dispatch_claim(p_limit integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.dispatch_claim(p_limit integer) TO service_role;
@@ -10070,8 +9880,6 @@ REVOKE ALL ON FUNCTION public.order_payment_view(p_order uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.order_payment_view(p_order uuid) TO authenticated;
 GRANT ALL ON FUNCTION public.order_payment_view(p_order uuid) TO service_role;
 
-
-
 REVOKE ALL ON FUNCTION public.payment_apply_event(p_event_id text, p_event_type text, p_reference text, p_amount bigint, p_currency text, p_payload jsonb) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.payment_apply_event(p_event_id text, p_event_type text, p_reference text, p_amount bigint, p_currency text, p_payload jsonb) TO service_role;
 
@@ -10164,10 +9972,6 @@ REVOKE ALL ON FUNCTION public.report_review(p_review uuid, p_reason text, p_note
 GRANT ALL ON FUNCTION public.report_review(p_review uuid, p_reason text, p_note text) TO authenticated;
 GRANT ALL ON FUNCTION public.report_review(p_review uuid, p_reason text, p_note text) TO service_role;
 
-REVOKE ALL ON FUNCTION public.report_window_end(p_order uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.report_window_end(p_order uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.report_window_end(p_order uuid) TO service_role;
-
 REVOKE ALL ON FUNCTION public.resolve_reconciliation_flag(p_flag uuid, p_note text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.resolve_reconciliation_flag(p_flag uuid, p_note text) TO authenticated;
 GRANT ALL ON FUNCTION public.resolve_reconciliation_flag(p_flag uuid, p_note text) TO service_role;
@@ -10219,10 +10023,6 @@ GRANT ALL ON FUNCTION public.rider_go_active() TO service_role;
 REVOKE ALL ON FUNCTION public.rider_go_inactive() FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rider_go_inactive() TO authenticated;
 GRANT ALL ON FUNCTION public.rider_go_inactive() TO service_role;
-
-REVOKE ALL ON FUNCTION public.rider_issue_handover_token(p_assignment uuid) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.rider_issue_handover_token(p_assignment uuid) TO authenticated;
-GRANT ALL ON FUNCTION public.rider_issue_handover_token(p_assignment uuid) TO service_role;
 
 REVOKE ALL ON FUNCTION public.rider_job_map(p_assignment uuid) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.rider_job_map(p_assignment uuid) TO authenticated;
@@ -10292,10 +10092,6 @@ REVOKE ALL ON FUNCTION public.staff_get_delivery_proof(p_order uuid, p_purpose t
 GRANT ALL ON FUNCTION public.staff_get_delivery_proof(p_order uuid, p_purpose text, p_include_signature boolean) TO authenticated;
 GRANT ALL ON FUNCTION public.staff_get_delivery_proof(p_order uuid, p_purpose text, p_include_signature boolean) TO service_role;
 
-REVOKE ALL ON FUNCTION public.staff_get_order_tracking(p_order uuid, p_purpose text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.staff_get_order_tracking(p_order uuid, p_purpose text) TO authenticated;
-GRANT ALL ON FUNCTION public.staff_get_order_tracking(p_order uuid, p_purpose text) TO service_role;
-
 REVOKE ALL ON FUNCTION public.staff_list_cases(p_status text, p_limit integer, p_offset integer, p_search text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.staff_list_cases(p_status text, p_limit integer, p_offset integer, p_search text) TO authenticated;
 GRANT ALL ON FUNCTION public.staff_list_cases(p_status text, p_limit integer, p_offset integer, p_search text) TO service_role;
@@ -10347,10 +10143,6 @@ GRANT ALL ON FUNCTION public.vendor_commission_terms() TO service_role;
 REVOKE ALL ON FUNCTION public.vendor_confirm_return_received(p_return uuid, p_condition text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.vendor_confirm_return_received(p_return uuid, p_condition text) TO authenticated;
 GRANT ALL ON FUNCTION public.vendor_confirm_return_received(p_return uuid, p_condition text) TO service_role;
-
-REVOKE ALL ON FUNCTION public.vendor_confirm_rider_pickup(p_order uuid, p_token text) FROM PUBLIC;
-GRANT ALL ON FUNCTION public.vendor_confirm_rider_pickup(p_order uuid, p_token text) TO authenticated;
-GRANT ALL ON FUNCTION public.vendor_confirm_rider_pickup(p_order uuid, p_token text) TO service_role;
 
 REVOKE ALL ON FUNCTION public.vendor_find_pickup_by_code(p_code text) FROM PUBLIC;
 GRANT ALL ON FUNCTION public.vendor_find_pickup_by_code(p_code text) TO authenticated;
@@ -10809,8 +10601,6 @@ insert into public.platform_settings (key, value, note) values
   ('default_geofence_radius_m', '60', 'How close (metres) a rider must be before the app marks them as arrived.'),
   ('arrival_max_accuracy_m', '50', 'GPS must be at least this accurate (metres) to mark an arrival.'),
   ('arrival_max_age_seconds', '30', 'GPS must be at most this old (seconds) to mark an arrival.'),
-  ('delivery_proof_ttl_minutes', '20', 'Minutes the hand-over screen stays open.'),
-  ('handover_token_ttl_minutes', '60', 'Minutes a pick-up QR code stays valid.'),
   ('location_history_retention_hours', '24', 'Hours a rider''s route is kept before it is deleted.'),
   ('location_max_accuracy_m', '100', 'GPS readings less accurate than this (metres) are ignored.'),
   ('location_max_age_seconds', '120', 'GPS readings older than this (seconds) are ignored.'),

@@ -15,14 +15,7 @@ import {
   setSetting,
   withTx,
 } from './helpers'
-import {
-  callFails,
-  callJson,
-  completeDelivery,
-  journeyToArrival,
-  mkRider,
-  proofBegin,
-} from './rider-helpers'
+import { callFails, callJson, signAtDoor, journeyToArrival, mkRider } from './rider-helpers'
 import { letters } from '../random'
 
 afterAll(async () => {
@@ -167,8 +160,7 @@ describe('what Creed owes everybody', () => {
     await withTx(async (c) => {
       const admin = await staff(c, 'platform_admin')
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token)
+      await signAtDoor(c, x.r.id, x.order)
       await callJson(c, AAL2(admin), `select public.admin_pay_shop($1,$2,$3) r`, [
         x.vendor,
         50000,

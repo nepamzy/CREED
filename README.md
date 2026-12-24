@@ -39,43 +39,35 @@ The plans that fit, as of December 2026: Vercel's free plan is for personal, non
 Supabase's free plan allows two running projects for each person, pauses a project after a quiet week and makes **no backups**. Pro makes
 one every day and keeps the last seven. Free is fine for trying things out; for real orders use Pro.
 
-1. **Supabase.** Make a project (Postgres 17) and load the database: `pnpm exec supabase link`, then `pnpm exec supabase db push`.
-   Then, in the dashboard under Authentication:
-   - URL Configuration: the address of the app as Site URL.
-   - Sign In / Providers: **Allow new users to sign up: off.** Creed's server opens the accounts itself; nobody else should be able to.
-   - Sign In / Providers, Email: on, confirm email on, secure password change on, password at least 8 characters with letters and digits,
-     code length 6.
-   - Emails, SMTP Settings: your Brevo SMTP details. Without them Supabase sends only a few emails an hour.
-   - Emails, Templates, Confirm signup: subject `Your Creed code: {{ .Token }}`, text from `supabase/templates/confirmation.html`.
-   - Multi-Factor: authenticator app on. Creed's team cannot get in without it.
-   - Rate Limits: Supabase counts by address, and for everybody it sees the address of your server. With its own numbers, people would be
-     signed out on a busy day. Set sign-ins and token refreshes to 10,000 in five minutes, sign-ups and token verifications to 1,000, and
-     emails to what your Brevo plan allows. Creed counts wrong passwords and codes for each account itself.
-2. **Vercel.** Import this repository and set the variables from `.env.example`. `APP_ENV` must be `production`. Mark every key and secret
-   as Sensitive, so that Vercel shows it to nobody again.
-3. **The door key.** The database answers only a server that sends `SUPABASE_DOOR_KEY`, so a stolen Supabase key alone opens nothing.
-   Make one with `openssl rand -hex 32`, set it on Vercel, deploy, and then store its fingerprint once in the Supabase SQL editor
-   (`printf %s 'the key' | sha256sum` prints it):
+For the time of the work you need a personal token of Supabase in your terminal, as `SUPABASE_ACCESS_TOKEN` (Account preferences, Access
+Tokens). Give it a short life, never write it into a file, and delete it when Creed is online.
 
-   ```sql
-   insert into app_private.door_keys (hash) values ('the fingerprint, 64 characters');
+1. **Keys of our own.** Make them once and keep a copy in a safe place: `openssl rand -hex 32` for `SUPABASE_DOOR_KEY`, and
+   `openssl rand -base64 32` for `JOBS_SECRET`, `CRON_SECRET`, `PICKUP_CODE_SECRET` and the key in `BANK_DATA_KEYS`.
+2. **Supabase.** Make a project with Postgres 17 in **London** (`eu-west-2`). Its 20 letters stand in its address. Each command says what
+   it did and may run again at any time:
+
+   ```bash
+   node scripts/online-db.mjs settings <20 letters> https://your-address
+   node scripts/online-db.mjs push     <20 letters>
+   node scripts/online-db.mjs keys     <20 letters> https://your-address
    ```
 
-4. **Paystack.** Settings, API Keys & Webhooks: `https://your-address/api/webhooks/paystack` as the webhook address. Creed should have a
+   `settings` closes sign-up from outside (Creed's server opens the accounts itself), sets passwords, codes and limits, and shuts the
+   database's own port for the whole world. `push` runs the files of `supabase/migrations` that are not there yet. `keys` stores the
+   fingerprint of `SUPABASE_DOOR_KEY`: from then on the database answers only a server that sends this key, so a stolen Supabase key
+   alone opens nothing. It also tells the timers inside the database where the app is, from `JOBS_SECRET`.
+
+3. **Vercel.** Import this repository and set the variables from `.env.example`. `APP_ENV` must be `production`. Take the **publishable**
+   and the **secret** key of Supabase, not the old `anon` and `service_role` ones. Mark every key and secret as Sensitive, so that Vercel
+   shows it to nobody again. The app runs in London too (`vercel.json`), because a page asks the database several times.
+4. **Brevo** sends every email, also the code for a new account. Until `BREVO_API_KEY` and `MAIL_FROM` are set, Supabase sends the codes: a
+   few an hour, and only to people of your own Supabase team. That is enough to try things out, not to open.
+5. **Paystack.** Settings, API Keys & Webhooks: `https://your-address/api/webhooks/paystack` as the webhook address. Creed should have a
    business of its own at Paystack. Two apps on one business share one balance and get each other's messages.
    When a customer's bank asks for money back (a dispute), Paystack wants an answer **within 16 hours** or it gives the money back from
    your balance. Creed tells you at once; the answer is given at Paystack.
-5. **Timers.** Unpaid orders, unanswered orders, birthdays and old locations are handled inside the database. To let it also send
-   waiting emails and give money back within two minutes, run this once in the Supabase SQL editor:
-
-   ```sql
-   select vault.create_secret('https://your-address', 'creed_app_url');
-   select vault.create_secret('the value of JOBS_SECRET', 'creed_jobs_secret');
-   ```
-
-   Without this the daily call from Vercel does it (`vercel.json`). It only works when `CRON_SECRET` is set.
-
-6. **You as the first administrator.** Sign up in the app, then run this once in the SQL editor. The app asks you to connect an
+6. **You as the first administrator.** Sign up in the app, then run this once in the Supabase SQL editor. The app asks you to connect an
    authenticator app at the next sign-in. After that you give roles to others under Roles.
 
    ```sql
@@ -83,8 +75,18 @@ one every day and keeps the last seven. Free is fine for trying things out; for 
    select id, 'platform_admin' from auth.users where email = 'you@example.com';
    ```
 
-7. **Before the first order:** look at Settings, Areas of Kaduna and Pickup spots in the admin area, approve at least one rider, and have a lawyer check the
-   texts in `docs/legal`. They are drafts until their `Status:` line says `final`.
+7. **Knock on every door.** The first command looks from inside, the second from outside, like a stranger. Both change nothing and name
+   what is not as it should be. Once the app runs, switch the old Supabase keys off (Project Settings, API Keys).
+
+   ```bash
+   node scripts/online-db.mjs check <20 letters> https://your-address
+   node scripts/check-online.mjs https://your-address
+   ```
+
+8. **Before the first order:** look at Settings, Areas of Kaduna and Pickup spots in the admin area, approve at least one rider, and have a
+   lawyer check the texts in `docs/legal`. They are drafts until their `Status:` line says `final`.
+
+**A new version** goes to the database first (`online-db.mjs push`) and to Vercel second. A file runs as a whole or not at all.
 
 ## The guard
 
@@ -112,9 +114,9 @@ the keys below that the person may have seen.
 | Key                         | Also                                                                                                                      |
 | --------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `SUPABASE_SERVICE_ROLE_KEY` | Delete the old one in Supabase after the deployment                                                                       |
-| `SUPABASE_DOOR_KEY`         | Add the new fingerprint to `app_private.door_keys` **before** the deployment, delete the old row after it                 |
+| `SUPABASE_DOOR_KEY`         | `online-db.mjs keys` with the new one **before** the deployment, delete the old row of `app_private.door_keys` after it   |
 | `PAYSTACK_SECRET_KEY`       | Paystack makes the new one; the old one dies                                                                              |
-| `JOBS_SECRET`               | `select vault.update_secret((select id from vault.secrets where name = 'creed_jobs_secret'), 'the new value');`           |
+| `JOBS_SECRET`               | `online-db.mjs keys` with the new one right after the deployment                                                          |
 | `BANK_DATA_KEYS`            | Keep the old key beside the new one until `scripts/rotate-keys.mjs` has moved everything                                  |
 | `PICKUP_CODE_SECRET`        | Codes of open orders change, and phone numbers that already have an account are not recognised any more. Only if you must |
 
@@ -130,7 +132,7 @@ delete from app_private.account_locks where user_id = (select id from auth.users
 
 **Something important was deleted or changed.** Supabase, Database, Backups: put back the copy of the day before (Pro only). Orders since
 then are lost in the app but not at Paystack: compare them under Payments and refunds. For copies of every minute there is Point-in-Time
-Recovery, about $100 a month. On the free plan make a copy yourself: `pnpm exec supabase db dump --linked --data-only -f copy.sql`. It
+Recovery, about $100 a month. On the free plan make a copy yourself: let your own address in for a moment (Project Settings, Database, Network Restrictions), run `pnpm exec supabase db dump --linked --data-only -f copy.sql`, and shut the port again with `online-db.mjs settings`. The copy
 holds everybody's data, so keep it locked away and never in the repository. `scripts/db-restore-drill.sh` tries a copy and a restore on
 your own computer.
 

@@ -4,11 +4,12 @@ import {
   accept,
   callFails,
   callJson,
+  collect,
+  customerCode,
   deliveryOrder,
   isoTx,
   mkRider,
   orderStatus,
-  proofBegin,
   rider,
 } from './rider-helpers'
 
@@ -30,13 +31,7 @@ describe('rider taps "I have arrived"', () => {
           .message,
       ).toMatch(/invalid_transition/)
 
-      const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-        a.assignment_id,
-      ])) as { token: string }
-      await callJson(c, AAL2(y.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-        y.order,
-        t.token,
-      ])
+      await collect(c, y.owner, r.id, y.order)
       await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
 
       // another rider, and the customer, cannot mark it
@@ -51,10 +46,9 @@ describe('rider taps "I have arrived"', () => {
         (await callFails(c, AAL2(y.cust), `select public.rider_tap_arrived($1)`, [a.assignment_id]))
           .message,
       ).toBeTruthy()
-      // and the recipient still cannot start the proof
+      // and the customer still cannot open their code for the handover
       expect(
-        (await callFails(c, AAL2(y.cust), `select public.delivery_proof_begin($1)`, [y.order]))
-          .message,
+        (await callFails(c, AAL2(y.cust), `select public.customer_qr_open($1)`, [y.order])).message,
       ).toMatch(/invalid_transition/)
 
       // the rider taps: arrival is recorded as a tap, the order moves, the hand-over can begin
@@ -71,7 +65,7 @@ describe('rider taps "I have arrived"', () => {
       ).rows[0]
       expect(row.arrival_source).toBe('rider_tap')
       expect(row.arrival_detected_at).not.toBeNull()
-      await proofBegin(c, AAL2(y.cust), y.order)
+      await customerCode(c, y.cust, y.order)
 
       // a second tap changes nothing
       const again = (await callJson(c, rider(r.id), `select public.rider_tap_arrived($1) r`, [

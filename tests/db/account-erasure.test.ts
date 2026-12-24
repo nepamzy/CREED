@@ -13,15 +13,7 @@ import {
   withTx,
 } from './helpers'
 import { staff } from './refund-helpers'
-import {
-  callFails,
-  callJson,
-  completeDelivery,
-  journeyToArrival,
-  mkRider,
-  mkShop,
-  proofBegin,
-} from './rider-helpers'
+import { callFails, callJson, signAtDoor, journeyToArrival, mkRider, mkShop } from './rider-helpers'
 import { paidOrder } from './refund-helpers'
 
 afterAll(async () => {
@@ -206,8 +198,7 @@ describe('account erasure: what a person leaves behind', () => {
     await withTx(async (c) => {
       const admin = await staff(c, 'platform_admin')
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token)
+      await signAtDoor(c, x.r.id, x.order)
       await c.query(
         `insert into public.profile_details (user_id, full_name, phone_cipher, birthday) values ($1,'Ada Obi',$2,'1999-04-02')
          on conflict (user_id) do update set full_name = excluded.full_name, phone_cipher = excluded.phone_cipher, birthday = excluded.birthday`,
@@ -261,8 +252,7 @@ describe('account erasure: what a person leaves behind', () => {
       const admin = await staff(c, 'platform_admin')
       const shop = await mkShop(c)
       const x = await journeyToArrival(c, { shop })
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token)
+      await signAtDoor(c, x.r.id, x.order)
       await callJson(
         c,
         AAL2(x.r.id),

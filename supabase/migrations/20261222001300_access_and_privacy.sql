@@ -9,7 +9,7 @@ do $$
 declare r record; v text; w text;
 begin
   for r in select unnest(array['public.checkout_summary(uuid)', 'public.customer_pickup_map(uuid)', 'public.order_destination(uuid)',
-      'public.order_payment_view(uuid)', 'public.report_window_end(uuid)', 'public.rider_customer_contact(uuid)']) as fn
+      'public.order_payment_view(uuid)', 'public.rider_customer_contact(uuid)']) as fn
   loop
     v := pg_get_functiondef(r.fn::regprocedure);
     w := regexp_replace(v, '(if v_actor is null then raise exception ''authentication required'' using errcode = ''28000''; end if;)',

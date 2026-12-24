@@ -199,7 +199,7 @@ describe('I1: at most five active deliveries per rider', () => {
     await dropIndex('delivery_assignments_rider_slot_uq')
     await barrierAt('after_capacity_check')
     await race(8, () => f.orders.map((o) => attempt(f.riders[0]!, o)))
-    expect(await activeFor(f.riders[0]!)).toBeGreaterThan(5)
+    expect(await activeFor(f.riders[0]!)).toBe(8)
   })
 })
 

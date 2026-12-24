@@ -184,6 +184,13 @@
   --text-base: 1rem;
 }
 
+/* A box to type in. It stands in the layer below the utilities, so `w-24` or `pr-20` on one box always counts. */
+@layer components {
+  .field-box {
+    @apply block min-h-13 w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base text-ink placeholder:text-muted/80 aria-[invalid=true]:border-danger-700;
+  }
+}
+
 html {
   color-scheme: light;
   scroll-padding-top: 6rem;

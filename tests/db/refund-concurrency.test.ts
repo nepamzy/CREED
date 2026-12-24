@@ -8,9 +8,10 @@ import { paidOrder, paystackSays, sendBack, staff } from './refund-helpers'
  *   (R1) refunds together never exceed what the ledger shows as received;
  *   (R2) one form creates one refund;
  *   (R3) a refund is written down as paid once.
- * Layers for R1: the order-row lock (app_private.lock_order_row), the balance check inside the function, and the trigger
- * app_private.refunds_cap_guard (which takes its OWN order-row lock and re-checks the sum). Two tests remove them one at a
- * time behind a barrier (app_private.test_seam) and finally remove them all to show that the test notices.
+ * Layers for R1: the order-row lock (app_private.lock_order_row), the balance check inside the function, the trigger
+ * app_private.refunds_cap_guard (which takes its OWN order-row lock and re-checks the sum), and the look at the payment the
+ * money goes back to. Two tests remove them one at a time behind a barrier (app_private.test_seam) and finally remove them
+ * all to show that the test notices. The last barrier stands behind the last look, so nobody can see what another one did.
  */
 afterAll(async () => {
   await pool.end()
@@ -77,10 +78,10 @@ async function dropCapTrigger() {
   saved.push(def)
   await pool.query(`drop trigger refunds_cap on public.refunds`)
 }
-async function barrier() {
+async function barrierAt(name: 'refund_after_balance_check' | 'refund_after_payment_check') {
   saved.push(await funcDef('app_private.test_seam(text)'))
   await pool.query(
-    `create or replace function app_private.test_seam(p_name text) returns void language plpgsql security definer set search_path='' as $$ begin if p_name = 'refund_after_balance_check' then perform pg_advisory_lock_shared(${KEY}); perform pg_advisory_unlock_shared(${KEY}); end if; end $$`,
+    `create or replace function app_private.test_seam(p_name text) returns void language plpgsql security definer set search_path='' as $$ begin if p_name = '${name}' then perform pg_advisory_lock_shared(${KEY}); perform pg_advisory_unlock_shared(${KEY}); end if; end $$`,
   )
 }
 async function restoreAll() {
@@ -121,7 +122,7 @@ afterEach(async () => {
 /** 1500 naira out of an order of 3000, sent by one person of the money team. */
 const half = (f: { order: string }, fin: string) =>
   settle(tx((c) => sendBack(c, fin, f.order, { amount: 150000 })))
-/** Everything that is left. This way has the pause between the balance check and the insert (app_private.test_seam). */
+/** Everything that is left. */
 const everything = (f: { order: string }, fin: string) =>
   settle(tx((c) => sendBack(c, fin, f.order)))
 
@@ -148,7 +149,7 @@ describe('R1: cumulative refunds never exceed what was received', () => {
   it('CONTROL REMOVAL 1: without the order lock, the trigger (its own lock + re-check) still holds the cap', async () => {
     const f = await fixture(6)
     await removeOrderLock()
-    await barrier()
+    await barrierAt('refund_after_balance_check')
     const results = await race(6, () => f.fins.map((fin) => everything(f, fin)))
     expect(results.filter((r) => r.ok)).toHaveLength(1)
     expect(await total(f.order)).toBe(f.received)
@@ -158,10 +159,10 @@ describe('R1: cumulative refunds never exceed what was received', () => {
     const f = await fixture(6)
     await removeOrderLock()
     await dropCapTrigger()
-    await barrier()
+    await barrierAt('refund_after_payment_check')
     const results = await race(6, () => f.fins.map((fin) => everything(f, fin)))
-    expect(results.filter((r) => r.ok).length).toBeGreaterThan(1)
-    expect(await total(f.order)).toBeGreaterThan(f.received)
+    expect(results.filter((r) => r.ok)).toHaveLength(6)
+    expect(await total(f.order)).toBe(6 * f.received)
   })
 
   it('everything is restored after the mutations', async () => {

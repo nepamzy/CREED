@@ -59,7 +59,7 @@ export function AreaList({
   return (
     <div>
       <div className="sticky top-0 z-10 bg-card pb-3">
-        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-surface px-4 focus-within:outline focus-within:outline-3 focus-within:outline-brand-600">
+        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-surface px-4 focus-within:outline-3 focus-within:outline-brand-600">
           <Icon name="search" size={20} className="shrink-0 text-muted" />
           <span className="sr-only">Find your area</span>
           <input
@@ -147,9 +147,9 @@ export function AreaPicker({
         aria-haspopup="dialog"
         aria-label={current ? `Your area: ${name}. Change it` : 'Choose your area'}
         className={cn(
-          'touch-target inline-flex min-w-0 items-center font-semibold',
-          look === 'chip' && 'gap-1 text-[0.92rem]',
-          look === 'link' && 'text-brand-700 underline underline-offset-4',
+          'touch-target inline-flex min-w-0 items-center',
+          look === 'chip' && 'gap-1 text-[0.92rem] font-semibold',
+          look === 'link' && 'font-semibold text-brand-700 underline underline-offset-4',
           look === 'button' &&
             'justify-center rounded-[var(--radius-control)] bg-brand-700 px-5 font-bold text-white hover:bg-brand-800',
           className,

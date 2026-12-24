@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { authenticatorCode, expect, one, order, person, q, shop, staff, test } from './kit'
+import { authenticatorCode, expect, one, order, person, q, said, shop, staff, test } from './kit'
 
 /** Makes the authenticator code of this browser so many minutes old, the way it gets old by itself. */
 async function codeFromBefore(p: Page, who: { id: string }, minutes: number) {
@@ -66,6 +66,15 @@ test('money of a shop is held back on its page, and set free with a fresh code',
   // it goes on by itself where it stopped
   await expect.poll(held).toBe(0)
   await expect(row).toHaveCount(0)
+})
+
+test('the guard looks when it is asked, and shows its twelve answers', async ({ open }) => {
+  const p = await open(await staff('platform_admin'), { desk: true, start: '/admin/security' })
+  await p.getByRole('button', { name: 'Look now' }).click()
+  await expect(said(p)).toContainText('The guard has looked at everything.')
+  await expect(p.getByText('No table is open to strangers.')).toBeVisible()
+  const fresh = `select count(*)::int n from app_private.guard_checks where at > now() - interval '1 minute'`
+  expect((await one(fresh)).n).toBe(12)
 })
 
 test('a code from the morning does not open the office any more', async ({ open }) => {

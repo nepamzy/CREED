@@ -9,8 +9,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 /**
- * The one scheduled entry point (hosting cron calls it every day): expires unpaid orders, deletes old GPS history, sends any
- * waiting notifications, sends money back that is due and lets the guard check the house. Each step is independent and safe to repeat.
+ * The one scheduled entry point (hosting cron calls it every day): expires unpaid orders, deletes old GPS history, sends money back that is
+ * due, lets the guard check the house and sends the messages that wait. Each step is independent and safe to repeat.
  */
 async function run(req: Request) {
   if (!jobAuthorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
@@ -46,7 +46,6 @@ async function run(req: Request) {
       if (error) throw new Error(error.code)
       return data
     })
-  await step('dispatch-notifications', () => drainNotifications(40))
   await step('settle-refunds', async () => {
     // timers that normally run every minute inside the database: run once a day here as a fallback
     const ready = await sb.rpc('auto_ready_run')
@@ -54,6 +53,8 @@ async function run(req: Request) {
     const refunds = await settleAutoRefunds(20)
     return { ready: ready.data ?? 0, declined: declined.data ?? 0, ...refunds }
   })
+  // last, because it may take most of the minute, and because everything above writes messages
+  await step('dispatch-notifications', () => drainNotifications(30))
   return NextResponse.json({ ok: true, report })
 }
 

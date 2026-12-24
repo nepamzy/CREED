@@ -148,7 +148,7 @@ language plpgsql security definer set search_path to '' as $$
 declare r record; v_admin boolean;
 begin
   for r in select a.actor_id, count(distinct a.entity_id) as n from public.audit_events a where a.occurred_at > now() - interval '1 hour' and a.actor_id is not null
-              and a.action in ('admin.user_viewed', 'order.viewed_by_staff', 'case.bundle_viewed', 'tracking.staff_viewed', 'delivery_proof.viewed_by_staff')
+              and a.action in ('admin.user_viewed', 'order.viewed_by_staff', 'case.bundle_viewed', 'delivery_proof.viewed_by_staff')
             group by a.actor_id having count(distinct a.entity_id) >= 80
   loop
     v_admin := exists (select 1 from public.role_assignments x where x.user_id = r.actor_id and x.role = 'platform_admin' and x.status = 'active');
@@ -246,7 +246,7 @@ begin
   begin execute 'select max(m.version) from supabase_migrations.schema_migrations m' into v_version; exception when others then v_version := null; end;
   select * into s from app_private.guard_state;
   if s.rules is null or s.rules_version is distinct from v_version then
-    update app_private.guard_state set rules = v_print, rules_version = v_version;
+    update app_private.guard_state set rules = v_print, rules_version = v_version where only_one;
     perform app_private.guard_settle('rules_changed', 'database', 'A new version of Creed was installed.');
   elsif s.rules <> v_print then
     perform app_private.guard_report('rules_changed', 'danger', 'database', 'Somebody changed the rules of the database',
@@ -273,7 +273,7 @@ begin
   end loop;
   -- money of an order that was stopped or paid back is nobody's to hold any more
   update app_private.money_holds h set lifted_at = now() from public.orders o where o.id = h.order_id and h.lifted_at is null and o.status in ('CANCELLED', 'REFUNDED');
-  update app_private.guard_state set watched_at = v_now;
+  update app_private.guard_state set watched_at = v_now where only_one;
 end $$;
 
 -- ---------------------------------------------------------------- the check at night, and whenever the owner asks
@@ -469,7 +469,7 @@ language plpgsql security definer set search_path to '' as $$
 declare v_actor uuid := app_private.require_staff(array['platform_admin']::public.app_role[]);
 begin
   perform app_private.require_fresh_code();
-  update app_private.guard_state set rules = app_private.rules_print();
+  update app_private.guard_state set rules = app_private.rules_print() where only_one;
   update app_private.guard_incidents set status = 'handled', handled_by = v_actor, handled_at = now(), note = 'The change was ours.' where kind = 'rules_changed' and status = 'open';
   perform app_private.audit_write(v_actor, 'guard.rules_accepted', 'security', null, '{}'::jsonb);
   perform app_private.guard_note('rules', 7, true, 'The rules of the database are as they were installed.', '');

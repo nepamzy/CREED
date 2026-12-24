@@ -88,6 +88,9 @@ test('a lost phone: sign out everywhere else, and it is outside at once', async 
   await mine.getByRole('button', { name: 'Sign them out' }).click()
   await expect(list).toHaveCount(1)
   await expect(list.first()).toContainText('This one')
+  // a tap on the page that is still open there leads to the door, not to an error
+  await lost.getByRole('link', { name: 'My addresses' }).click()
+  await expect(lost).toHaveURL(/\/login/)
   await lost.goto('/account')
   await expect(lost).toHaveURL(/\/login/)
   await mine.goto('/account')

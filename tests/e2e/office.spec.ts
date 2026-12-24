@@ -14,19 +14,12 @@ import {
   shop,
   staff,
   statusOf,
+  sure,
   tag,
   test,
   type Person,
 } from './kit'
 
-/** Press, say why in the window that opens, and press the button there. */
-async function sure(p: Page, open: string, yes: string, why?: string) {
-  await p.getByRole('button', { name: open, exact: true }).first().click()
-  const box = p.locator('dialog[open]')
-  if (why) await box.getByRole('textbox').fill(why)
-  await box.getByRole('button', { name: yes, exact: true }).click()
-  await expect(box).toHaveCount(0)
-}
 /** The actions on a staff page wait behind a line that says what they are for. */
 const unfold = (p: Page, title: string) =>
   p.locator('summary').filter({ hasText: title }).first().click()

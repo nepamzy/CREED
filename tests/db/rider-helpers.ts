@@ -191,6 +191,18 @@ export const postFix = (
     f.accuracy ?? 10,
   ]) as Promise<{ accepted: boolean; reason?: string; arrivals_detected?: number }>
 
+/** The shop shows a code and the rider scans it: from here on the rider carries the parcel. */
+export async function collect(c: PoolClient, owner: string, rid: string, order: string) {
+  const { token } = await callJson(
+    c,
+    AAL2(owner),
+    `select public.vendor_issue_pickup_token($1) r`,
+    [order],
+  )
+  const r = await callJson(c, rider(rid), `select public.rider_confirm_pickup($1) r`, [token])
+  if (!r.ok) throw new Error(`the rider did not get the parcel: ${r.reason}`)
+}
+
 /** A paid delivery order carried all the way to ARRIVAL_DETECTED through the real server paths. */
 export async function journeyToArrival(
   c: PoolClient,
@@ -199,41 +211,48 @@ export async function journeyToArrival(
   const x = await deliveryOrder(c, { shop: o.shop })
   const r = o.rider ?? (await mkRider(c))
   const a = await accept(c, r.id, x.order)
-  const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-    a.assignment_id,
-  ])) as { token: string }
-  await callJson(c, AAL2(x.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-    x.order,
-    t.token,
-  ])
+  await collect(c, x.owner, r.id, x.order)
   await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
   const fix = await postFix(c, r.id, INSIDE)
   if (!fix.accepted || fix.arrivals_detected !== 1) throw new Error('arrival was not detected')
   return { ...x, r, a }
 }
 
-export const proofBegin = (c: PoolClient, who: Principal, order: string) =>
-  callJson(c, who, `select public.delivery_proof_begin($1) r`, [order]) as Promise<{
-    token: string
-    expires_at: string
-  }>
+// ---- the three ways to finish at the door ------------------------------------------------------------------------------
+type Finished = Promise<{ ok: boolean; reason?: string }>
+type Code = Promise<{ token: string; expires_at: string }>
 
-export const completeDelivery = (
+export const SIGN = `select public.rider_delivery_complete($1,$2,$3,$4,$5) r`
+/** The customer and the rider sign on the rider's phone. The app compares the signatures and then calls this with the server's key. */
+export const signAtDoor = (
   c: PoolClient,
-  who: Principal,
+  rid: string,
   order: string,
-  token: string,
-  sig: Buffer | null = PNG(),
-  name = 'Ada Test',
-  method = 'drawn',
-) =>
-  callJson(c, who, `select public.complete_delivery($1,$2,$3,$4,$5) r`, [
-    order,
-    token,
-    name,
-    sig,
-    method,
-  ]) as Promise<{ ok: boolean; reason?: string; attempts_left?: number }>
+  o: { name?: string; customer?: Buffer | null; rider?: Buffer | null } = {},
+): Finished =>
+  svc(
+    c,
+    async () =>
+      (
+        await c.query(SIGN, [
+          rid,
+          order,
+          o.name ?? 'Ada Test',
+          o.customer === undefined ? PNG() : o.customer,
+          o.rider === undefined ? PNG(700) : o.rider,
+        ])
+      ).rows[0].r,
+  )
+/** The customer shows a code and the rider scans it. */
+export const customerCode = (c: PoolClient, cust: string, order: string) =>
+  callJson(c, AAL2(cust), `select public.customer_qr_open($1) r`, [order]) as Code
+export const riderScans = (c: PoolClient, rid: string, order: string, token: string) =>
+  callJson(c, rider(rid), `select public.rider_qr_scan($1,$2) r`, [order, token]) as Finished
+/** The rider shows a code and the customer scans it. */
+export const riderCode = (c: PoolClient, rid: string, order: string) =>
+  callJson(c, rider(rid), `select public.rider_qr_open($1) r`, [order]) as Code
+export const customerScans = (c: PoolClient, cust: string, order: string, token: string) =>
+  callJson(c, AAL2(cust), `select public.customer_qr_confirm($1,$2) r`, [order, token]) as Finished
 
 export const TEST_PICKUP_SECRET = 'test-only-pickup-secret-0123456789abcdef'
 

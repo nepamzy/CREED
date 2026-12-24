@@ -65,7 +65,6 @@ describe('strangers', () => {
             if (!reached.has(f.name) && (await attempt(AAL2(id), sqlFor(f), params)).ok)
               reached.add(f.name)
       expect(functions.map((f) => f.name).filter((n) => !reached.has(n))).toEqual([
-        'complete_delivery', // needs the code of a proof that has begun: delivery.test.ts
         'vendor_assign_rider', // needs a shop with its own riders: shop-riders.test.ts
       ])
     })
@@ -269,7 +268,6 @@ describe('the people around an order', () => {
             "phone of the rider",
             "phone of the shop",
             "phone somebody signs in from",
-            "place of the rider",
             "plate of the rider",
             "problem a rider reported",
             "reason a shop said no",
@@ -311,7 +309,6 @@ describe('the people around an order', () => {
             "phone of an applicant",
             "phone of the rider",
             "phone of the shop",
-            "place of the rider",
             "plate of the rider",
             "problem a rider reported",
             "reason a shop said no",

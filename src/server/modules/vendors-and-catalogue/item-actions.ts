@@ -138,7 +138,7 @@ export async function setDealAction(_p: ActionState, fd: FormData): Promise<Acti
       deal_too_small: 'dealPrice',
     })
   shopChanged(me.shop, id)
-  return done('The deal is on. It shows on the deals page now.')
+  return done('The deal is on. It shows on the deals page within a minute.')
 }
 
 export async function endDealAction(_p: ActionState, fd: FormData): Promise<ActionState> {

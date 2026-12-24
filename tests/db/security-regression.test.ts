@@ -162,7 +162,6 @@ describe('catalogue-wide authorisation regression', () => {
           "product_cards",
           "pulse",
           "referral_check",
-          "report_window_end",
           "rider_customer_contact",
           "search_suggest",
           "set_offers_preference",

@@ -100,7 +100,7 @@ export function SearchBox({
         box.current?.querySelector('input')?.blur()
       }}
     >
-      <div className="flex h-[3.25rem] items-center gap-2.5 rounded-2xl bg-field pl-4 pr-1.5 focus-within:outline focus-within:outline-3 focus-within:outline-brand-600">
+      <div className="flex h-[3.25rem] items-center gap-2.5 rounded-2xl bg-field pl-4 pr-1.5 focus-within:outline-3 focus-within:outline-brand-600">
         <Icon name="search" size={22} strokeWidth={2.1} className="shrink-0 text-muted" />
         <input
           name="q"

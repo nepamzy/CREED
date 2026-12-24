@@ -1,6 +1,7 @@
 import { createCipheriv, createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import {
   devices,
@@ -220,18 +221,19 @@ export async function shop(
 }
 
 /** A rider Creed has accepted. */
-export async function rider(name = 'Musa Danjuma') {
+export async function rider(name = 'Musa Danjuma', o: { terms?: boolean } = {}) {
   const p = await person(name, { role: 'rider' })
   await q(
     `insert into public.rider_profiles (user_id, status, full_name, contact_phone, in_pool, vehicle_type, plate, area_id)
      values ($1,'approved',$2,'+2348031112233',true,'motorcycle','KAD 12 AB',$3)`,
     [p.id, name, await areaId('city-centre')],
   )
-  await q(
-    `insert into public.rider_terms_acknowledgements (user_id, version)
+  if (o.terms !== false)
+    await q(
+      `insert into public.rider_terms_acknowledgements (user_id, version)
      select $1, value #>> '{}' from public.platform_settings where key='rider_terms_current_version'`,
-    [p.id],
-  )
+      [p.id],
+    )
   return p
 }
 
@@ -284,8 +286,8 @@ export async function toTheDoor(o: { id: string }, s: Shop, carrier: Person) {
   await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
   await as(carrier, 'rider_go_active()')
   const a = await as(carrier, 'rider_accept_order($1)', o.id)
-  const t = await as(carrier, 'rider_issue_handover_token($1)', a.assignment_id)
-  await as(s.owner, 'vendor_confirm_rider_pickup($1,$2)', o.id, t.token)
+  const { token } = await as(s.owner, 'vendor_issue_pickup_token($1)', o.id)
+  await as(carrier, 'rider_confirm_pickup($1)', token)
   await as(carrier, 'rider_start_route($1)', a.assignment_id)
   await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
 }
@@ -323,8 +325,8 @@ async function theirOwn(context: BrowserContext, baseURL: string, who: Person) {
     [who.id, createHash('sha256').update(value).digest('hex')],
   )
 }
-/** A film of a QR code. Chromium plays it in place of a real camera. */
-function film(text: string, path: string) {
+/** A film of a QR code. Chromium plays it in place of a real camera, and only when its path is plain letters. */
+function film(text: string, folder: string) {
   const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' })
   const side = 480
   const cell = Math.floor((side - 80) / modules.size)
@@ -335,7 +337,7 @@ function film(text: string, path: string) {
       if (modules.get(Math.floor(y / cell), Math.floor(x / cell)))
         light[(y + edge) * side + x + edge] = 16
   const frame = Buffer.concat([Buffer.from('FRAME\n'), light, Buffer.alloc((side * side) / 2, 128)])
-  mkdirSync(dirname(path), { recursive: true })
+  const path = join(folder, 'film.y4m')
   writeFileSync(
     path,
     Buffer.concat([
@@ -355,20 +357,23 @@ export const test = base.extend<{
   open: async ({ browser, playwright }, run, info) => {
     const contexts: BrowserContext[] = []
     const own: Browser[] = []
+    const films: string[] = []
     const pages: [string, Page][] = []
     const errors: string[] = []
     await run(async (who = null, look = {}) => {
-      if (look.camera)
+      if (look.camera) {
+        films.push(mkdtempSync(join(tmpdir(), 'creed-film-')))
         own.push(
           await playwright.chromium.launch({
             ...info.project.use.launchOptions,
             args: [
               '--use-fake-ui-for-media-stream',
               '--use-fake-device-for-media-stream',
-              `--use-file-for-fake-video-capture=${film(look.camera, info.outputPath('film.y4m'))}`,
+              `--use-file-for-fake-video-capture=${film(look.camera, films.at(-1)!)}`,
             ],
           }),
         )
+      }
       const context = await (look.camera ? own.at(-1)! : browser).newContext({
         baseURL: info.project.use.baseURL,
         ...(look.desk
@@ -410,6 +415,7 @@ export const test = base.extend<{
       }
     await Promise.all(contexts.map((c) => c.close()))
     await Promise.all(own.map((b) => b.close()))
+    for (const f of films) rmSync(f, { recursive: true, force: true })
     expect(errors, 'errors in the browser').toEqual([])
   },
 })
@@ -519,6 +525,22 @@ export async function confirmWith(page: Page, code: string) {
   const go = page.getByRole('button', { name: 'Confirm and continue' })
   if (await go.isEnabled().catch(() => false)) await go.click().catch(() => {})
   await page.waitForURL((u) => u.href !== from)
+}
+
+/** Presses a button, says why in the window that opens, and presses the button there. */
+export async function sure(p: Page | Locator, open: string, yes: string, why?: string) {
+  await p.getByRole('button', { name: open, exact: true }).first().click()
+  const box = ('page' in p ? p.page() : p).locator('dialog[open]')
+  if (why) await box.getByRole('textbox').fill(why)
+  await box.getByRole('button', { name: yes, exact: true }).click()
+  await expect(box).toHaveCount(0)
+}
+/** Opens one line of a settings page (`<details id>`) and gives it back. */
+export async function part(p: Page, id: string) {
+  const row = p.locator(`details#${id}`)
+  await row.locator('summary').first().click()
+  await expect(row).toHaveAttribute('open')
+  return row
 }
 
 /** What the little note at the bottom of the screen says. */

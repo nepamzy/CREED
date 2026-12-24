@@ -20,6 +20,22 @@ describe('schema hygiene (asserted from the catalog)', () => {
       ).toBe(true)
     }
   })
+  it('no function changes or empties a whole table at once: through the API the database refuses that', async () => {
+    const r = await pool.query(`
+      select n.nspname || '.' || p.proname as fn, p.prosrc as src
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+      where n.nspname in ('public','app_private','creed_door') and l.lanname in ('sql','plpgsql')`)
+    const whole: string[] = []
+    for (const { fn, src } of r.rows) {
+      const text = (src as string).replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''")
+      for (const command of text.toLowerCase().split(';'))
+        for (const m of command.matchAll(
+          /(?<!do )\b(update\s+(only\s+)?[\w.]+(\s+(as\s+)?\w+)?\s+set\b|delete\s+from\s+[\w.]+)/g,
+        ))
+          if (!/\bwhere\b/.test(command.slice(m.index))) whole.push(`${fn}: ${m[0]}`)
+    }
+    expect(whole).toEqual([])
+  })
   // The ONLY functions anonymous visitors may execute: the shop window (approved shops, active items, no personal data).
   // Adding to this list needs a conscious review; security-regression.test.ts says why each one is there.
   const ANON_ALLOWLIST = [

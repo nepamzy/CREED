@@ -155,14 +155,14 @@ export default async function ProductPageView({ params, searchParams }: Props) {
                   url={url}
                   title={p.name}
                   text={`${p.name} on Creed`}
-                  className="bg-surface"
+                  className="bg-surface!"
                 />
                 <HeartButton
                   product={p.id}
                   name={p.name}
                   saved={saved.has(p.id)}
                   big
-                  className="relative bg-surface"
+                  className="relative bg-surface!"
                 />
               </div>
             </div>

@@ -65,6 +65,7 @@ Some of these companies keep data outside Nigeria. We use them only under contra
 | Phones and computers you used     | Until you sign them out, at most 400 days after the last use |
 | Security records                  | 8 days. A case that had to be looked at: 180 days            |
 | Reports and returns               | As long as the order they belong to                          |
+| Messages in your list (the bell)  | 180 days                                                     |
 | Messages through the contact page | [two years]                                                  |
 
 ## 6. How we protect it

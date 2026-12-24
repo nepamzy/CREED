@@ -207,7 +207,7 @@ export default async function HomePage() {
               <p className="mb-5 mt-2 text-muted">
                 Choose your own hours. You see what each delivery pays before you accept it.
               </p>
-              <ButtonLink href="/ride" className="mt-auto bg-leaf-600 hover:bg-leaf-700">
+              <ButtonLink href="/ride" className="mt-auto bg-leaf-600! hover:bg-leaf-700!">
                 Become a rider
               </ButtonLink>
             </div>

@@ -207,7 +207,7 @@ export function FactorList({
       <ul className="space-y-2">
         {factors.map((f) => (
           <li key={f.id}>
-            <Card className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3">
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-3! sm:p-3!">
               <div>
                 <p className="font-semibold">{f.name}</p>
                 <p className="text-sm text-muted">Added {lagosDate(f.createdAt)}</p>

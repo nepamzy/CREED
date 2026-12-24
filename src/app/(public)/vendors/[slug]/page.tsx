@@ -188,11 +188,15 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             </li>
           )}
           <li className="flex items-center gap-2.5">
-            <Icon name={shop.door ? 'pen' : 'clock'} size={22} className="shrink-0 text-leaf-600" />
-            {shop.door
-              ? 'You can pay when it arrives'
-              : `Ready in about ${shop.prep_minutes} minutes`}
+            <Icon name="clock" size={22} className="shrink-0 text-leaf-600" />
+            Ready in about {shop.prep_minutes} minutes
           </li>
+          {shop.door && (
+            <li className="flex items-center gap-2.5">
+              <Icon name="pen" size={22} className="shrink-0 text-leaf-600" />
+              You can pay when it arrives
+            </li>
+          )}
         </ul>
 
         {(shop.away || (shop.food && !shop.open_now)) && (

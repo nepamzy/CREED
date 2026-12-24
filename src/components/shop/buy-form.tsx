@@ -150,7 +150,7 @@ export function BuyForm({
                 size="lg"
                 onClick={add}
                 aria-disabled={busy}
-                className="min-w-0 flex-1 px-3"
+                className="min-w-0 flex-1 px-3!"
               >
                 <span className="truncate">
                   {busy ? 'Adding…' : 'Add to cart'}

@@ -333,7 +333,7 @@ do $$ declare d text; begin
   d := replace(d, 'then greatest((o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo) - app_private.round_bps(o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo, v_bps), 0)',
                   'then least(coalesce(o.vendor_due_kobo, 0), o.total_kobo)');
   d := replace(d, 'v_split boolean; v_bps bigint; v_shares jsonb;', 'v_split boolean; v_shares jsonb;');
-  d := replace(d, '  v_bps := app_private.setting_int(''vendor_commission_bps'', 450);
+  d := replace(d, '  v_bps := app_private.setting_int(''vendor_commission_bps'', 500);
 ', '');
   d := replace(d, '  -- When "pay each shop through its own Paystack sub-account" is on, each order that has a shop sub-account carries the shop''s
   -- share: the product value after any discount, less Creed''s commission (the same sum the settlement uses).

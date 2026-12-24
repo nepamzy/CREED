@@ -31,6 +31,7 @@ import { safePushText } from '@/lib/push-text'
  *  - A channel that is not configured, a person who opted out of e-mail, or an unconfirmed address is "skipped", never an error.
  *  - A transient failure leaves the channel pending (retried by a later claim, three attempts in all), then marks it failed.
  *  - If neither channel is configured nothing is claimed, so notifications are delivered once configuration is added.
+ *  - Many people are served at once, so news for thousands of followers takes a minute or two. What is meant for one person goes out in order.
  *  - Never throws to its caller. Never logs addresses, keys or message text.
  */
 export type Claimed = {
@@ -73,21 +74,38 @@ export type DrainResult = {
 }
 
 const MAX_ATTEMPTS = 3
+/** As many as the database hands out in one go. */
+const AT_ONCE = 50
 
+/** Sends what waits until nothing waits any more, or the time is up. */
 export async function drainNotifications(
-  limit = 20,
+  seconds: number,
   deps: Deps = defaultDeps(),
 ): Promise<DrainResult> {
   const out: DrainResult = { disabled: false, claimed: 0, emailed: 0, pushed: 0, failed: 0 }
+  const end = Date.now() + seconds * 1000
   try {
     if (!deps.mail && !deps.push) return { ...out, disabled: true }
-    const items = await deps.claim(limit)
-    out.claimed = items.length
-    if (items.length === 0) return out
-    const userIds = [...new Set(items.map((n) => n.user_id))]
-    const optOut = deps.mail ? await deps.emailOptOuts(userIds) : new Set<string>()
-    const subs = deps.push ? await deps.subscriptions(userIds) : new Map<string, StoredSub[]>()
-    for (const n of items) {
+    for (;;) {
+      const items = await deps.claim(AT_ONCE)
+      out.claimed += items.length
+      if (items.length > 0) await send(items, deps, out)
+      if (items.length < AT_ONCE || Date.now() >= end) break
+    }
+  } catch (e) {
+    logger.warn('notification delivery run failed', { err: e instanceof Error ? e.name : 'error' })
+  }
+  return out
+}
+
+async function send(items: Claimed[], deps: Deps, out: DrainResult): Promise<void> {
+  const userIds = [...new Set(items.map((n) => n.user_id))]
+  const [optOut, subs] = await Promise.all([
+    deps.mail ? deps.emailOptOuts(userIds) : new Set<string>(),
+    deps.push ? deps.subscriptions(userIds) : new Map<string, StoredSub[]>(),
+  ])
+  const forOne = async (userId: string) => {
+    for (const n of items.filter((x) => x.user_id === userId)) {
       let email = n.email_status
       let pushStatus = n.push_status
       let err: string | null = null
@@ -142,10 +160,11 @@ export async function drainNotifications(
       if (email === 'failed' || pushStatus === 'failed') out.failed++
       await deps.report(n.id, { email_status: email, push_status: pushStatus, last_error: err })
     }
-  } catch (e) {
-    logger.warn('notification delivery run failed', { err: e instanceof Error ? e.name : 'error' })
   }
-  return out
+  // trouble with one person's messages stops nobody else's: theirs are taken up again after ten minutes
+  const done = await Promise.allSettled(userIds.map(forOne))
+  const bad = done.filter((d) => d.status === 'rejected').length
+  if (bad > 0) logger.warn('some messages were not sent', { people: bad })
 }
 
 export function defaultDeps(): Deps {
@@ -202,27 +221,28 @@ export function defaultDeps(): Deps {
   }
 }
 
-/** Runs a small delivery pass right after the response, so people are notified within seconds of an action. */
+/**
+ * Sends right after the response, so people hear of something within seconds. Two starts in five seconds are enough for the whole town;
+ * whoever comes too late for them leaves it to one more start when the five seconds are over, so that nothing lies until the next timer.
+ */
 export function kickDispatch(): void {
   if (!mailConfig() && !pushConfig()) return
-  const run = async () => {
+  afterSafely(async () => {
     try {
-      if (!(await rateLimit('dispatch:kick', 5, 2))) return
-      await drainNotifications(10)
+      if (!(await rateLimit('dispatch:kick', 5, 2))) {
+        if (!(await rateLimit('dispatch:late', 5, 1))) return
+        await new Promise((r) => setTimeout(r, 5000))
+      }
+      await drainNotifications(25)
     } catch {
       /* best effort */
     }
-  }
-  try {
-    after(run)
-  } catch {
-    void run()
-  }
+  })
 }
 
 /** Welcome e-mail, at most once per address per year. */
 export function notifyWelcome(email: string): void {
-  const run = async () => {
+  afterSafely(async () => {
     try {
       if (!mailConfig()) return
       if (!(await rateLimit(`welcome:${sha256Hex(email)}`, 31536000, 1))) return
@@ -230,12 +250,7 @@ export function notifyWelcome(email: string): void {
     } catch {
       /* best effort */
     }
-  }
-  try {
-    after(run)
-  } catch {
-    void run()
-  }
+  })
 }
 
 function afterSafely(run: () => Promise<void>): void {

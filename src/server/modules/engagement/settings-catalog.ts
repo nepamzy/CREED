@@ -239,18 +239,6 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
     help: 'After that it is deleted.',
     kind: n('hours', 1, 720),
   },
-  handover_token_ttl_minutes: {
-    group: 'map',
-    title: 'How long a pickup code works',
-    help: 'The code a rider or customer shows at the shop.',
-    kind: n('minutes', 5, 720),
-  },
-  delivery_proof_ttl_minutes: {
-    group: 'map',
-    title: 'How long the signing page stays open',
-    help: '',
-    kind: n('minutes', 5, 120),
-  },
 }
 export const EDITABLE_SETTINGS = Object.keys(SETTING_INFO)
 

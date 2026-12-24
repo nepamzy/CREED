@@ -60,7 +60,7 @@ function Choice({
   return (
     <label
       className={cn(
-        'flex min-h-16 cursor-pointer items-start gap-3 rounded-[1.1rem] px-4 py-3.5 has-focus-visible:outline has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
+        'flex min-h-16 cursor-pointer items-start gap-3 rounded-[1.1rem] px-4 py-3.5 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
         on ? 'bg-brand-50 inset-ring-2 inset-ring-brand-700' : 'inset-ring-[1.5px] inset-ring-line',
         disabled && 'cursor-not-allowed opacity-60',
       )}

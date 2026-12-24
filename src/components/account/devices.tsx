@@ -20,7 +20,7 @@ export function Devices({ rows }: { rows: MyDevice[] }) {
           {rows.map((d) => (
             <li key={d.first_at + d.name} className="flex items-center gap-3 py-3">
               <Icon
-                name={/Android|iPhone|iPad/.test(d.name) ? 'phone' : 'database'}
+                name={/Android|iPhone|iPad/.test(d.name) ? 'phone' : 'laptop'}
                 size={22}
                 className="shrink-0 text-brand-700"
               />

@@ -138,7 +138,7 @@ export default async function EditItem({
             confirmLabel="Remove it"
             danger
             variant="ghost"
-            className="text-danger-700"
+            className="text-danger-700!"
           />
         </aside>
       </div>

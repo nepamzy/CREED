@@ -145,7 +145,7 @@ export async function sendMessageAgainAction(_p: ActionState, fd: FormData): Pro
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('admin_retry_message', { p_message: id })
   if (error) return dbFailed(error, 'It could not be sent again.')
-  await drainNotifications(20)
+  await drainNotifications(10)
   refresh()
   return done('We tried it again. If it is still in the list, it did not work.')
 }

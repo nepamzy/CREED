@@ -32,9 +32,7 @@ end $$;
 
 -- Is there anything only the app can do? A message that nobody has sent yet, or money that has to go back.
 create function app_private.app_has_work() returns boolean language sql stable security definer set search_path to '' as $$
-  select exists (select 1 from public.notifications n
-                  where n.created_at between now() - interval '3 days' and now() - interval '20 seconds'
-                    and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id))
+  select exists (select 1 from public.notifications n where n.waiting and n.created_at between now() - interval '3 days' and now() - interval '20 seconds')
       or jsonb_array_length(public.refund_auto_missing(1)) > 0
       or (extract(minute from now()) < 2 and exists (select 1 from public.refunds r where r.source = 'auto' and r.status = 'processing'))
 $$;

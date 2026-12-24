@@ -441,7 +441,8 @@ export async function svc<T>(c: PoolClient, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } finally {
-    await c.query('reset role')
+    // after an error the transaction refuses everything; the error itself is what the test wants to see
+    await c.query('reset role').catch(() => undefined)
   }
 }
 

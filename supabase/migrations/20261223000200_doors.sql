@@ -356,8 +356,6 @@ insert into public.platform_settings (key, value, note) values
   ('bank_change_wait_hours', '48', 'Hours before Creed pays into a bank account that a shop or a rider has just changed.'),
   ('staff_refund_day_kobo', '50000000', 'The most one person of the team can send back to customers in a day, in kobo. 50000000 is 500,000 naira.');
 
-create index notifications_safety_idx on public.notifications (created_at) where kind = 'safety';
-
 -- ---------------------------------------------------------------- somebody new in a shop's team says yes first
 create table app_private.team_invites (
   id uuid primary key default gen_random_uuid(),

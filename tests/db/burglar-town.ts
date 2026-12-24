@@ -22,6 +22,7 @@ import {
   INSIDE,
   accept,
   callJson,
+  collect,
   mkRider,
   mkShop,
   postFix,
@@ -86,11 +87,16 @@ const SIGNATURE_TRACES = [
 
 const PHOTO = Buffer.concat([Buffer.from([255, 216, 255, 224]), Buffer.alloc(900, 7)])
 
+/** Six digits also stand in an id or a time now and then. There they are no code. */
+const alone = (word: string) => new RegExp(`(?<![0-9a-z.-])${word}(?![0-9a-z-])`, 'i')
+
 /** Which secrets a text gives away. */
 export function secretsIn(text: string): (Secret | 'signature')[] {
   const low = text.toLowerCase()
   const found: (Secret | 'signature')[] = (Object.keys(SECRETS) as Secret[]).filter((k) =>
-    low.includes(SECRETS[k].toLowerCase()),
+    /^\d{6}$/.test(SECRETS[k])
+      ? alone(SECRETS[k]).test(text)
+      : low.includes(SECRETS[k].toLowerCase()),
   )
   if (SIGNATURE_TRACES.some((t) => text.includes(t))) found.push('signature')
   return found
@@ -206,11 +212,7 @@ export async function town(c: PoolClient) {
     await act(o, 'accept', 'start_preparing', 'mark_ready')
     const a = (await accept(c, r.id, o)).assignment_id
     if (stage === 'taken') return { o, a }
-    const t = await callJson(c, AAL2(r.id), `select public.rider_issue_handover_token($1) r`, [a])
-    await callJson(c, AAL2(shop.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-      o,
-      t.token,
-    ])
+    await collect(c, shop.owner, r.id, o)
     if (stage === 'road')
       await callJson(c, AAL2(r.id), `select public.rider_start_route($1) r`, [a])
     return { o, a }

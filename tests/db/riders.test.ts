@@ -2,6 +2,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import {
   AAL1,
   AAL2,
+  PNG,
   PRIV_DENIED,
   as,
   createUser,
@@ -15,6 +16,7 @@ import {
   accept,
   callFails,
   callJson,
+  collect,
   currentTermsVersion,
   deliveryOrder,
   isoTx,
@@ -540,135 +542,129 @@ describe('accepting an order', () => {
   })
 })
 
-describe('vendor-to-rider handover token', () => {
-  async function assigned(c: Parameters<typeof orderStatus>[0]) {
+describe('the parcel goes from the shop to the rider', () => {
+  type C = Parameters<typeof orderStatus>[0]
+  async function assigned(c: C) {
     const o = await deliveryOrder(c)
     const r = await mkRider(c)
     const a = await accept(c, r.id, o.order)
     return { ...o, r, a }
   }
-  const issue = (c: Parameters<typeof orderStatus>[0], rid: string, a: string) =>
-    callJson(c, rider(rid), `select public.rider_issue_handover_token($1) r`, [a]) as Promise<{
+  const issue = (c: C, owner: string, order: string) =>
+    callJson(c, AAL2(owner), `select public.vendor_issue_pickup_token($1) r`, [order]) as Promise<{
       token: string
       expires_at: string
     }>
-  const confirm = (
-    c: Parameters<typeof orderStatus>[0],
-    owner: string,
-    order: string,
-    token: string,
-  ) =>
-    callJson(c, AAL2(owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-      order,
-      token,
-    ]) as Promise<{ ok: boolean; reason?: string }>
+  const scan = (c: C, rid: string, token: string) =>
+    callJson(c, rider(rid), `select public.rider_confirm_pickup($1) r`, [token]) as Promise<{
+      ok: boolean
+      reason?: string
+    }>
+  const SIGNED = `select public.vendor_rider_pickup_signed($1,$2,$3) r`
+  const signed = (c: C, owner: string, order: string) =>
+    svc(c, async () => (await c.query(SIGNED, [owner, order, PNG()])).rows[0].r) as Promise<{
+      ok: boolean
+      reason?: string
+    }>
 
-  it('stores only a hash, is bound to the assignment, and a correct token advances the order exactly once', async () => {
+  it('the code is kept only as a fingerprint, belongs to one trip and moves the order exactly once', async () => {
     await isoTx(async (c) => {
       const x = await assigned(c)
-      const t = await issue(c, x.r.id, x.a.assignment_id)
+      const t = await issue(c, x.owner, x.order)
       expect(t.token).toMatch(/^[0-9A-F]{10}$/)
       const row = (
-        await c.query(`select token_hash from public.assignment_tokens where assignment_id=$1`, [
-          x.a.assignment_id,
-        ])
+        await c.query(
+          `select token_hash, extract(epoch from expires_at - now())::int left_s from public.assignment_tokens where assignment_id=$1`,
+          [x.a.assignment_id],
+        )
       ).rows[0]
       expect(row.token_hash).toMatch(/^[0-9a-f]{64}$/)
       expect(row.token_hash).not.toContain(t.token.toLowerCase())
-      expect(await confirm(c, x.owner, x.order, t.token.toLowerCase())).toEqual({ ok: true })
+      expect(row.left_s).toBe(900)
+      expect((await scan(c, x.r.id, t.token)).ok).toBe(true)
       expect(await orderStatus(c, x.order)).toBe('PICKED_UP_BY_RIDER')
-      expect((await confirm(c, x.owner, x.order, t.token)).ok).toBe(false) // replay
-      expect(await orderStatus(c, x.order)).toBe('PICKED_UP_BY_RIDER')
+      expect((await scan(c, x.r.id, t.token)).ok).toBe(false) // replay
+      expect(await signed(c, x.owner, x.order)).toEqual({ ok: false, reason: 'no_pending_pickup' })
+      expect((await hist(c, x.order)).filter((s) => s === 'PICKED_UP_BY_RIDER')).toHaveLength(1)
     })
   })
 
-  it('wrong tokens are counted and lock after five; wrong order, other vendor, other rider and customers fail', async () => {
+  it('a rider with two parcels gets only the one whose code it is; the code of another rider is worth nothing', async () => {
+    await isoTx(async (c) => {
+      const x = await assigned(c)
+      const second = await deliveryOrder(c)
+      await accept(c, x.r.id, second.order)
+      const y = await assigned(c)
+      const [tx, ty] = [await issue(c, x.owner, x.order), await issue(c, y.owner, y.order)]
+      expect(await scan(c, x.r.id, ty.token)).toEqual({ ok: false, reason: 'wrong_code' })
+      expect((await scan(c, x.r.id, tx.token)).ok).toBe(true)
+      expect(await orderStatus(c, x.order)).toBe('PICKED_UP_BY_RIDER')
+      expect(await orderStatus(c, second.order)).toBe('RIDER_ASSIGNED')
+      expect(await orderStatus(c, y.order)).toBe('RIDER_ASSIGNED')
+    })
+  })
+
+  it('only the shop shows the code and only a rider scans it: nobody else, and nobody without the second step', async () => {
     await isoTx(async (c) => {
       const x = await assigned(c)
       const y = await assigned(c)
-      const tx = await issue(c, x.r.id, x.a.assignment_id)
-      const ty = await issue(c, y.r.id, y.a.assignment_id)
-      expect((await confirm(c, x.owner, x.order, ty.token)).reason).toBe('wrong_token') // token of another order
+      const { token } = await issue(c, x.owner, x.order)
+      for (const who of [AAL2(y.owner), AAL2(x.cust), rider(x.r.id), AAL1(x.owner)])
+        expect(
+          (await callFails(c, who, `select public.vendor_issue_pickup_token($1)`, [x.order])).code,
+        ).toBe(PRIV_DENIED)
+      for (const who of [AAL2(x.owner), AAL2(x.cust), AAL1(x.r.id)])
+        expect(
+          (await callFails(c, who, `select public.rider_confirm_pickup($1)`, [token])).code,
+        ).toBe(PRIV_DENIED)
+      // the way with the rider's signature is for the server only, and it must name the shop of this order
+      for (const who of [AAL2(x.owner), rider(x.r.id), AAL2(x.cust), null])
+        expect((await as(c, who, () => failure(c, SIGNED, [x.owner, x.order, PNG()]))).code).toBe(
+          PRIV_DENIED,
+        )
+      for (const actor of [y.owner, x.cust, x.r.id])
+        expect((await svc(c, () => failure(c, SIGNED, [actor, x.order, PNG()]))).code).toBe(
+          PRIV_DENIED,
+        )
       expect(
-        (
-          await callFails(c, AAL2(y.owner), `select public.vendor_confirm_rider_pickup($1,$2)`, [
-            x.order,
-            tx.token,
-          ])
-        ).code,
-      ).toBe(PRIV_DENIED) // another vendor's staff
-      expect(
-        (
-          await callFails(c, AAL2(x.cust), `select public.vendor_confirm_rider_pickup($1,$2)`, [
-            x.order,
-            tx.token,
-          ])
-        ).code,
-      ).toBe(PRIV_DENIED)
-      expect(
-        (
-          await callFails(c, rider(x.r.id), `select public.vendor_confirm_rider_pickup($1,$2)`, [
-            x.order,
-            tx.token,
-          ])
-        ).code,
-      ).toBe(PRIV_DENIED)
-      expect(
-        (
-          await callFails(c, AAL1(x.owner), `select public.vendor_confirm_rider_pickup($1,$2)`, [
-            x.order,
-            tx.token,
-          ])
-        ).code,
-      ).toBe(PRIV_DENIED)
-      for (let i = 0; i < 4; i++)
-        expect((await confirm(c, x.owner, x.order, 'AAAAAAAAAA')).reason).toBe('wrong_token')
-      expect((await confirm(c, x.owner, x.order, tx.token)).reason).toBe('token_locked')
+        (await svc(c, () => failure(c, SIGNED, [x.owner, x.order, Buffer.alloc(20)]))).message,
+      ).toMatch(/signature_required/)
       expect(await orderStatus(c, x.order)).toBe('RIDER_ASSIGNED')
-      // the rider can issue a fresh token, which resets the lock
-      const t2 = await issue(c, x.r.id, x.a.assignment_id)
-      expect((await confirm(c, x.owner, x.order, tx.token)).reason).toBe('wrong_token')
-      expect((await confirm(c, x.owner, x.order, t2.token)).ok).toBe(true)
+      expect(await signed(c, x.owner, x.order)).toMatchObject({ ok: true })
+      expect(await orderStatus(c, x.order)).toBe('PICKED_UP_BY_RIDER')
+      // the code that was still open died with it
+      expect((await scan(c, x.r.id, token)).ok).toBe(false)
     })
   })
 
-  it('expired tokens are refused; re-issuing invalidates the old one; only the assigned rider can issue', async () => {
+  it('an old code is refused, and a new one kills the one before it', async () => {
     await isoTx(async (c) => {
       const x = await assigned(c)
-      const stranger = await mkRider(c)
-      expect(
-        (
-          await callFails(c, rider(stranger.id), `select public.rider_issue_handover_token($1)`, [
-            x.a.assignment_id,
-          ])
-        ).code,
-      ).toBe(PRIV_DENIED)
-      const t1 = await issue(c, x.r.id, x.a.assignment_id)
-      const t2 = await issue(c, x.r.id, x.a.assignment_id)
-      expect((await confirm(c, x.owner, x.order, t1.token)).reason).toBe('wrong_token')
+      const t1 = await issue(c, x.owner, x.order)
+      const t2 = await issue(c, x.owner, x.order)
+      expect((await scan(c, x.r.id, t1.token)).reason).toBe('wrong_code')
       await c.query(
         `update public.assignment_tokens set expires_at = now() - interval '1 minute' where assignment_id=$1 and invalidated_at is null`,
         [x.a.assignment_id],
       )
-      expect((await confirm(c, x.owner, x.order, t2.token)).reason).toBe('token_expired')
+      expect((await scan(c, x.r.id, t2.token)).reason).toBe('code_expired')
       expect(await orderStatus(c, x.order)).toBe('RIDER_ASSIGNED')
     })
   })
 
-  it('reassignment kills the old rider’s token: a new rider’s order cannot be released to with the old token', async () => {
+  it('another rider takes over: the code shown to the first one releases nothing', async () => {
     await isoTx(async (c) => {
       const x = await assigned(c)
-      const t = await issue(c, x.r.id, x.a.assignment_id)
+      const t = await issue(c, x.owner, x.order)
       await callJson(c, rider(x.r.id), `select public.rider_go_inactive() r`) // releases the not-yet-picked-up work
       expect(await orderStatus(c, x.order)).toBe('AWAITING_RIDER')
-      expect((await confirm(c, x.owner, x.order, t.token)).ok).toBe(false)
+      expect((await scan(c, x.r.id, t.token)).ok).toBe(false)
       const r2 = await mkRider(c)
-      const a2 = await accept(c, r2.id, x.order)
-      expect((await confirm(c, x.owner, x.order, t.token)).reason).toMatch(
-        /token_unavailable|wrong_token/,
-      )
-      const t2 = await issue(c, r2.id, a2.assignment_id)
-      expect((await confirm(c, x.owner, x.order, t2.token)).ok).toBe(true)
+      await accept(c, r2.id, x.order)
+      expect((await scan(c, r2.id, t.token)).reason).toBe('wrong_code')
+      const t2 = await issue(c, x.owner, x.order)
+      expect((await scan(c, x.r.id, t2.token)).ok).toBe(false)
+      expect((await scan(c, r2.id, t2.token)).ok).toBe(true)
       expect(
         (
           await c.query(
@@ -703,13 +699,7 @@ describe('on the road and shift end', () => {
     const o = await deliveryOrder(c)
     const r = await mkRider(c)
     const a = await accept(c, r.id, o.order)
-    const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-      a.assignment_id,
-    ])) as { token: string }
-    await callJson(c, AAL2(o.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-      o.order,
-      t.token,
-    ])
+    await collect(c, o.owner, r.id, o.order)
     return { ...o, r, a }
   }
 
@@ -910,8 +900,8 @@ describe('no rider path completes an order, and table privacy', () => {
       const defs = await c.query(
         `select p.proname, p.prosrc from pg_proc p join pg_namespace n on n.oid=p.pronamespace
           where n.nspname in ('public','app_private')
-            and (p.proname like 'rider\\_%' or p.proname in ('vendor_confirm_rider_pickup','vendor_pending_rider_pickups','my_assignments',
-                 'list_delivery_offers','release_assignment','ops_release_assignment','get_order_tracking','staff_get_order_tracking','set_rider_status'))`,
+            and (p.proname like 'rider\\_%' or p.proname in ('vendor_issue_pickup_token','vendor_rider_pickup_signed','vendor_pending_rider_pickups','my_assignments',
+                 'list_delivery_offers','release_assignment','ops_release_assignment','get_order_tracking','set_rider_status'))`,
       )
       expect(defs.rowCount).toBeGreaterThan(10)
       // Three ways end at the rider's phone: the customer signs on it, scans the code on it, or shows a code that it scans.
@@ -952,13 +942,7 @@ describe('no rider path completes an order, and table privacy', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
-      const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-        a.assignment_id,
-      ])) as { token: string }
-      await callJson(c, AAL2(o.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-        o.order,
-        t.token,
-      ])
+      await collect(c, o.owner, r.id, o.order)
       await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
       expect(await hist(c, o.order)).toEqual([
         'PENDING_PAYMENT',
@@ -979,10 +963,8 @@ describe('no rider path completes an order, and table privacy', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const other = await mkRider(c)
-      const a = await accept(c, r.id, o.order)
-      await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-        a.assignment_id,
-      ])
+      await accept(c, r.id, o.order)
+      await callJson(c, AAL2(o.owner), `select public.vendor_issue_pickup_token($1) r`, [o.order])
       const count = (who: Parameters<typeof as>[1], t: string) =>
         as(c, who, async () => (await c.query(`select 1 from public.${t}`)).rowCount)
       expect(await count(rider(r.id), 'delivery_assignments')).toBe(1)

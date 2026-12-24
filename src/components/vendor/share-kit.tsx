@@ -45,7 +45,7 @@ export function ShareKit({ name, url, poster }: { name: string; url: string; pos
         <Button
           type="button"
           variant="ghost"
-          className="text-white hover:bg-white/10"
+          className="text-white! hover:bg-white/10!"
           onClick={() => setCode(true)}
         >
           <Icon name="grid" size={20} /> Show a code
@@ -54,7 +54,7 @@ export function ShareKit({ name, url, poster }: { name: string; url: string; pos
           href={poster}
           target="_blank"
           variant="ghost"
-          className="text-white hover:bg-white/10"
+          className="text-white! hover:bg-white/10!"
         >
           <Icon name="printer" size={20} /> Print a poster
         </ButtonLink>

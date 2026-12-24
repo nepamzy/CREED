@@ -112,7 +112,7 @@ export default async function About() {
             <ButtonLink
               href="/ride"
               size="lg"
-              className="bg-transparent inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10"
+              className="bg-transparent! inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10!"
             >
               Ride with Creed
             </ButtonLink>

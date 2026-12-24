@@ -82,7 +82,7 @@ export default async function GuardPage() {
                 { label: 'Accounts locked by the guard', value: n(g.week.locks) },
                 { label: 'False payment messages', value: n(g.week.forged_payments) },
               ]}
-              className="mb-0 lg:[&>div]:basis-[calc(50%-1px)]"
+              className="mb-0! lg:[&>div]:basis-[calc(50%-1px)]"
             />
           </Section>
         </div>

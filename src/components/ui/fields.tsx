@@ -7,9 +7,8 @@ import {
 } from 'react'
 import { cn } from './cn'
 
-/** How every box that takes text looks. */
-export const control =
-  'block min-h-13 w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base text-ink placeholder:text-muted/80 aria-[invalid=true]:border-danger-700'
+/** How every box that takes text looks. The class stands below Tailwind's own, so a width given to one box counts (`globals.css`). */
+export const control = 'field-box'
 
 type FieldShell = {
   label: ReactNode

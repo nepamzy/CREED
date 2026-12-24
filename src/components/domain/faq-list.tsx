@@ -25,7 +25,7 @@ export function FaqList({ groups }: { groups: QuestionGroup[] }) {
       <div className="lg:sticky lg:top-28">
         <label
           htmlFor="faq-q"
-          className="flex h-[3.25rem] items-center gap-2.5 rounded-2xl bg-field pl-4 pr-2 focus-within:outline focus-within:outline-3 focus-within:outline-brand-600"
+          className="flex h-[3.25rem] items-center gap-2.5 rounded-2xl bg-field pl-4 pr-2 focus-within:outline-3 focus-within:outline-brand-600"
         >
           <span className="sr-only">Search the questions</span>
           <Icon name="search" size={20} className="shrink-0 text-brand-700" />

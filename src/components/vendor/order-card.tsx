@@ -42,8 +42,8 @@ export function OrderCard({
       id={`order-${o.id}`}
       aria-label={`Order ${o.number}`}
       className={cn(
-        'flex flex-col rounded-[1.35rem] border bg-card',
-        stage.group === 'new' ? 'border-2 border-brand-700' : 'border-line',
+        'flex flex-col rounded-[1.35rem] bg-card',
+        stage.group === 'new' ? 'border-2 border-brand-700' : 'border border-line',
       )}
     >
       <header className="flex items-start justify-between gap-3 px-4 pt-4 sm:px-5">

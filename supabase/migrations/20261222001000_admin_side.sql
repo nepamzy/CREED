@@ -110,6 +110,7 @@ begin
                                      and x.status in ('requested', 'under_review', 'approved', 'processing', 'succeeded', 'reconciliation_required')), 0) >= v_amount
    order by t.succeeded_at desc nulls last limit 1;
   if v_txn is null then raise exception 'refund_in_two_parts' using errcode = '22023'; end if;
+  perform app_private.test_seam('refund_after_payment_check');
   update public.refunds set status = 'approved', transaction_id = v_txn, carried_by = p_carried_by, decided_by = v_actor, decided_at = now(), decision_reason = v_reason where id = v_id;
   update public.refunds set status = 'processing', provider_mode = p_mode, executed_by = v_actor, executed_at = now() where id = v_id returning * into r;
   perform app_private.refund_log(v_id, v_actor, 'staff_started', 'requested', 'processing', v_reason);

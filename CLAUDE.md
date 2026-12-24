@@ -65,6 +65,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - `platform_settings` refuses unknown keys and values out of range (`app_private.setting_rule`). A new setting needs a line there and in
   `src/server/modules/engagement/settings-catalog.ts`.
 - PL/pgSQL is not checked when it is created. Call every new function once in a test.
+- Every `update` and `delete` has a `where`, also on a table with one row. Through the API Postgres refuses the others (`safeupdate`), though
+  they work by hand and in a database test.
 - A function that every page calls is written in PL/pgSQL, not in SQL: a SQL function with `set search_path` is planned again at every call.
   One that looks up a single id also gets `set plan_cache_mode to force_generic_plan`.
 - `orders.assigned_rider_id` is only the rider a shop picked out of its own. Who carries an order is `app_private.rider_of(p_order)`.
@@ -96,6 +98,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
   `#1D7A3A`, petal `#FBF4F7`, ink `#2A0F1C`; Unbounded for headings and prices, Archivo for text. The torn receipt edge and the
   signature are Creed's marks. Use them where a thing is paid or signed, not as decoration.
 - Classes only. The page's security rules block inline styles.
+- `cn()` only joins. When you hand a shared part a class that fights one of its own (`px-3` on a `Button`, `mb-0` on `Figures`), write it with
+  `!` (`px-3!`), or the order in the finished stylesheet decides who wins. Boxes to type in (`control`) stand below the utilities and need none.
 - Phones first (390 px wide). A list in a `grid` starts with `grid-cols-1`, or long names push the page wider than the phone.
 - No `<Suspense>` around a part of a page. It wakes up after the rest, and a tap in between makes React redraw it with an error. Every
   page is made for each request, so nothing needs one.
@@ -119,12 +123,15 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
   function whose boxes it cannot fill by itself needs a line in `calls` (`tests/db/burglar-town.ts`); a new private thing needs a word in
   `SECRETS`.
 - No story pulls one of the owner's brakes (accounts, payouts, refunds): they count for the whole database, and the other stories run beside it.
+- Database tests may set their own prices and settings: `tests/db/settings-come-back.ts` puts the real ones back at the end.
 - `open(person, { strange: true })` gives a phone nobody knows, so the code by email is asked for. Without it the phone is known.
 - `scripts/fake-paystack.mjs` stands in for Paystack. Amounts choose what it does with a refund: ending in 666 it says no the first
   time, in 777 it waits for an account number, in 888 it never answers. Account numbers ending in 0000 do not exist.
 
 ## How some things work
 
+- **Online.** `scripts/online-db.mjs` sets up the database, brings new migrations to it and checks it; `scripts/check-online.mjs` knocks on the
+  finished app from outside. The port of the real database is shut for everybody, so `psql`, `supabase db push` and `db dump` do not reach it.
 - **Accounts.** Three doors: `/signup`, `/apply` (shop) and `/rider-apply`. All ask for the birthday and confirm the e-mail with a code or
   the link. Shop and rider accounts do not shop. Creed's team needs an authenticator app.
 - **Places.** An area is a part of town; a spot is a known place in it (a gate, a hostel, a market). Both can be pasted as a list under
@@ -156,6 +163,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
   `src/lib/contact-in-text.ts` say the same; a new text column gets the trigger `no_contacts`).
 - **Photos** lie in the database and have one address each, with a version in it. Any other address is a 404 without a question
   (`src/server/modules/shop/photo-address.ts`).
+- **Messages.** `app_private.notify` writes one, `notify_crowd` the same news for thousands of people. The sender takes only what is `waiting`, by
+  `turn`: safety first, then orders and money, news about prices last. It starts right after an action (`kickDispatch`), or by the timer.
 - **Signatures** are compared by the app and counted by the database (`signature_try`): twelve tries for one order and day.
 - **The record of changes** shows every `audit_events.action` in words: a new one needs a line in `ACTIONS` (`src/lib/staff-words.ts`).
 

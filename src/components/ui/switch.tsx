@@ -35,7 +35,7 @@ export function Switch({
   return (
     <label
       className={cn(
-        'group relative flex min-h-13 cursor-pointer items-center justify-between gap-4 rounded-[1.1rem] py-2 has-focus-visible:outline has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
+        'group relative flex min-h-13 cursor-pointer items-center justify-between gap-4 rounded-[1.1rem] py-2 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
         className,
       )}
     >

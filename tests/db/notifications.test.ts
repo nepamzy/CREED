@@ -13,7 +13,7 @@ import {
   withTx,
 } from './helpers'
 import { paidOrder, paystackSays, sendBack, staff } from './refund-helpers'
-import { completeDelivery, isoTx, journeyToArrival, proofBegin } from './rider-helpers'
+import { isoTx, journeyToArrival, signAtDoor } from './rider-helpers'
 import {
   FORBIDDEN_IN_NOTIFICATION,
   act,
@@ -60,8 +60,7 @@ describe('notifications are written with the event, once, and say very little', 
   it('a delivery tells the customer when the rider arrives and when it is complete, without names or places', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token, PNG())
+      await signAtDoor(c, x.r.id, x.order)
       expect((await titlesOf(c, x.cust)).sort()).toEqual([
         'A rider will bring your order',
         'Delivered and signed for',
@@ -323,11 +322,7 @@ describe('preferences', () => {
   it('emails are on until somebody turns them off; the message in the app always arrives', async () => {
     await withTx(async (c) => {
       // park older messages, so that only the ones of this test are in play
-      await c.query(
-        `insert into public.notification_dispatch (notification_id, email_status, push_status, done_at)
-           select id, 'skipped', 'skipped', now() from public.notifications n
-            where not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)`,
-      )
+      await c.query(`update public.notifications set waiting = false where waiting`)
       const u = await createUser(c, 'u')
       const send = (key: string, mail: boolean | null) =>
         c.query(

@@ -1,14 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
-import {
-  callFails,
-  callJson,
-  completeDelivery,
-  journeyToArrival,
-  mkRider,
-  proofBegin,
-} from './rider-helpers'
+import { callFails, callJson, signAtDoor, journeyToArrival, mkRider } from './rider-helpers'
 import {
   AAL1,
   AAL2,
@@ -503,8 +496,7 @@ describe('rider delivery history', () => {
   it('shows a rider only their own finished assignments, and nobody else can call it', async () => {
     await withTx(async (c) => {
       const d = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(d.cust), d.order)
-      await completeDelivery(c, AAL2(d.cust), d.order, token)
+      await signAtDoor(c, d.r.id, d.order)
       const other = await mkRider(c)
       const mine = await callJson(c, AAL2(d.r.id), `select public.rider_delivery_history() as r`)
       expect(mine.completed).toBe(1)

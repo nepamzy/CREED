@@ -22,6 +22,7 @@ export default defineConfig({
         test: {
           name: 'db',
           include: ['tests/db/**/*.test.ts'],
+          globalSetup: ['tests/db/settings-come-back.ts'],
           environment: 'node',
           testTimeout: 30000,
           fileParallelism: false,

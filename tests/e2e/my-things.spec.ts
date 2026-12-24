@@ -1,4 +1,6 @@
 import {
+  address,
+  asPerson,
   askAccount,
   confirmWith,
   draw,
@@ -13,8 +15,10 @@ import {
   person,
   q,
   rider,
+  said,
   shop,
   statusOf,
+  sure,
   tag,
   test,
 } from './kit'
@@ -238,4 +242,85 @@ test('an order keeps its item after the shop has taken it off the shelf', async 
   await expect(p.getByText('Nothing from this order can be bought right now.')).toBeVisible()
   const v = await open(null, { start: `/products/${s.items[0]!.id}` })
   await expect(v.getByRole('button', { name: 'Add to cart' })).toHaveCount(0)
+})
+
+test('a customer saves an item, follows the shop, changes the cart and chooses what Creed may send', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Head tie', 1_500]] })
+  const who = await person('Aisha Bello')
+  await address(who)
+  const p = await open(who, { start: `/products/${s.items[0]!.id}` })
+  const count = async (table: string, column = 'user_id') =>
+    (await one(`select count(*)::int n from public.${table} where ${column}=$1`, [who.id])).n
+  await p.getByRole('button', { name: 'Save Head tie' }).first().click()
+  await expect.poll(() => count('wishlist_items')).toBe(1)
+  await p.goto('/account/wishlist')
+  await expect(p.locator('main')).toContainText('Head tie')
+  await p.goto(`/vendors/${s.slug}`)
+  await p.getByRole('button', { name: /^Follow/ }).click()
+  await expect(p.getByRole('button', { name: /Following/ })).toBeVisible()
+  await expect.poll(() => count('shop_follows')).toBe(1)
+
+  await asPerson(who.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [
+    s.items[0]!.id,
+  ])
+  await p.goto('/cart')
+  const many = p.getByRole('group', { name: 'How many: Head tie' })
+  await many.getByRole('button', { name: 'One more' }).click()
+  await expect(p.locator('main')).toContainText('₦3,000')
+  await many.getByRole('button', { name: 'One less' }).click()
+  await expect(p.locator('main')).not.toContainText('₦3,000')
+  await many.getByRole('button', { name: 'Remove' }).click()
+  await expect(p.locator('main')).not.toContainText('Head tie')
+
+  await p.goto('/account/addresses')
+  await sure(p, 'Remove', 'Remove')
+  await expect(said(p)).toContainText('Address removed.')
+  await expect(p.locator('main')).not.toContainText('Sardauna Crescent')
+
+  await p.goto('/notifications')
+  await p.getByLabel('Email me when something happens with my orders').uncheck()
+  const form = p.locator('form').filter({ hasText: 'Email me when something happens' })
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('status')).toBeVisible()
+  await p.reload()
+  await expect(p.getByLabel('Email me when something happens with my orders')).not.toBeChecked()
+})
+
+test('whoever has an account can ask for a shop, or to ride, without opening another one', async ({
+  open,
+}) => {
+  const [seller, bike] = [await person('Zainab Umar'), await person('Sani Audu')]
+  const name = `Umar Fabrics ${tag()}`
+  const p = await open(seller, { start: '/apply' })
+  await p.getByLabel('Name of your shop').fill(name)
+  await p
+    .getByRole('checkbox', { name: /Atamfa/ })
+    .first()
+    .check()
+  await p.locator('textarea[name=description]').fill('Ankara and lace by the yard, for ten years.')
+  await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
+  await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
+  await p.getByRole('radio', { name: /Creed riders/ }).check()
+  await p.locator('input[name=accept]').check()
+  await p.locator('main form button[type=submit]').last().click()
+  await expect
+    .poll(
+      async () =>
+        (await one(`select status from public.vendor_applications where business_name=$1`, [name]))
+          ?.status,
+    )
+    .toBe('pending')
+
+  const r = await open(bike, { start: '/rider-apply' })
+  await r.locator('input[name=vehicle][value=motorcycle]').check()
+  await r.locator('input[name=plate]').fill('KAD 321 ZA')
+  await r.locator('select[name=areaId]').selectOption({ label: 'Kawo' })
+  await r.locator('input[name=accept]').check()
+  await r.getByRole('button', { name: 'Send my application' }).click()
+  await expect(r.locator('main')).toContainText('Creed is checking it now')
+  expect(
+    await one(`select status from public.rider_applications where applicant_id=$1`, [bike.id]),
+  ).toEqual({ status: 'pending' })
 })

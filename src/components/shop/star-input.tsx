@@ -15,7 +15,7 @@ export function StarInput({ name = 'rating' }: { name?: string }) {
         {[1, 2, 3, 4, 5].map((n) => (
           <label
             key={n}
-            className="relative grid size-12 cursor-pointer place-items-center rounded-xl has-focus-visible:outline has-focus-visible:outline-3 has-focus-visible:outline-brand-600"
+            className="relative grid size-12 cursor-pointer place-items-center rounded-xl has-focus-visible:outline-3 has-focus-visible:outline-brand-600"
           >
             <input
               type="radio"

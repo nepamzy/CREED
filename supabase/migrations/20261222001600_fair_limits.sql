@@ -65,4 +65,8 @@ begin
   delete from app_private.known_devices where last_at < now() - interval '400 days';
   delete from app_private.team_invites where created_at < now() - interval '14 days';
   delete from app_private.account_locks where until < now() - interval '1 day';
+  -- nobody needs last week's news on the phone today, and nobody scrolls back half a year
+  update public.notifications set waiting = false where waiting and created_at < now() - interval '3 days';
+  delete from public.notification_dispatch where claimed_at < now() - interval '60 days';
+  delete from public.notifications where created_at < now() - interval '180 days';
 end $$;

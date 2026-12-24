@@ -322,7 +322,7 @@ export default async function GrowthPage({
         </Section>
         <Section id="ready" title="Ready to sell">
           <Figures
-            className="mb-0"
+            className="mb-0!"
             items={[
               { label: 'Open shops', value: g.shops_open, href: '/admin/vendors' },
               { label: 'Riders', value: g.riders_ready, href: '/admin/riders' },

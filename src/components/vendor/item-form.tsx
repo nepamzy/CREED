@@ -495,7 +495,7 @@ export function ItemForm({
         </div>
         <Switch
           label="On sale"
-          hint="Switch it off to hide the item without losing it."
+          hint="Switch it off when you have none left. Customers then read “Sold out”."
           name="available"
           defaultChecked={item?.available ?? true}
         />
