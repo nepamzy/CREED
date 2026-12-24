@@ -1,8 +1,8 @@
 # Rider agreement
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 Status: draft
-In short: You decide when you ride and which trips you take. Creed pays you 80% of the delivery price of every trip you complete.
+In short: You ride for a shop. You and the shop agree your work and your pay. Creed gives you the app.
 
 This is an agreement between NOBS Agent [registration number, once the company is registered] ("Creed") and you, the rider.
 
@@ -14,25 +14,21 @@ This is an agreement between NOBS Agent [registration number, once the company i
 
 1.3 If your vehicle needs a licence, papers, insurance or a helmet, you have them.
 
-1.4 Some riders work for one shop only. That shop chooses and pays them. Sections 4, 5, 7 and 8 count for them too.
+1.4 You join a shop with its code. The shop chooses you and is responsible for your work.
 
-## 2. You work for yourself
+## 2. You are not employed by Creed
 
-2.1 You choose your hours and which trips you accept. There is no minimum, and Creed does not promise a number of trips.
+2.1 You choose with your shop when you work. Creed does not promise a number of trips.
 
-2.2 You are not employed by Creed. Fuel, repairs, data and insurance are yours. [For the lawyer: check this against the labour law and the rules of Kaduna State for dispatch riders.]
+2.2 Creed does not employ you. Fuel, repairs, data and insurance are a matter for you and the shop. [For the lawyer: check this against the labour law and the rules of Kaduna State for dispatch riders.]
 
 ## 3. What you earn
 
-3.1 For every trip you complete you get 80% of its delivery price. You see the amount before you accept.
+3.1 You agree your pay with your shop.
 
-3.2 An offer that makes delivery cheaper for the customer does not make your part smaller.
+3.2 When the shop chooses you for its delivery money and you have added a bank account in the app, the delivery fee of an order paid online is sent to that account through Paystack. Otherwise the fee goes to the shop and the shop pays you.
 
-3.3 Creed pays you to the bank account you confirm in the app. Your pay page lists every trip and every payment.
-
-3.4 If a trip ends without delivery and it was not your fault, we look at it and decide what you get for it.
-
-3.5 You look after your own taxes.
+3.3 You look after your own taxes.
 
 ## 4. A trip
 

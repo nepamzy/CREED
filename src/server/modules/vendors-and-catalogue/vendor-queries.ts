@@ -70,3 +70,13 @@ export async function activeRiderCodes(
     ) ?? []
   )
 }
+
+export type DeliveryRider = { rider_id: string | null; has_bank: boolean; splitting: boolean }
+/** Who receives the delivery money when a customer pays, and whether that rider can be paid. */
+export async function deliveryRider(vendorId: string): Promise<DeliveryRider | null> {
+  const sb = await createSupabaseServerClient()
+  return answer<DeliveryRider>(
+    await sb.rpc('vendor_delivery_rider', { p_vendor: vendorId }),
+    'vendor_delivery_rider',
+  )
+}

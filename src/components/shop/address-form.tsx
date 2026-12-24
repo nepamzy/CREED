@@ -16,6 +16,7 @@ import {
 import type { Address } from '@/server/modules/customer/addresses'
 import type { Area } from '@/server/modules/shop/types'
 import { PinPicker } from './pin-picker'
+import { useFoundPlace } from './use-found-place'
 
 /** Where a rider brings the order. An area and a street are enough; the rest helps the rider find the door. */
 export function AddressForm({
@@ -40,6 +41,15 @@ export function AddressForm({
   const [spot, setSpot] = useState(address?.spot_id ?? '')
   const [other, setOther] = useState(Boolean(address?.receiver_name || address?.receiver_phone))
   const here = areas.find((a) => a.id === area)
+  const [picked, setPicked] = useState(Boolean(address))
+  const { box, found, onFound, forget } = useFoundPlace(
+    areas,
+    (id) => {
+      setArea(id)
+      setSpot('')
+    },
+    picked,
+  )
 
   // tell the page once for every address that was saved
   const told = useRef<AddressState | null>(null)
@@ -74,6 +84,8 @@ export function AddressForm({
         onChange={(e) => {
           setArea(e.target.value)
           setSpot('')
+          setPicked(true)
+          forget()
         }}
       />
       {choices.length > 0 && (
@@ -94,6 +106,7 @@ export function AddressForm({
       )}
       <Input
         label={place ? 'Room, floor or block (optional)' : 'Street, house number or building'}
+        ref={box}
         name="street"
         required={!place}
         minLength={place ? undefined : 3}
@@ -114,10 +127,12 @@ export function AddressForm({
           <PinPicker
             key={area}
             saved={
-              address?.area_id === area && address.lat != null && address.lng != null
+              found ??
+              (address?.area_id === area && address.lat != null && address.lng != null
                 ? { lat: address.lat, lng: address.lng }
-                : null
+                : null)
             }
+            onFound={onFound}
             around={here ? { lat: here.lat, lng: here.lng } : null}
             place="your house"
             title="Pin on the map (optional)"

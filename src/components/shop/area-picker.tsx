@@ -3,13 +3,10 @@ import { useMemo, useState, useTransition } from 'react'
 import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
 import { Sheet } from '@/components/ui/sheet'
+import { nearestArea } from '@/lib/nearest-area'
 import { chooseAreaAction } from '@/server/modules/shop/actions'
 
 export type AreaChoice = { id: string; name: string; zone: string; lat: number; lng: number }
-
-/** Rough distance in km, good enough to find the nearest area. */
-const km = (a: { lat: number; lng: number }, lat: number, lng: number) =>
-  Math.hypot((a.lat - lat) * 111, (a.lng - lng) * 111 * Math.cos((lat * Math.PI) / 180))
 
 const plain = (s: string) =>
   s
@@ -43,11 +40,8 @@ export function AreaList({
     setNote('Finding you…')
     navigator.geolocation?.getCurrentPosition(
       ({ coords }) => {
-        const near = [...areas].sort(
-          (a, b) =>
-            km(a, coords.latitude, coords.longitude) - km(b, coords.latitude, coords.longitude),
-        )[0]
-        if (near && km(near, coords.latitude, coords.longitude) < 12) {
+        const near = nearestArea(areas, { lat: coords.latitude, lng: coords.longitude })
+        if (near) {
           setNote('')
           onPick(near)
         } else setNote('We do not deliver where you are yet. Choose an area below.')

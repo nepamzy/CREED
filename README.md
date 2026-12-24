@@ -93,7 +93,7 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
    node scripts/check-online.mjs https://your-address
    ```
 
-8. **Before the first order:** look at Settings, Areas of Kaduna and Pickup spots in the admin area, approve at least one rider, and have a
+8. **Before the first order:** look at Settings, Areas of Kaduna and Pickup spots in the admin area, have each shop add its rider, have a
    lawyer check the texts in `docs/legal`. They are drafts until their `Status:` line says `final`.
 
 **A new version** goes to the database first (`online-db.mjs push`) and to Vercel second. A file runs as a whole or not at all.

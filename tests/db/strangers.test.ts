@@ -44,7 +44,12 @@ describe('strangers', () => {
             if (r.ok) reached.add(f.name)
             for (const s of secretsIn(r.text)) loot.push(`${name} learned from ${f.name}: ${s}`)
             for (const w of r.wrote)
-              if (!THEIRS.includes(w.table) && !own.some((id) => w.row.includes(id)))
+              if (
+                !THEIRS.includes(w.table) &&
+                // whoever asks to open a shop is announced to Creed's team: that one line is meant
+                !(w.table === 'notifications' && w.row.includes('shop-applied:')) &&
+                !own.some((id) => w.row.includes(id))
+              )
                 loot.push(`${name} changed with ${f.name}: ${w.table}`)
             for (const t of r.deleted) loot.push(`${name} deleted with ${f.name}: ${t}`)
           }
@@ -67,6 +72,8 @@ describe('strangers', () => {
       expect(functions.map((f) => f.name).filter((n) => !reached.has(n))).toEqual([
         'product_kind_photo_set', // needs an item that comes in kinds: kinds.test.ts
         'vendor_assign_rider', // needs a shop with its own riders: shop-riders.test.ts
+        'vendor_deliver_myself', // needs a packed order of a shop that delivers itself: shop-delivers.test.ts
+        'vendor_set_delivery_rider', // needs a rider in that shop's team: shop-delivers.test.ts
       ])
     })
   }, 90_000)

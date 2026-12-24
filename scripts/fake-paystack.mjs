@@ -76,6 +76,15 @@ createServer(async (req, res) => {
         },
       })
     }
+    // It names every spot the same, so a story can tell that the words came from the map.
+    if (req.method === 'GET' && url.pathname === '/roads/geocode/reverse') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(
+        JSON.stringify({
+          features: [{ properties: { street: 'Stand-in Close', housenumber: '7' } }],
+        }),
+      )
+    }
     // The same program also plays the map service (openrouteservice): two ways around a block, 1.3 times the straight line, 30 km an hour.
     const road = /^\/roads\/v2\/directions\/(driving-car|foot-walking)\/geojson$/.exec(url.pathname)
     if (req.method === 'POST' && road) {

@@ -1,8 +1,8 @@
 # Payments, delivery fee and payouts
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 Status: draft
-In short: You pay Creed once, through Paystack. Creed pays the shop after your day of delivery has ended, and pays the rider for the trip.
+In short: You pay once, through Paystack. The money is shared between the shop, the shop's rider and Creed.
 
 ## 1. What you pay
 
@@ -23,11 +23,11 @@ You pay the total. There is no other fee for customers.
 
 ## 3. Delivery
 
-3.1 When a Creed rider brings the order, the price depends on the distance by road from the shop to you. You see it before you pay.
+3.1 Every shop delivers its own orders, with its own rider or in person.
 
-3.2 A shop that uses its own riders sets its own delivery price and keeps it.
+3.2 The shop sets its delivery fee. You see it before you pay.
 
-3.3 A shop can choose to pay the delivery for you above a certain amount. That comes out of the shop's earnings, not out of the rider's.
+3.3 A shop can choose to pay the delivery for you above a certain amount. That comes out of the shop's earnings.
 
 ## 4. What the shop gets
 
@@ -39,9 +39,9 @@ You pay the total. There is no other fee for customers.
 
 4.4 We pay to the bank account the shop has confirmed. The Earnings page lists every order, the commission and every payment.
 
-## 5. What the rider gets
+## 5. What the shop's rider gets
 
-A Creed rider gets 80% of the delivery price of each trip that was completed, before any offer that made the delivery cheaper for the customer. Creed pays it, not the shop and not the customer. The rider's pay page lists every trip and every payment.
+The delivery fee belongs to the shop. When the shop has chosen a rider who has a bank account in the app, the fee of an order paid online is sent to that rider through Paystack. Otherwise it is paid to the shop.
 
 ## 6. Refunds
 

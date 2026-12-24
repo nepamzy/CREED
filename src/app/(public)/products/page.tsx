@@ -102,7 +102,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-[15rem_1fr]">
+      <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside aria-label="Filters" className="hidden lg:block">
           <FilterForm key={JSON.stringify(f)} f={f} />
         </aside>

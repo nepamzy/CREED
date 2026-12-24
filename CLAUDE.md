@@ -45,7 +45,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - The customer pays the order plus Paystack's charge (`src/lib/pay-charge.ts`). A refund gives back the order's money, not the charge.
 - Commission is a share of the items after the shop's own discount, never of the delivery, and is fixed when the order is placed.
 - Creed's delivery price comes from the distance between two areas (`delivery_*` settings). Riders keep `rider_share_bps` of it, also
-  when an offer made it cheaper for the customer. A shop with its own riders sets and keeps its own fee.
+  when an offer made it cheaper for the customer. For now Creed has no riders of its own: every shop delivers itself and sets its fee,
+  and at payment the fee goes to the shop's chosen rider (`split_rider_shares`). Creed's own riders stay in the database, unused.
 - Every refund carries our own number at Paystack (`createRefund({ id })`), which takes a number once. Never leave it out: that is what
   makes a second try safe after a lost answer.
 - A refund that did not go must reach a person: `refund_outcome_core` puts it on the administrators' list and `recordOutcome` sends
@@ -138,12 +139,12 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - **Accounts.** Three doors: `/signup`, `/apply` (shop) and `/rider-apply`. All ask for the birthday and confirm the e-mail with a code or
   the link. Shop and rider accounts do not shop. Creed's team needs an authenticator app.
 - **Places.** An area is a part of town; a spot is a known place in it (a gate, a hostel, a market). Both can be pasted as a list under
-  Places. An address at a spot needs no street. Creed's own delivery is offered once one rider is approved.
+  Places. An address at a spot needs no street. A tap on "use my location" fills in the area and the street (`name-place.ts`).
 - **Orders.** Paid orders wait at most `vendor_response_hours` of opening time for the shop. Unpaid ones end after
   `unpaid_order_expiry_minutes`. Only `app_private.step_order` changes a status.
 - **Handover.** Shop, rider and customer sign, and the signature must look like the saved one. Or one scans the other's code.
-- **Riders of a shop.** A code from the shop joins them. Somebody new then rides for that shop only; a Creed rider keeps Creed's
-  deliveries as well (`rider_profiles.in_pool`). The shop pays for its own trips.
+- **Riders of a shop.** A code from the shop joins them, and that is the only way to sign up as a rider now. A shop without a rider
+  delivers itself (`vendor_deliver_myself`) and hands over with the same signature or code.
 - **Offers.** Of a deal, a price for more pieces and the normal price, the lowest counts. A raised price ends the deal and blocks a new one
   for seven days. At least ₦150 of every order is always paid.
 - **Off until the owner turns them on** (Settings): rewards for inviting friends, sponsored items, reminders about a full cart, money as a

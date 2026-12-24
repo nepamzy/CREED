@@ -1,47 +1,36 @@
 import type { Metadata } from 'next'
 import { RiderSignUpForm } from '@/components/auth/rider-sign-up-form'
 import { DoorBody, DoorFacts, DoorForm, DoorHero, DoorQuestions } from '@/components/shop/door-page'
-import { TripBill } from '@/components/shop/trip-bill'
 import { ButtonLink } from '@/components/ui/button'
-import { percent } from '@/lib/trip-price'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { experienceOf, homeFor } from '@/server/modules/identity-and-access/policy'
-import { facts, listAreas } from '@/server/modules/shop/queries'
+import { listAreas } from '@/server/modules/shop/queries'
 
 export const metadata: Metadata = {
   title: 'Ride with Creed',
   description:
-    'Deliver for shops across Kaduna on your motorcycle, keke, car or bicycle. See the distance and your pay before you accept a trip.',
+    'Ride for a shop in Kaduna on your motorcycle, keke, car or bicycle. Join with the shop’s code.',
   alternates: { canonical: '/ride' },
 }
 
-/** The rider's door: what a trip pays, and the form to apply. */
+/** The rider's door: join a shop with its code. */
 export default async function RidePage() {
-  const [who, f, areas] = await Promise.all([loadPrincipal(), facts(), listAreas()])
-  const share = f?.rider_share_bps ?? 8000
+  const [who, areas] = await Promise.all([loadPrincipal(), listAreas()])
   const role = who.authenticated ? experienceOf(who) : null
   return (
     <>
       <DoorHero
         tone="rider"
-        title="Get paid for every trip in Kaduna."
+        title="Ride for a shop in Kaduna."
         lead={
-          <>
-            <p>
-              Shops on Creed need orders taken to customers. You see where it goes, how far it is
-              and what you earn, and then you decide.
-            </p>
-            <p>You keep {percent(share)} of the delivery fee.</p>
-          </>
-        }
-        bill={
-          f && areas.length > 1 ? (
-            <TripBill areas={areas} from="barnawa" to="kawo" prices={f} shareBps={share} />
-          ) : undefined
+          <p>
+            Every shop on Creed delivers its own orders. Get the shop’s code, join its team, and the
+            app shows you where each order goes.
+          </p>
         }
       >
         <ButtonLink href="#start" variant="fresh" size="lg">
-          {role === 'rider' ? 'Go to my deliveries' : 'Become a rider'}
+          {role === 'rider' ? 'Go to my deliveries' : 'Join a shop'}
         </ButtonLink>
       </DoorHero>
       <DoorBody>
@@ -49,14 +38,14 @@ export default async function RidePage() {
           title="How it works for you"
           facts={[
             {
-              icon: 'naira',
-              name: 'Your pay is shown first',
-              text: 'Every job says where to collect, where to deliver, the distance and your pay, before you accept.',
+              icon: 'store',
+              name: 'You ride for a shop',
+              text: 'Ask the shop for its code. You get that shop’s orders.',
             },
             {
-              icon: 'clock',
-              name: 'You choose your hours',
-              text: 'Go on duty when you are ready and off when you are done. Nobody gives you a shift.',
+              icon: 'naira',
+              name: 'Your delivery money',
+              text: 'When the shop chooses you, the delivery fee of an online payment goes to your bank account.',
             },
             {
               icon: 'map',
@@ -68,48 +57,35 @@ export default async function RidePage() {
               name: 'Proof for every drop-off',
               text: 'The customer signs on your phone. Nobody can say you did not bring it.',
             },
-            {
-              icon: 'coins',
-              name: 'Your pay adds up',
-              text: 'The My pay page counts every trip and shows what Creed has sent you.',
-            },
-            {
-              icon: 'store',
-              name: 'Riding for one shop?',
-              text: 'Ask the shop for its code and you only get that shop’s orders.',
-            },
           ]}
         />
         <DoorForm
-          title={role ? 'Become a rider' : 'Apply to ride'}
+          title="Join a shop"
           steps={[
+            { name: 'Get the code', text: 'The shop makes it under My riders.' },
             { name: 'Send this form', text: 'It takes about two minutes.' },
-            {
-              name: 'We check you',
-              text: 'Creed reads every application and may call you before you start.',
-            },
             {
               name: 'Agree to the rider rules',
               text: 'Read them once in the app and add your signature.',
             },
-            { name: 'Go on duty', text: 'Tap the button and the jobs near you appear.' },
+            { name: 'Add your bank account', text: 'So the delivery money can reach you.' },
           ]}
         >
           {role ? (
             <div className="rounded-[1.4rem] bg-cuke-100 px-6 py-6">
               <p className="text-lg font-bold">
                 {role === 'customer'
-                  ? 'You are signed in, so there are only a few boxes left.'
+                  ? 'You are signed in, so you only need the shop’s code.'
                   : role === 'rider'
                     ? 'You are already a rider on Creed.'
-                    : 'This account is used for other work on Creed. Apply with a different email.'}
+                    : 'This account is used for other work on Creed. Join with a different email.'}
               </p>
               <ButtonLink
                 href={role === 'customer' ? '/rider-apply' : homeFor(role)}
                 size="lg"
                 className="mt-4"
               >
-                {role === 'customer' ? 'Go to the form' : 'Open my dashboard'}
+                {role === 'customer' ? 'Type the code' : 'Open my dashboard'}
               </ButtonLink>
             </div>
           ) : (

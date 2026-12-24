@@ -184,7 +184,7 @@ export function CheckoutForm({
         : null
 
   return (
-    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_24rem] lg:items-start">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
       <div className="space-y-7">
         {wantsDelivery && (
           <Block title="Deliver to">

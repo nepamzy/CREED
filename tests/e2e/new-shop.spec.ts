@@ -82,14 +82,13 @@ test('a shop fills in its page, and customers see every part of it', async ({ op
   await expect(place.getByText('Saved, with your pin on the map.')).toBeVisible()
 
   const delivery = await part(p, 'delivery')
-  await delivery.getByRole('radio', { name: /My own riders/ }).check()
   await delivery.getByLabel('Your delivery fee (₦)').fill('700')
   await delivery.getByLabel('Free delivery on orders from (₦, optional)').fill('20000')
   await delivery.getByLabel('How far do you deliver? (km, optional)').fill('30')
   await delivery.getByRole('button', { name: 'Save' }).click()
   await expect(delivery.getByText('Saved. New orders use it.')).toBeVisible()
   await expect(delivery.locator('summary')).toContainText(
-    'Your own riders, ₦700, free from ₦20,000, up to 30 km',
+    '₦700 delivery, free from ₦20,000, up to 30 km',
   )
 
   const ready = await part(p, 'ready')

@@ -173,7 +173,7 @@ export async function createSubaccount(a: {
       account_number: a.accountNumber,
       // required by Paystack; the real amounts are sent with every payment (a flat split), this is only the fallback
       percentage_charge: a.commissionPercent,
-      description: 'Creed shop',
+      description: 'Creed payout',
     },
     15_000,
   )

@@ -127,9 +127,7 @@ export default async function MyShop() {
             icon="bike"
             title="Delivery"
             value={[
-              shop.delivery_by === 'creed'
-                ? 'Creed riders, priced by distance'
-                : `Your own riders, ${shop.delivery_fee_kobo ? formatNaira(shop.delivery_fee_kobo) : 'free'}`,
+              `${shop.delivery_fee_kobo ? formatNaira(shop.delivery_fee_kobo) : 'Free'} delivery`,
               shop.free_delivery_over_kobo &&
                 `free from ${formatNaira(shop.free_delivery_over_kobo)}`,
               shop.max_delivery_km && `up to ${shop.max_delivery_km} km`,

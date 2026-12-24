@@ -8,8 +8,8 @@ export type ShopDetails = {
   /** The street address, or the spot where orders are collected. */
   pickup: string
   areaId: string
-  /** Who carries the orders: a Creed rider, or the shop's own people. */
-  deliveryBy: 'creed' | 'shop'
+  /** Every shop brings its own orders: with its rider, or in person. */
+  deliveryBy: 'shop'
   /** The first category chosen is the main one. */
   main: string
   extras: string[]
@@ -60,9 +60,6 @@ export function parseShopDetails(
   const pickup = line(fd.get('pickup'), 200)
   if (pickup.length < 3) return no('pickup', 'Enter the address where orders are collected.')
   if (contactIn(pickup)) return no('pickup', NO_CONTACTS)
-  const deliveryBy = String(fd.get('deliveryBy') ?? '')
-  if (deliveryBy !== 'creed' && deliveryBy !== 'shop')
-    return no('deliveryBy', 'Choose who takes your orders to customers.')
   return {
     ok: true,
     shop: {
@@ -70,7 +67,7 @@ export function parseShopDetails(
       description,
       pickup,
       areaId,
-      deliveryBy,
+      deliveryBy: 'shop',
       main: ids[0]!,
       extras: ids.slice(1),
       other,

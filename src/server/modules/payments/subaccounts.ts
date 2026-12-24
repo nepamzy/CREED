@@ -76,7 +76,31 @@ export async function ensureSubaccounts(vendorIds: string[]): Promise<void> {
         logger.error('shop sub-account not created', { err: String(e).slice(0, 160) })
       }
     }
+    await ensureRiderSubaccounts(vendorIds, percent)
   } catch (e) {
     logger.error('ensureSubaccounts failed', { err: String(e).slice(0, 160) })
+  }
+}
+
+type RiderWaiting = { rider_id: string; name: string; bank_code: string; account_cipher: string }
+
+/** The same for the rider who gets each shop's delivery money. One without it is left out: the fee then goes to the shop. */
+async function ensureRiderSubaccounts(vendorIds: string[], percent: number): Promise<void> {
+  const sb = createSupabaseServiceClient()
+  const { data } = await sb.rpc('payout_riders_without_subaccount', { p_vendors: vendorIds })
+  for (const r of (data ?? []) as RiderWaiting[]) {
+    try {
+      const code = await createSubaccount({
+        businessName: r.name,
+        bankCode: r.bank_code,
+        accountNumber: decryptField(r.account_cipher),
+        commissionPercent: percent,
+      })
+      await sb.rpc('payout_set_rider_subaccount', { p_rider: r.rider_id, p_code: code })
+      notifyAdmin({ type: 'subaccount_created', shopName: `the rider ${r.name}` })
+    } catch (e) {
+      if (e instanceof PaymentsUnavailable) return
+      logger.error('rider sub-account not created', { err: String(e).slice(0, 160) })
+    }
   }
 }

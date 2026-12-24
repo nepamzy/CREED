@@ -1,7 +1,9 @@
 'use server'
 
 import { refresh } from 'next/cache'
+import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import {
   bankSaved,
@@ -48,6 +50,12 @@ export async function saveRiderBankAction(_p: ActionState, fd: FormData): Promis
     p_name: f.name,
   })
   if (error) return dbFailed(error, 'We could not save the account. Please try again.')
+  // the bank's number at Paystack, so the rider can receive their share of a payment
+  const { error: coded } = await createSupabaseServiceClient().rpc('payout_set_rider_bank_code', {
+    p_rider: g.who.userId!,
+    p_code: f.bank.code,
+  })
+  if (coded) logger.error('rider bank code not saved', { code: coded.code })
   refresh()
   return done(bankSaved((data as { ready_at?: string | null } | null)?.ready_at))
 }

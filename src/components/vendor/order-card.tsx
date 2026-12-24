@@ -13,7 +13,7 @@ import type { Destination } from '@/server/modules/orders-and-state-machine/quer
 import { vehicleLabel } from '@/server/modules/riders/rider-details'
 import type { ShopOrder } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { ChooseRider } from './choose-rider'
-import { DeclineOrder, StepButton } from './order-steps'
+import { DeclineOrder, DeliverMyself, StepButton } from './order-steps'
 
 const Row = ({ label, kobo, off }: { label: string; kobo: number; off?: boolean }) => (
   <div className="flex justify-between gap-4">
@@ -195,17 +195,22 @@ export function OrderCard({
         )}
         {o.fulfilment === 'delivery' &&
           o.delivery_by === 'shop' &&
-          ['READY', 'AWAITING_RIDER'].includes(o.status) &&
-          (riders.length ? (
-            <ChooseRider orderId={o.id} riders={riders} current={o.chosen_rider} />
-          ) : (
-            <p className="text-[0.95rem]">
-              You have no rider yet.{' '}
-              <Link href="/vendor/riders" className="font-bold text-brand-700 underline">
-                Add your first rider
-              </Link>
-            </p>
-          ))}
+          ['READY', 'AWAITING_RIDER'].includes(o.status) && (
+            <>
+              {riders.length > 0 && (
+                <ChooseRider orderId={o.id} riders={riders} current={o.chosen_rider} />
+              )}
+              <DeliverMyself orderId={o.id} />
+              {riders.length === 0 && (
+                <p className="text-[0.95rem]">
+                  Have a rider?{' '}
+                  <Link href="/vendor/riders" className="font-bold text-brand-700 underline">
+                    Add them
+                  </Link>
+                </p>
+              )}
+            </>
+          )}
         {['RIDER_ASSIGNED', 'PICKUP_AWAITING_HANDOVER'].includes(o.status) && (
           <ButtonLink
             href={`/vendor/handover?order=${o.id}#order-${o.id}`}

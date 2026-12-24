@@ -1,4 +1,5 @@
 import {
+  asPerson,
   address,
   draw,
   expect,
@@ -167,4 +168,25 @@ test('collecting it yourself: the shop types the code on the customer’s phone 
     .toBe(1)
   const visitor = await open(null, { start: `/vendors/${s.slug}` })
   await expect(visitor.locator('main')).toContainText('Beautiful colours, thank you.')
+})
+
+test('at the checkout on a computer the bill stays on the screen, however many items', async ({
+  open,
+}) => {
+  const items = [1, 2, 3, 4, 5].map((n): [string, number] => [
+    `Yoghurt with a long name, number ${n} ${tag()}`,
+    200 * n,
+  ])
+  const s = await shop({ items })
+  const buyer = await person('Ngozi Eze')
+  await address(buyer)
+  for (const item of s.items)
+    await asPerson(buyer.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [item.id])
+  const p = await open(buyer, { desk: true, start: '/checkout' })
+  await p.setViewportSize({ width: 1250, height: 700 })
+  const bill = p.getByRole('complementary', { name: 'Your bill' })
+  await expect(bill).toBeVisible()
+  const box = (await bill.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(1250)
+  await p.screenshot({ path: test.info().outputPath('checkout-desk.png') })
 })

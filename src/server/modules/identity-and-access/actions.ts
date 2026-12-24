@@ -147,7 +147,7 @@ export async function signUpShopAction(_prev: FormState, fd: FormData): Promise<
   return { ok: true, email: a.email, message: CHECK_EMAIL }
 }
 
-/** A new rider: the account and the application in one go, or straight into a shop's team with the shop's six-digit code. */
+/** A new rider: the account, and straight into a shop's team with the shop's six-digit code. */
 export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise<FormState> {
   const a = await readAccount(fd)
   if (!a.ok) return a.state
@@ -156,11 +156,11 @@ export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise
   const code = parseShopCode(fd.get('shopCode'))
   const badCode = {
     field: 'shopCode',
-    error: 'That code is wrong or has run out. Ask the shop for a new one, or leave it empty.',
+    error: 'That code is wrong or has run out. Ask the shop for a new one.',
     email: a.email,
   }
-  if (code === false) return badCode
-  if (code) {
+  if (!code) return badCode // every rider rides for a shop
+  {
     if (!(await crowdLimit('shopcode', 3600, 100))) return { error: TOO_MANY }
     const found = await createSupabaseServiceClient().rpc('rider_code_check', { p_code: code })
     if (!found.data) return badCode
@@ -173,7 +173,7 @@ export async function signUpRiderAction(_prev: FormState, fd: FormData): Promise
   if (opened.state === 'refused')
     return { error: opened.error, field: opened.field, email: a.email }
   // The code only lasts ten minutes, so it is used now and not after the email is confirmed.
-  if (code && opened.userId) {
+  if (opened.userId) {
     const joined = await joinShopAsRider(opened.userId, code, a, r.rider)
     if (!joined.ok) logger.warn('rider code not applied at sign-up')
   }

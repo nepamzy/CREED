@@ -285,8 +285,7 @@ test('no to a shop and no to a rider: each is told why, and may ask again', asyn
   await expect(hers.locator('main')).toContainText('We could not find the shop at this address.')
   await expect(hers.getByLabel('Name of your shop')).toBeVisible()
   const his = await open(rides, { start: '/rider-apply' })
-  await expect(his.locator('main')).toContainText('Your last application was not approved.')
-  await expect(his.locator('main')).toContainText('The plate belongs to another person.')
+  await expect(his.getByRole('heading', { name: 'Ride for a shop' })).toBeVisible()
 })
 
 /** Paid, and then the shop had run out. The amount decides what the make-believe Paystack answers to the refund. */

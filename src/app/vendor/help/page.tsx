@@ -38,13 +38,14 @@ export default async function ShopHelp() {
       `Creed keeps ${share} of what you sell, after your discounts. No monthly fee, and no fee for adding items.`,
     ],
     [
-      'Who pays the rider?',
+      'Who delivers my orders?',
       <>
-        The customer pays for the trip. With Creed riders we pay the rider. With{' '}
-        <Link href="/vendor/profile#delivery" className="font-semibold text-brand-700 underline">
-          your own riders
+        Your shop does: your own rider, or you. The customer pays your delivery fee with the order.
+        Choose on{' '}
+        <Link href="/vendor/riders" className="font-semibold text-brand-700 underline">
+          My riders
         </Link>{' '}
-        the delivery fee is paid to you.
+        which rider gets it.
       </>,
     ],
     [

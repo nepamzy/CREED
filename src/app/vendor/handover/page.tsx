@@ -99,6 +99,9 @@ export default async function ShopHandover({
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
+                {o.fulfilment === 'delivery' && (
+                  <p className="text-muted">Take it to the customer, then finish it here.</p>
+                )}
                 {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
                 <PickupHandoverCard orderId={o.id} />
               </Card>

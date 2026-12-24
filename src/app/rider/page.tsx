@@ -115,7 +115,7 @@ export default async function RiderHome() {
 
       {nobody && (
         <Alert tone="warning" title="You do not ride for a shop at the moment" className="mb-8">
-          Type the code of a shop to ride for it, or ask us to give you deliveries from every shop.
+          Type the code of a shop to ride for it.
           <span className="mt-3 flex flex-wrap gap-2">
             <ButtonLink href="/rider/join-shop" size="sm" variant="secondary">
               I have a code

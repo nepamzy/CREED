@@ -118,10 +118,8 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
       items: [
         {
           q: 'How much is delivery?',
-          a: f
-            ? `With a Creed rider ${formatNaira(f.delivery_base_kobo)} for the first ${f.delivery_base_km} km and ${formatNaira(f.delivery_per_km_kobo)} for each km more. Some shops use their own riders and set their own price, and some deliver free from a certain amount. You always see the price before you pay.`
-            : 'It depends on how far the shop is from you. You always see the price before you pay.',
-          link: ['Work out a price', '/delivery'],
+          a: 'Each shop sets its own delivery fee, and some deliver free from a certain amount. You always see it before you pay.',
+          link: ['How delivery works', '/delivery'],
           words: 'cost fee price',
         },
         {
@@ -138,7 +136,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
         },
         {
           q: 'Can somebody else receive it for me?',
-          a: 'Yes. When the rider is there, open the order, tap “Show my code” and send a picture of it to the person at your door. The rider scans it. A new code works for 20 minutes.',
+          a: 'Yes. When your order is at the door, open it and send your code to the person there, for the one who brought it to scan.',
           words: 'not home gateman neighbour',
         },
         {

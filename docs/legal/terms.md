@@ -8,7 +8,7 @@ These terms are an agreement between you and NOBS Agent [registration number, on
 
 ## 1. What Creed is
 
-1.1 Creed is an online marketplace for Kaduna. Independent shops sell on it. Independent riders deliver.
+1.1 Creed is an online marketplace for Kaduna. Independent shops sell on it and deliver their own orders, with their own riders or in person.
 
 1.2 When you buy, you buy from the shop named on the item. The shop is the seller. Creed runs the app, takes the payment, arranges the delivery and helps when something goes wrong.
 

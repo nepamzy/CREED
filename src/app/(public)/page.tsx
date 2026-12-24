@@ -194,7 +194,7 @@ export default async function HomePage() {
               </h3>
               <p className="mb-5 mt-2 text-muted">
                 Opening a shop is free. You pay {f ? `${f.commission_bps / 100}%` : 'a small share'}{' '}
-                only when something sells, and a Creed rider can carry it for you.
+                only when something sells. You deliver with your own rider or in person.
               </p>
               <ButtonLink href="/sell" className="mt-auto">
                 Open my shop

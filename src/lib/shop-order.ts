@@ -37,11 +37,13 @@ export function shopStage(o: ShopOrderFacts): ShopStage {
         ? { group: 'ready', title: 'The customer collects it', tone: 'success' }
         : {
             group: 'ready',
-            title: o.delivery_by === 'creed' ? 'Finding a rider' : 'Waiting for your rider',
+            title: o.delivery_by === 'creed' ? 'Finding a rider' : 'Ready to go out',
             tone: 'success',
           }
     case 'PICKUP_AWAITING_HANDOVER':
-      return { group: 'ready', title: 'The customer collects it', tone: 'success' }
+      return o.fulfilment === 'delivery'
+        ? { group: 'road', title: 'You are taking it to them', tone: 'info' }
+        : { group: 'ready', title: 'The customer collects it', tone: 'success' }
     case 'RIDER_ASSIGNED':
       return { group: 'ready', title: `${upper(rider)} is coming for it`, tone: 'success' }
     case 'PICKED_UP_BY_RIDER':

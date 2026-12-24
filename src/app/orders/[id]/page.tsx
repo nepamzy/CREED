@@ -361,10 +361,16 @@ export default async function OrderPage({
           )}
 
           {collecting && !payNow && (
-            <Panel id="pickup" title="Collect it with your code" loud>
+            <Panel
+              id="pickup"
+              title={delivery ? 'Take it with your code' : 'Collect it with your code'}
+              loud
+            >
               {pickup && (
                 <div className="mb-4">
-                  <p className="text-muted">Give this code to the shop</p>
+                  <p className="text-muted">
+                    {delivery ? 'Show this code when it gets to you' : 'Give this code to the shop'}
+                  </p>
                   <Code code={pickup.code} />
                 </div>
               )}

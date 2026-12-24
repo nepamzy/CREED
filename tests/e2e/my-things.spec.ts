@@ -153,8 +153,10 @@ test('no street name: the address gets a pin where the person stands', async ({ 
     .click()
   const form = p.locator('form').filter({ has: p.getByLabel('Street, house number or building') })
   await form.getByLabel('Area').selectOption({ label: 'Kawo' })
-  await form.getByLabel('Street, house number or building').fill('Behind the big mosque')
+  // one tap writes the street of where they stand
   await form.getByRole('button', { name: 'I am there now' }).click()
+  await expect(form.getByLabel('Street, house number or building')).toHaveValue('7 Stand-in Close')
+  await form.getByLabel('Street, house number or building').fill('Behind the big mosque')
   await expect(form.getByRole('button', { name: 'Remove the pin' })).toBeVisible()
   await form.getByRole('button', { name: 'Save address' }).click()
   await expect(p.locator('main')).toContainText('Pinned on the map')
@@ -289,7 +291,7 @@ test('a customer saves an item, follows the shop, changes the cart and chooses w
   await expect(p.getByLabel('Email me when something happens with my orders')).not.toBeChecked()
 })
 
-test('whoever has an account can ask for a shop, or to ride, without opening another one', async ({
+test('whoever has an account can ask for a shop, or join one as its rider, without opening another one', async ({
   open,
 }) => {
   const [seller, bike] = [await person('Zainab Umar'), await person('Sani Audu')]
@@ -303,7 +305,6 @@ test('whoever has an account can ask for a shop, or to ride, without opening ano
   await p.locator('textarea[name=description]').fill('Ankara and lace by the yard, for ten years.')
   await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
   await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
-  await p.getByRole('radio', { name: /Creed riders/ }).check()
   await p.locator('input[name=accept]').check()
   await p.locator('main form button[type=submit]').last().click()
   await expect
@@ -315,13 +316,6 @@ test('whoever has an account can ask for a shop, or to ride, without opening ano
     .toBe('pending')
 
   const r = await open(bike, { start: '/rider-apply' })
-  await r.locator('input[name=vehicle][value=motorcycle]').check()
-  await r.locator('input[name=plate]').fill('KAD 321 ZA')
-  await r.locator('select[name=areaId]').selectOption({ label: 'Kawo' })
-  await r.locator('input[name=accept]').check()
-  await r.getByRole('button', { name: 'Send my application' }).click()
-  await expect(r.locator('main')).toContainText('Creed is checking it now')
-  expect(
-    await one(`select status from public.rider_applications where applicant_id=$1`, [bike.id]),
-  ).toEqual({ status: 'pending' })
+  await expect(r.getByRole('heading', { name: 'Ride for a shop' })).toBeVisible()
+  await expect(r.locator('input[name=shopCode]')).toBeVisible()
 })

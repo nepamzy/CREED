@@ -1,4 +1,5 @@
 import {
+  shop,
   askAccount,
   enter,
   expect,
@@ -25,7 +26,6 @@ test('a new shop: apply, confirm, fill the shelves, get approved, be found', asy
     .fill('Ankara, lace and atamfa sold by the yard, for ten years.')
   await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
   await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
-  await p.getByRole('radio', { name: /Creed riders/ }).check()
   await p.getByRole('button', { name: 'Continue' }).click()
   await signUp(p, 'Zainab Yusuf', 'Open my shop')
   await p.waitForURL(/\/(vendor|shop-applied|signature-setup)/)
@@ -57,31 +57,22 @@ test('a new shop: apply, confirm, fill the shelves, get approved, be found', asy
   await expect(visitor.getByRole('link', { name: item }).first()).toBeVisible()
 })
 
-test('a new rider: apply, wait, get approved, start work', async ({ open }) => {
+test('a new rider joins a shop with its code while opening the account', async ({ open }) => {
+  const s = await shop()
+  const seller = await open(s.owner, { start: '/vendor/riders' })
+  await seller.getByRole('button', { name: 'Make a code for a rider' }).click()
+  const code = await seller.locator('[aria-label^="Rider code"]').innerText()
+
   const p = await open(null, { start: '/ride', at: { lat: 10.52, lng: 7.44 } })
   await p.locator('input[name=vehicle][value=motorcycle]').check()
   await p.locator('input[name=plate]').fill('KAD 123 QX')
   await p.locator('select[name=areaId]').selectOption({ label: 'Kawo' })
-  const email = await signUp(p, 'Musa Danjuma', 'Send my application')
+  await p.locator('input[name=shopCode]').fill(code.replace(/\D/g, ''))
+  await signUp(p, 'Musa Danjuma', 'Join the shop')
   await p.goto('/rider')
-  await expect(p.getByRole('button', { name: 'Start work' })).toHaveCount(0)
-  await expect(p).toHaveURL(/\/rider-apply$/)
-  await expect(p.locator('main')).toContainText('Creed is checking it now')
-
-  const boss = await open(await staff('platform_admin'), {
-    desk: true,
-    start: '/admin/applications',
-  })
-  const { id } = await one(`select id from auth.users where email=$1`, [email])
-  await expect(boss.locator('main')).toContainText('KAD 123 QX')
-  const cards = boss.locator('article, li').filter({ hasText: 'Musa Danjuma' })
-  await cards.last().getByRole('button', { name: 'Let this rider start' }).click()
-  await expect
-    .poll(
-      async () =>
-        (await one(`select status from public.rider_profiles where user_id=$1`, [id]))?.status,
-    )
-    .toBe('approved')
+  await expect(p).toHaveURL(/\/rider$/)
+  await seller.reload()
+  await expect(seller.locator('#team')).toContainText('Musa Danjuma')
 })
 
 test('nobody under 18, nobody without a birthday, and nobody twice', async ({ open }) => {

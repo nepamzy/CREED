@@ -176,14 +176,14 @@ export function buildAdminAlert(
       link = '/admin/shop-pay'
       break
     case 'subaccount_created':
-      subject = '[Creed] Verify a new shop sub-account in Paystack'
+      subject = '[Creed] Verify a new sub-account in Paystack'
       lines.push(
         `A Paystack sub-account was just created for ${clean(event.shopName, 80)}.`,
-        'Paystack holds the first payout to a new sub-account until you verify it, so please do this before the shop gets its first order.',
+        'Paystack holds the first payout to a new sub-account until you verify it, so please do this before their first payment.',
         'In Paystack open Subaccounts, tick the new one and press "Verify Subaccounts". The held payout is released the next working day.',
       )
       extraDetails.push(
-        ['Shop', clean(event.shopName, 80)],
+        ['For', clean(event.shopName, 80)],
         ['What to do', 'Verify the sub-account'],
       )
       external = {
