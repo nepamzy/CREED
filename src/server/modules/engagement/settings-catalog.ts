@@ -56,7 +56,7 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
   payment_split_enabled: {
     group: 'money',
     title: 'Paystack pays the shops',
-    help: 'On: Paystack sends each shop its part by itself on the next working day, and you no longer pay shops by hand. Switch it on only after a small real payment has worked. Money that Paystack has sent cannot be held back by the guard any more.',
+    help: 'On: Paystack sends each shop its part by itself on the next working day, and you no longer pay shops by hand. Switch it on only after a small real payment has worked. If Creed uses a restricted Paystack key, first give that key Subaccounts: write. Money that Paystack has sent cannot be held back by the guard any more.',
     kind: onOff,
   },
   monthly_goal_kobo: {

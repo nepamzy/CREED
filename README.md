@@ -64,11 +64,14 @@ Tokens). Give it a short life, never write it into a file, and delete it when Cr
 4. **Brevo** sends every email, also the code for a new account. Until `BREVO_API_KEY` and `MAIL_FROM` are set, Supabase sends the codes: a
    few an hour, and only to people of your own Supabase team. That is enough to try things out, not to open.
 5. **Paystack.** Creed should have a business of its own at Paystack. Two apps on one business share one balance and get each other's messages.
-   Under Developers, in live mode:
+   In the list of businesses (top left), Add a Business, Duplicate an existing business copies the papers of one that is approved already.
+   Then under Developers, in live mode:
    - Webhooks: `https://your-address/api/webhooks/paystack`.
    - API configuration, **webhook signing secret**: make one, it goes into `PAYSTACK_WEBHOOK_SECRET`.
-   - API configuration, **restricted key**: Transactions write, Disputes & Refunds write, Subaccounts write, Banks read, Verification write, and
-     nothing else. It goes into `PAYSTACK_SECRET_KEY`. Even in the wrong hands it cannot send money out of the account. The full key works too.
+   - API configuration, **restricted key**: Transactions write, Disputes & Refunds write, Banks read, Verification write, and nothing else. It
+     goes into `PAYSTACK_SECRET_KEY`. Whoever steals it cannot transfer the balance to an account of their own, which the full key could do
+     (that one works too). Subaccounts write is only needed for "Paystack pays the shops" in the settings; leave it out until then, because it
+     also lets a thief change where a shop's part goes.
 
    If Paystack ever turns the key away, the guard tells the owner at once.
    When a customer's bank asks for money back (a dispute), Paystack wants an answer **within 16 hours** or it gives the money back from

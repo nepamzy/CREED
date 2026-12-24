@@ -35,7 +35,7 @@ const PAYSTACK_DEFAULT_URL = 'https://api.paystack.co'
 const PAYSTACK_KEY = /^(sk|rk)_(test|live)_[A-Za-z0-9_]{8,}$/
 /**
  * Paystack config. Fails closed (returns null, payments unavailable) unless PAYSTACK_SECRET_KEY is a well-formed key: the full key (`sk_…`)
- * or, better, a restricted one (`rk_…`) that can take payments and send them back but can never move money out of the account.
+ * or, better, a restricted one (`rk_…`) that can take payments and send them back but cannot transfer the balance to anybody.
  * A test key works everywhere; a LIVE key is accepted only when APP_ENV=production, so a live key pasted into a local or preview
  * environment can never move real money. A custom base URL (the local fake provider) is honoured only when APP_ENV=local.
  */
