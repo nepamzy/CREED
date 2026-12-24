@@ -236,7 +236,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                 },
               ]}
             >
-              {order.rider_note && <p className="mt-3">Note for the rider: {order.rider_note}</p>}
+              {to?.note && <p className="mt-3">Note for the rider: {to.note}</p>}
             </Bill>
           </Section>
 

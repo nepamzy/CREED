@@ -215,9 +215,10 @@ describe('the shop', () => {
         ).rows[0].paystack_subaccount_code,
       ).toBeNull()
       const MINE = `select public.my_vendor_bank($1) r`
-      const mine = await callJson(c, AAL2(helper), MINE, [v.id])
+      const mine = await callJson(c, AAL2(owner), MINE, [v.id])
       expect(mine).toMatchObject({ set: true, bank_name: 'Kuda', account_masked: '******4321' })
       expect(JSON.stringify(mine)).not.toContain('v1.k1')
+      expect(await callJson(c, AAL2(helper), MINE, [v.id])).toEqual({ set: true })
       await refused(c, [AAL2(other), null], MINE, [v.id])
       const log = await c.query(
         `select action, details from public.audit_events where entity_id=$1 and action like 'vendor.bank%' order by id`,

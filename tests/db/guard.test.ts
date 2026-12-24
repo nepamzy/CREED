@@ -513,6 +513,36 @@ describe('the page', () => {
     })
   })
 
+  it('counts the signatures somebody draws for another person, and tells the team when it goes on', async () => {
+    await withTx(async (c) => {
+      const [boss, rider, buyer, seller] = [
+        await staff(c, 'platform_admin'),
+        await createUser(c, 'rider'),
+        await createUser(c, 'buyer'),
+        await createUser(c, 'seller'),
+      ]
+      const { order } = await paidOrder(c)
+      await c.query(`delete from app_private.rate_limits where key like 'guard:told:%'`)
+      const draw = async (of: string, by: string) =>
+        (await svc(c, () => c.query(`select public.signature_try($1,$2,$3) r`, [order, of, by])))
+          .rows[0].r
+      for (let i = 0; i < 12; i++) expect(await draw(buyer, rider)).toBe(true)
+      expect(await incident(c, 'signatures', order)).toBeUndefined()
+      expect(await draw(buyer, rider)).toBe(false)
+      expect(await draw(buyer, seller)).toBe(false) // not on somebody else's phone either
+      expect(await draw(rider, seller)).toBe(true) // the rider's own signature at the shop is another matter
+      expect(await incident(c, 'signatures', order)).toMatchObject({ level: 'warning', times: 2 })
+      expect((await notesOf(c, boss)).map((n) => n.title)).toContain(
+        'Somebody may be copying a signature',
+      )
+      for (const who of [AAL2(boss), AAL2(rider), null])
+        expect(
+          (await callFails(c, who, `select public.signature_try($1,$2,$3)`, [order, buyer, rider]))
+            .code,
+        ).toBe(PRIV_DENIED)
+    })
+  })
+
   it('never shows an internet address, not even its fingerprint', async () => {
     await withTx(async (c) => {
       const boss = await staff(c, 'platform_admin')

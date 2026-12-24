@@ -85,7 +85,7 @@ describe('schema hygiene (asserted from the catalog)', () => {
         exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive) as has_restrictive
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where c.relkind = 'r' and n.nspname = 'public' and
-        has_table_privilege('authenticated', c.oid, 'select')`)
+        has_any_column_privilege('authenticated', c.oid, 'select')`)
     expect(r.rowCount).toBeGreaterThan(5)
     for (const row of r.rows) expect(row.has_restrictive, row.relname).toBe(true)
   })

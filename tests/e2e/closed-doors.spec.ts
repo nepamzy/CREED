@@ -148,6 +148,35 @@ test('programs that try the doors of other software find nothing', async ({ requ
   }
 })
 
+test('who knows the address of the database gets no further there', async ({ request }) => {
+  const at = process.env.SUPABASE_URL!
+  // this key opens nothing by itself, but a thief might find it
+  const headers = { apikey: process.env.SUPABASE_PUBLISHABLE_KEY! }
+  const email = `past-the-app-${Date.now()}@creed.test`
+  for (const [path, data] of [
+    ['signup', { email, password: PASSWORD, data: { adult_declared: true } }],
+    ['signup', { data: {} }],
+    ['otp', { email, create_user: true, data: { adult_declared: true } }],
+  ] as const) {
+    const r = await request.post(`${at}/auth/v1/${path}`, { headers, data })
+    expect(r.status(), path).toBeGreaterThanOrEqual(400)
+    expect(await r.text(), path).toMatch(/disabled|not allowed/i)
+  }
+  for (const path of ['orders?select=*', 'profiles?select=*', 'rpc/who_am_i', '']) {
+    const r = await request.get(`${at}/rest/v1/${path}`, { headers })
+    expect([401, 403], path).toContain(r.status())
+  }
+})
+
+test('somebody who finds a hole knows where to tell us', async ({ request }) => {
+  const r = await request.get('/.well-known/security.txt')
+  expect(r.headers()['content-type']).toContain('text/plain')
+  const text = await r.text()
+  expect(text).toMatch(/^Contact: https?:\/\/\S+\/contact$/m)
+  const until = new Date(/^Expires: (.+)$/m.exec(text)![1]!).getTime() - Date.now()
+  expect(until / 86_400_000).toBeGreaterThan(170)
+})
+
 test('the page itself is locked down: headers, cookies, and no keys in the code', async ({
   open,
 }) => {

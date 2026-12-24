@@ -141,7 +141,11 @@ export function BankCard({
       <h2 id="bank-h" className="mb-3 flex items-center gap-2 text-lg font-bold">
         <Icon name="bank" className="text-brand-700" /> Where we pay you
       </h2>
-      {account.set ? (
+      {account.set && !account.account_name ? (
+        <p className="text-muted">
+          The owner of the shop has added a bank account. Only the owner can see and change it.
+        </p>
+      ) : account.set ? (
         <>
           <p className="text-lg font-bold uppercase">{account.account_name}</p>
           <p className="nums text-muted">

@@ -60,7 +60,9 @@ export async function riderCompleteDeliveryAction(
     .select('customer_id')
     .eq('id', orderId)
     .maybeSingle()
-  const mismatch = ord?.customer_id ? await signatureProblem(ord.customer_id, customer.png) : null
+  const mismatch = ord?.customer_id
+    ? await signatureProblem(ord.customer_id, customer.png, { order: orderId, by: riderId })
+    : null
   if (mismatch) return failed(mismatch)
 
   const { data, error } = await service.rpc('rider_delivery_complete', {
@@ -156,6 +158,15 @@ export async function vendorRiderPickupSignedAction(
   if (!sig.ok) return failed('The rider must sign in the box.')
   if (!(await rateLimit(`rider-pickup-sign:${actor}`, 600, 30)))
     return failed('Too many attempts. Please wait a few minutes.')
+  // Read with the shop's own rights: an order of another shop is not there for them.
+  const own = await (
+    await createSupabaseServerClient()
+  )
+    .from('orders')
+    .select('id')
+    .eq('id', orderId)
+    .maybeSingle()
+  if (!own.data) return failed('That order was not found.')
   const service = createSupabaseServiceClient()
   const { data: job } = await service
     .from('delivery_assignments')
@@ -164,7 +175,10 @@ export async function vendorRiderPickupSignedAction(
     .eq('status', 'accepted')
     .maybeSingle()
   if (!job) return failed('There is no rider waiting to collect this order any more.')
-  const mismatch = await signatureProblem(job.rider_id as string, sig.png)
+  const mismatch = await signatureProblem(job.rider_id as string, sig.png, {
+    order: orderId,
+    by: actor,
+  })
   if (mismatch) return failed(mismatch)
   const { data, error } = await service.rpc('vendor_rider_pickup_signed', {
     p_actor: actor,

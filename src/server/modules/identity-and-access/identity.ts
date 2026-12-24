@@ -46,11 +46,23 @@ export const SIGNATURE_MISMATCH =
 
 /**
  * Compares a signature drawn now with the one the person saved. Someone who never saved one is not stopped; they are asked for it at
- * their next checkout. Returns an error message, or null when the signature may go ahead.
+ * their next checkout. Returns an error message, or null when the signature may go ahead. The caller first makes sure that the order is
+ * one that the person holding the phone may hand over. The tries are counted: whoever may try for ever learns to draw it.
  */
-export async function signatureProblem(userId: string, nowPng: Buffer): Promise<string | null> {
+export async function signatureProblem(
+  userId: string,
+  nowPng: Buffer,
+  at: { order: string; by: string },
+): Promise<string | null> {
   const saved = await savedSignature(userId)
   if (!saved) return null
+  const { data: mayTry } = await createSupabaseServiceClient().rpc('signature_try', {
+    p_order: at.order,
+    p_of: userId,
+    p_by: at.by,
+  })
+  if (mayTry !== true)
+    return 'Too many signatures that do not look like the saved one. Use the code instead, or ask us for help.'
   const r = signaturesMatch(saved, nowPng)
   if (r.ok) return null
   return r.reason === 'unreadable'

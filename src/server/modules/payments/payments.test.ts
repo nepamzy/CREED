@@ -115,6 +115,9 @@ describe('webhookToCall', () => {
       }),
     ).toBe('invalid')
     expect(webhookToCall('nope')).toBe('invalid')
+    expect(
+      webhookToCall({ event: 'customeridentification.failed', data: { customer_code: 'x' } }),
+    ).toBeNull()
   })
 })
 

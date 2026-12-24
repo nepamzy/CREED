@@ -4002,6 +4002,10 @@ begin
   end if;
   select * into b from public.vendor_bank_accounts where vendor_id = p_vendor;
   if not found then return jsonb_build_object('set', false); end if;
+  -- the people who help in a shop see that there is an account, not whose it is
+  if not exists (select 1 from public.vendor_staff where vendor_id = p_vendor and user_id = v_actor and staff_role = 'owner') then
+    return jsonb_build_object('set', true);
+  end if;
   return jsonb_build_object('set', true, 'bank_name', b.bank_name, 'account_name', b.account_name,
     'account_masked', repeat('*', 6) || b.account_last4, 'verified_at', b.verified_at, 'ready_at', case when b.ready_at > now() then b.ready_at end);
 end $$;

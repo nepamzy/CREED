@@ -10,6 +10,7 @@ import { ReviewForm } from '@/components/domain/engagement-forms'
 import { HandoverChoice } from '@/components/domain/handover-choice'
 import { ORDER_STATES } from '@/components/domain/order-status'
 import { OrderTracking } from '@/components/domain/order-tracking'
+import { WhoBringsIt } from '@/components/domain/who-brings-it'
 import { PickupShopMap } from '@/components/domain/pickup-shop-map'
 import { QrImage } from '@/components/domain/qr-image'
 import { PICKUP_ORDER_QR_PREFIX } from '@/components/domain/qr-scan-button'
@@ -37,6 +38,7 @@ import { myOrderReview, pageStamp } from '@/server/modules/engagement/queries'
 import {
   getDestination,
   getOrder,
+  getOrderRider,
   getPickupCode,
   shopSlugs,
 } from '@/server/modules/orders-and-state-machine/queries'
@@ -49,6 +51,7 @@ export const metadata: Metadata = { title: 'Your order' }
 
 const ENDED = ['COMPLETED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED']
 const RIDING = ['PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED']
+const WITH_RIDER = ['RIDER_ASSIGNED', ...RIDING, 'AWAITING_RECIPIENT_PROOF']
 const ARRIVED = ['ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF']
 const BEFORE_HANDOVER = [
   'PAID',
@@ -144,7 +147,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   if (!found) notFound()
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
-  const [view, to, slugs, cards, pickup, review, money] = await Promise.all([
+  const [view, to, slugs, cards, pickup, review, money, rider] = await Promise.all([
     createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
     delivery ? getDestination(order.id) : null,
     shopSlugs([order.vendor_id]),
@@ -152,6 +155,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     order.status === 'PICKUP_AWAITING_HANDOVER' ? getPickupCode(order.id) : null,
     ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(order.status) ? myOrderReview(order.id) : null,
     getMyOrderRefunds(order.id),
+    delivery && WITH_RIDER.includes(order.status) ? getOrderRider(order.id) : null,
   ])
   const pay = view.data as PaymentView
   const charge = pay?.charge_kobo ?? 0
@@ -304,6 +308,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className="mb-4 text-muted">
                 Open the parcel first. When you confirm, the delivery is over.
               </p>
+              {rider && (
+                <div className="mb-4">
+                  <WhoBringsIt rider={rider} orderId={order.id} />
+                </div>
+              )}
               <HandoverChoice
                 sign={
                   <p>
@@ -362,11 +371,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </Panel>
           )}
 
-          {delivery && RIDING.includes(order.status) && (
+          {delivery && (rider || RIDING.includes(order.status)) && (
             <Panel id="tracking" title="Your rider">
-              <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
-              <div className="mt-4">
-                <ShareLocation orderId={order.id} />
+              <div className="space-y-4">
+                {rider && (!arrived || payNow) && <WhoBringsIt rider={rider} orderId={order.id} />}
+                {RIDING.includes(order.status) && (
+                  <>
+                    <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
+                    <ShareLocation orderId={order.id} />
+                  </>
+                )}
               </div>
             </Panel>
           )}
@@ -483,10 +497,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   {to?.receiver_name && (
                     <span className="block text-muted">For {to.receiver_name}</span>
                   )}
-                  {order.rider_note && (
-                    <span className="block text-muted">
-                      Note for the rider: “{order.rider_note}”
-                    </span>
+                  {to?.note && (
+                    <span className="block text-muted">Note for the rider: “{to.note}”</span>
                   )}
                 </dd>
               </div>

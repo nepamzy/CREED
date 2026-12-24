@@ -27,10 +27,14 @@ const envelope = z.object({
 
 /** Maps a verified webhook body to a database call. Returns null for events we deliberately ignore. */
 export function webhookToCall(body: unknown): PaymentEventCall | 'invalid' | null {
+  // Paystack has many more events (transfers, plans, identity checks), each with its own shape. Saying "invalid" would make it try for days.
+  const kind = z.object({ event: z.string() }).safeParse(body)
+  if (!kind.success) return 'invalid'
+  const event = kind.data.event
+  if (event !== 'charge.success' && event !== 'charge.failed') return null
   const p = envelope.safeParse(body)
   if (!p.success) return 'invalid'
-  const { event, data } = p.data
-  if (event !== 'charge.success' && event !== 'charge.failed') return null
+  const { data } = p.data
   const stableId = data.id !== undefined ? String(data.id) : data.reference
   return {
     eventId: `ps:${event}:${stableId}`.slice(0, 200),

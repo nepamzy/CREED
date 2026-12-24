@@ -151,7 +151,7 @@ begin
     or (o.delivery_by = 'shop' and exists (select 1 from public.vendor_staff vs where vs.vendor_id = o.vendor_id and vs.user_id = v_actor)
         and o.status not in ('PENDING_PAYMENT', 'CANCELLED', 'COMPLETED', 'REFUNDED'));
   if not v_phone and not app_private.has_any_role(array['platform_admin', 'support_agent']::public.app_role[]) then return null; end if;
-  return jsonb_build_object('area', d.area, 'zone', d.zone, 'street', d.street, 'landmark', d.landmark, 'spot', d.spot, 'instructions', d.instructions,
+  return jsonb_build_object('area', d.area, 'zone', d.zone, 'street', d.street, 'landmark', d.landmark, 'spot', d.spot, 'instructions', d.instructions, 'note', o.rider_note,
     'receiver_name', d.receiver_name, 'receiver_phone_cipher', case when v_phone then d.receiver_phone_cipher end,
     'lat', d.lat, 'lng', d.lng, 'kind', d.kind);
 end $$;

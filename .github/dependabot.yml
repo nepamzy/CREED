@@ -1,0 +1,26 @@
+# New versions of what Creed is built from, once a week and in one pull request. A version waits a week first: poisoned packages are usually
+# found within days. Security updates come at once (Settings, Advanced Security, Dependabot security updates).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Africa/Lagos
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 4
+    groups:
+      small-updates:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

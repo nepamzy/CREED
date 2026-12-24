@@ -39,8 +39,12 @@ test('from the counter to the door: three phones, pay at the door, two signature
   const job = bike.locator(`#order-${o.id}`)
   await job.getByRole('button', { name: 'Start the trip' }).click()
   await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
+  // the customer knows who to expect, but not the whole name
   await p.reload()
-  await expect(p.locator('main')).toContainText('Musa')
+  const who = p.locator('#tracking')
+  await expect(who).toContainText('Musa on a motorcycle')
+  await expect(who).toContainText('KAD 12 AB')
+  await expect(who).not.toContainText('Danjuma')
   await job.getByRole('button', { name: 'I am there' }).click()
 
   // nothing changes hands before it is paid
