@@ -190,7 +190,7 @@ begin
   for r in select g.customer_id, count(*) as n from public.payment_groups g where g.created_at > now() - interval '1 hour' group by g.customer_id having count(*) >= 20 and count(*) filter (where g.status = 'succeeded') = 0
   loop
     perform app_private.guard_report('card_testing', 'warning', r.customer_id::text, 'Somebody may be trying out stolen cards',
-      format('%s started %s payments within an hour and none of them worked.', app_private.name_of(r.customer_id), r.n), 'Paystack checks every card itself. If you do not know this person, lock the account.', '/admin/users/' || r.customer_id::text, interval '1 day');
+      format('%s started %s payments within an hour and none of them worked. Paystack checks every card itself. If you do not know this person, lock the account.', app_private.name_of(r.customer_id), r.n), null, '/admin/users/' || r.customer_id::text, interval '1 day');
   end loop;
 end $$;
 
@@ -250,8 +250,7 @@ begin
     perform app_private.guard_settle('rules_changed', 'database', 'A new version of Creed was installed.');
   elsif s.rules <> v_print then
     perform app_private.guard_report('rules_changed', 'danger', 'database', 'Somebody changed the rules of the database',
-      'A function, a permission or a timer is not what the last version of Creed installed. That can only be done with the password of Supabase.',
-      'If this was not you or your developer, change that password now and put the last backup back.');
+      'A function, a permission or a timer is not what the last version of Creed installed. That can only be done with the password of Supabase. If this was not you or your developer, change that password now and put the last backup back.');
   else
     perform app_private.guard_settle('rules_changed', 'database', 'The rules are back to what was installed.');
   end if;

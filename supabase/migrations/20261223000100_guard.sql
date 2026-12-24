@@ -271,9 +271,9 @@ begin
   select coalesce(p.display_name, 'Somebody') into v_name from public.profiles p where p.id = new.user_id;
   select coalesce(p.display_name, 'an administrator') into v_by from public.profiles p where p.id = new.granted_by;
   perform app_private.guard_report('new_team_member', 'warning', new.user_id::text || ':' || new.role::text, 'Somebody joined Creed''s team',
-    format('%s can now work as %s. %s', coalesce(v_name, 'Somebody'), case new.role when 'platform_admin' then 'an administrator' when 'finance_admin' then 'finance' else 'support' end,
+    format('%s can now work as %s. %s If you do not know about this, take the role away and lock the account.', coalesce(v_name, 'Somebody'), case new.role when 'platform_admin' then 'an administrator' when 'finance_admin' then 'finance' else 'support' end,
            case when new.granted_by is null then 'This was done directly in the database.' else 'This was done by ' || coalesce(v_by, 'an administrator') || '.' end),
-    'If you do not know about this, take the role away and lock the account.', '/admin/roles');
+    null, '/admin/roles');
   return null;
 end $$;
 create trigger role_assignments_guard after insert on public.role_assignments for each row execute function app_private.guard_hears_role();

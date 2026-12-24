@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ActionButton } from '@/components/forms/action-button'
 import { ActionForm } from '@/components/forms/action-form'
+import { ButtonLink } from '@/components/ui/button'
 import { cn } from '@/components/ui/cn'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { Input } from '@/components/ui/fields'
@@ -127,15 +128,12 @@ export function Incidents({ rows }: { rows: Incident[] }) {
                     />
                   )}
                   {i.link && i.link !== '/admin/security' && (
-                    <Link
-                      href={i.link}
-                      className="touch-target inline-flex items-center rounded-full bg-brand-700 px-5 py-2 font-bold text-white hover:bg-brand-800"
-                    >
+                    <ButtonLink href={i.link} size="sm">
                       Open it
-                    </Link>
+                    </ButtonLink>
                   )}
                   <details className="group">
-                    <summary className="touch-target inline-flex cursor-pointer list-none items-center rounded-full border border-line-strong px-5 py-2 font-bold hover:bg-surface [&::-webkit-details-marker]:hidden">
+                    <summary className="touch-target inline-flex cursor-pointer list-none items-center rounded-[var(--radius-control)] px-4 py-2 text-[0.95rem] font-bold inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface [&::-webkit-details-marker]:hidden">
                       It is settled
                     </summary>
                     <ActionForm
@@ -416,6 +414,12 @@ export function BlockedPlaces({ rows }: { rows: GuardOverview['blocks'] }) {
 }
 
 export function NightCheck({ rows }: { rows: GuardOverview['checks'] }) {
+  if (rows.length === 0)
+    return (
+      <p className="rounded-[1.35rem] border border-line bg-card px-4 py-4 text-muted sm:px-5">
+        The first check comes tonight at 3:40. “Look now” at the top does it at once.
+      </p>
+    )
   return (
     <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
       {rows.map((c) => (

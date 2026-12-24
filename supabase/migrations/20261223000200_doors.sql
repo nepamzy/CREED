@@ -129,8 +129,8 @@ begin
   select coalesce(p.display_name, 'Somebody') into v_name from public.profiles p where p.id = p_user;
   -- the only administrator there is hears about it by the email that everybody gets
   perform app_private.guard_report('team_new_phone', case when exists (select 1 from public.role_assignments r where r.role = 'platform_admin' and r.status = 'active' and r.user_id <> p_user) then 'warning' else 'note' end,
-    p_user::text, 'Your team signed in on a new phone or computer', format('%s (%s) used %s, with the password and the authenticator code.', coalesce(v_name, 'Somebody'), v_roles, coalesce(nullif(p_name, ''), 'a device we do not know')),
-    'If it was not them, lock the account now.', '/admin/users/' || p_user::text);
+    p_user::text, 'Your team signed in on a new phone or computer', format('%s (%s) used %s, with the password and the authenticator code. If it was not them, lock the account now.', coalesce(v_name, 'Somebody'), v_roles, coalesce(nullif(p_name, ''), 'a device we do not know')),
+    null, '/admin/users/' || p_user::text);
   return true;
 end $$;
 

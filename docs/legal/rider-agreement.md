@@ -4,7 +4,7 @@ Last updated: 23 December 2026
 Status: draft
 In short: You decide when you ride and which trips you take. Creed pays you 80% of the delivery price of every trip you complete.
 
-This is an agreement between [full legal name and registration number of the company that runs Creed] ("Creed") and you, the rider.
+This is an agreement between NOBS Agent [registration number, once the company is registered] ("Creed") and you, the rider.
 
 ## 1. Who can ride
 

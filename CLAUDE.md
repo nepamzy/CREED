@@ -17,9 +17,13 @@ pnpm install && pnpm db:start && bash scripts/make-env-local.sh && pnpm demo
 | Check                                                           | Time    | When                         |
 | --------------------------------------------------------------- | ------- | ---------------------------- |
 | `pnpm format:check && pnpm lint && pnpm typecheck && pnpm test` | 1 min   | before every commit          |
-| `pnpm test:db`                                                  | 1 min   | after a change in `supabase` |
+| `pnpm test:db`                                                  | 2 min   | after a change in `supabase` |
 | `pnpm test:e2e --trace off` (all) or `... -g "words"` (some)    | 4 min   | before every push            |
-| `pnpm check:secrets`                                            | seconds | before every push            |
+| `pnpm check:secrets --history`                                  | seconds | before every push            |
+
+`pnpm install` also switches on a hook that looks for secrets in what you are about to commit. If it finds one, take the secret out; never
+go around the hook. New versions of packages are only taken when they are a week old (`pnpm-workspace.yaml`), because stolen packages are
+usually found within days.
 
 Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`checks` and `db-and-browser`).
 
@@ -29,7 +33,9 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - No code that always works, no hidden door, no switch that turns off a check "for testing".
 - Never edit a migration that a real database already has. Add a new file. (Files that never ran online may still be edited.)
 - Never let more people see phone numbers, addresses, bank accounts or a rider's place than today. Phone and bank numbers are
-  encrypted (`src/server/security/field-crypto.ts`); a rider's trail is deleted after 24 hours.
+  encrypted (`src/server/security/field-crypto.ts`); a rider's trail is deleted after 24 hours. `tests/db/strangers.test.ts` holds the list
+  of who sees what; it only gets longer when the owner says so.
+- Never describe an open hole in a commit, a pull request or a comment. Close it first.
 - Never make a test pass by skipping it, by a longer wait, or with `{ force: true }`.
 
 ## Money
@@ -59,6 +65,14 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - `platform_settings` refuses unknown keys and values out of range (`app_private.setting_rule`). A new setting needs a line there and in
   `src/server/modules/engagement/settings-catalog.ts`.
 - PL/pgSQL is not checked when it is created. Call every new function once in a test.
+- A function that every page calls is written in PL/pgSQL, not in SQL: a SQL function with `set search_path` is planned again at every call.
+  One that looks up a single id also gets `set plan_cache_mode to force_generic_plan`.
+- `orders.assigned_rider_id` is only the rider a shop picked out of its own. Who carries an order is `app_private.rider_of(p_order)`.
+- Every question from outside passes `creed_door.check_request()` first: Creed's own key (`SUPABASE_DOOR_KEY`), a session that is still open,
+  an account that is not locked. So signing out and locking work at once.
+- Money, roles, settings and opening a locked account ask for an authenticator code of the last 30 minutes
+  (`app_private.require_fresh_code()`; the app shows "Is it still you?"). The team's sign-in ends after 12 hours. A test that plays the team
+  needs the time of the code in its claims (`AAL2(id)`, `claimsOf(who, minutes)`).
 
 ## Server
 
@@ -66,7 +80,13 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - Actions return `done(...)`, `failed(text, field)` or `dbFailed(error, fallback, { code: 'field' })`, so the right box is marked.
 - Reads go through `answer(reply, 'what')`: "not allowed" and "not there" are `null`, a database that did not answer is an error page
   with "Try again". Never show an empty list for a failure.
-- What visitors see is cached. After a change call `updateTag(CATALOGUE_TAG | FACTS_TAG | 'areas')` in the action.
+- What visitors see is kept with `kept(...)` (`src/server/kept.ts`), so a thousand people who ask the same thing cost one question. After a
+  change call `shopChanged(shop, item)` or `forget(tag)`, never `updateTag` alone: each server also remembers its last answers.
+- The frame of a page asks one question about the person: `loadMe()`. Do not add another one to a shell or a layout.
+- An open page asks `/api/pulse` every few seconds and is read again only when its stamp changed (`AutoRefresh`). What should show by itself
+  belongs into the stamp (`public.pulse`), not into a shorter timer.
+- The master key (`createSupabaseServiceClient`) goes past every rule of the database. Before it is used, the action has read the thing with
+  the person's own rights.
 - Anything that costs money or can be guessed (sign in, codes, payments, messages) has a `rateLimit` on the account, the e-mail or the
   code. A limit on an internet address is a `crowdLimit` with room for hundreds: MTN and Airtel put thousands of phones behind one.
 
@@ -95,6 +115,11 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - `tests/e2e/kit.ts` makes people, shops, riders and orders. `open(person, { desk, at, camera })` gives that person a browser of their
   own. Stories run side by side on an empty database, so they never lean on data that is there already.
 - Every new thing that people can do gets a story; every rule in the database gets a test that tries to break it.
+- `tests/db/strangers.test.ts` calls **every** open function as seven kinds of strangers, with other people's ids, and reads every table. A new
+  function whose boxes it cannot fill by itself needs a line in `calls` (`tests/db/burglar-town.ts`); a new private thing needs a word in
+  `SECRETS`.
+- No story pulls one of the owner's brakes (accounts, payouts, refunds): they count for the whole database, and the other stories run beside it.
+- `open(person, { strange: true })` gives a phone nobody knows, so the code by email is asked for. Without it the phone is known.
 - `scripts/fake-paystack.mjs` stands in for Paystack. Amounts choose what it does with a refund: ending in 666 it says no the first
   time, in 777 it waits for an account number, in 888 it never answers. Account numbers ending in 0000 do not exist.
 
@@ -114,6 +139,25 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - **Off until the owner turns them on** (Settings): rewards for inviting friends, sponsored items, reminders about a full cart, money as a
   birthday present, splitting payments at Paystack.
 - **Timers** run inside the database (`…_timers.sql`). They call the app only when something waits to be sent.
+
+- **Doors.** A shop, a rider or an account under attack needs a code by email on a phone that is new (`known_devices`, cookie
+  `__Host-creed-device`); the team shows its authenticator. Wrong passwords count for the account, the phone and the internet address, and a
+  phone that has signed in before is let in even while strangers are guessing. The answers never say whether an account exists.
+  `door_*` functions in `…_doors.sql`, `src/server/modules/identity-and-access/doors.ts`.
+- **Accounts are opened by the server only.** Sign-up is off at Supabase (`enable_signup = false`). Every code and link is made by us; the
+  password is changed before a new link is made, because that closes the old ones.
+- **The guard** (`…_guard.sql`, `…_watch.sql`, page Guard) notes signals, weighs them, blocks an address for strangers, holds money back, locks
+  an account and tells the owner. A new rule is a function `guard_rule_<name>` with a line in `guard_watch()`. Say something through
+  `app_private.guard_report(kind, level, subject, title, story, did, link)`: `story` is what happened and what the owner should do, `did` only
+  what Creed itself has done.
+- **Bank accounts.** A changed one waits `bank_change_wait_hours` before anything is paid into it, and the owner of the account is told by
+  email. Only the owner of a shop sees or changes it, with the password.
+- **Texts other people read** hold no phone number, link, handle or bank account, and nobody calls itself Creed (`…_words.sql` and
+  `src/lib/contact-in-text.ts` say the same; a new text column gets the trigger `no_contacts`).
+- **Photos** lie in the database and have one address each, with a version in it. Any other address is a 404 without a question
+  (`src/server/modules/shop/photo-address.ts`).
+- **Signatures** are compared by the app and counted by the database (`signature_try`): twelve tries for one order and day.
+- **The record of changes** shows every `audit_events.action` in words: a new one needs a line in `ACTIONS` (`src/lib/staff-words.ts`).
 
 ## Known and left for later
 

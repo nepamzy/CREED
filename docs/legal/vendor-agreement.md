@@ -4,7 +4,7 @@ Last updated: 23 December 2026
 Status: draft
 In short: Opening is free. You sell what you say you sell, answer orders in time and pack them well. Creed keeps 5% of what your items sell for and pays you the rest.
 
-This is an agreement between [full legal name and registration number of the company that runs Creed] ("Creed") and the person or business that opens a shop ("you").
+This is an agreement between NOBS Agent [registration number, once the company is registered] ("Creed") and the person or business that opens a shop ("you").
 
 ## 1. Opening a shop
 

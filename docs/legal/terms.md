@@ -4,7 +4,7 @@ Last updated: 23 December 2026
 Status: draft
 In short: Creed runs the marketplace, the shops sell. You see the whole price first, you sign when it arrives, and your money goes back if a shop cannot fill your order.
 
-These terms are an agreement between you and [full legal name and registration number of the company that runs Creed, and its address in Kaduna] ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
+These terms are an agreement between you and NOBS Agent [registration number, once the company is registered, and its address in Kaduna] ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
 
 ## 1. What Creed is
 

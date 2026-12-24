@@ -4,7 +4,7 @@ Last updated: 23 December 2026
 Status: draft
 In short: We keep what we need to bring you your order, pay the shop and settle a problem. Shops and riders see only what their part needs. We do not sell your data.
 
-[Full legal name and registration number of the company that runs Creed] decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page. [Name and contact of the data protection officer, if one is required.]
+NOBS Agent [registration number, once the company is registered] runs Creed, decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page. [Name and contact of the data protection officer, if one is required.]
 
 ## 1. What we keep and why
 
@@ -20,7 +20,8 @@ In short: We keep what we need to bring you your order, pay the shop and settle 
 | Reports, returns and what was written in them                                                                                        | To decide fairly                                                                | Contract; legitimate interest         |
 | Reviews, saved items, shops you follow                                                                                               | To show them to you and, for reviews, to other customers without your full name | Contract; legitimate interest         |
 | Words typed into the search box, without your name                                                                                   | To see what people look for and do not find                                     | Legitimate interest                   |
-| Security records, such as sign-ins and failed attempts, with an IP address where needed                                              | To stop fraud and break-ins                                                     | Legitimate interest                   |
+| The phones and computers you sign in with: their kind, a number in a cookie, and when they were last used                            | To notice when somebody else tries to get in                                    | Legitimate interest                   |
+| Security records, such as sign-ins and failed attempts, with a scrambled form of the internet address                                | To stop fraud and break-ins                                                     | Legitimate interest                   |
 | Messages you send us                                                                                                                 | To answer                                                                       | Legitimate interest                   |
 
 **If you have a shop** we also keep the shop's name, place, opening hours, phone number, bank account (stored encrypted), sales and payments.
@@ -35,8 +36,11 @@ In short: We keep what we need to bring you your order, pay the shop and settle 
 
 2.3 If you allow alerts, your browser gives us a technical address to send them to. Switch them off at any time under "Alerts and the app".
 
+2.4 When you choose a password we ask a public list of stolen passwords (Have I Been Pwned) whether it is on it. We send five characters of a scrambled form of it. Nobody there can tell your password or who you are.
+
 ## 3. Who sees it
 
+- **You** see the first name of the rider who brings your order, the kind of vehicle and its plate number, so that you know who comes to your door.
 - **The shop** sees your name and what you ordered. It sees your address and number only when it brings the order with its own rider.
 - **The rider** sees your name, number and address until the delivery is over.
 - **Creed's team** sees what each person's work needs. Opening a signature is written down with a name and a reason.
@@ -52,18 +56,22 @@ Some of these companies keep data outside Nigeria. We use them only under contra
 
 ## 5. How long we keep it
 
-| What                              | How long                                                  |
-| --------------------------------- | --------------------------------------------------------- |
-| Account details                   | As long as you have the account                           |
-| Orders, payments and receipts     | [six years], because the law on books and tax asks for it |
-| A rider's location trail          | 24 hours                                                  |
-| Your shared location              | Until the delivery is over                                |
-| Reports and returns               | As long as the order they belong to                       |
-| Messages through the contact page | [two years]                                               |
+| What                              | How long                                                     |
+| --------------------------------- | ------------------------------------------------------------ |
+| Account details                   | As long as you have the account                              |
+| Orders, payments and receipts     | [six years], because the law on books and tax asks for it    |
+| A rider's location trail          | 24 hours                                                     |
+| Your shared location              | Until the delivery is over                                   |
+| Phones and computers you used     | Until you sign them out, at most 400 days after the last use |
+| Security records                  | 8 days. A case that had to be looked at: 180 days            |
+| Reports and returns               | As long as the order they belong to                          |
+| Messages through the contact page | [two years]                                                  |
 
 ## 6. How we protect it
 
 Connections are encrypted. Phone numbers and bank accounts are encrypted a second time in the database. Our team signs in with a second step. Important actions are recorded.
+
+Creed also watches by itself for break-ins and fraud. It may then ask you for a code, hold a payment back or lock an account. If that happens to you, write to us and a person looks at it.
 
 ## 7. Children
 
@@ -77,6 +85,7 @@ You can ask us:
 - to correct it
 - to delete it, or to stop using it
 - to stop sending you offers
+- to have a person look at a decision that Creed took by itself
 
 Use "Your data" in your account or the contact page. We answer within 30 days. You can also complain to the Nigeria Data Protection Commission.
 
