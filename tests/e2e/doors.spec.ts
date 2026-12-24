@@ -1,4 +1,16 @@
-import { askAccount, enter, expect, mailAbout, one, PASSWORD, person, signUp, staff, tag, test } from './kit'
+import {
+  askAccount,
+  enter,
+  expect,
+  mailAbout,
+  one,
+  PASSWORD,
+  person,
+  signUp,
+  staff,
+  tag,
+  test,
+} from './kit'
 
 test('a new shop: apply, confirm, fill the shelves, get approved, be found', async ({ open }) => {
   const [name, item] = [`Zainab Fabrics ${tag()}`, `Lace ${tag()}`]
