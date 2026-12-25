@@ -307,7 +307,8 @@ export default async function OrderPage({
                       ? 'The shop is bringing your order.'
                       : 'Your delivery is with the rider.'}{' '}
                     Pay the delivery fee of {formatNaira(dueKobo)} plus the payment charge of{' '}
-                    {formatNaira(charge)} now. You pay for your things when they reach you.
+                    {formatNaira(charge)} now: your things set off once it is in. You pay for them
+                    when they reach you.
                   </>
                 ) : (
                   <>

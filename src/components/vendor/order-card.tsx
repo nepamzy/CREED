@@ -121,7 +121,9 @@ export function OrderCard({
               <li className="flex gap-2.5">
                 <Icon name="pin" size={20} className="mt-0.5 shrink-0 text-muted" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {inOneLine(to.street, to.landmark, to.spot)}
+                  {to.fee_due
+                    ? 'The address shows once the delivery fee is paid.'
+                    : inOneLine(to.street, to.landmark, to.spot)}
                   {to.receiver_phone && (
                     <a
                       href={`tel:${to.receiver_phone}`}

@@ -19,7 +19,7 @@ You pay the total. There is no other fee for customers.
 
 2.1 You pay on Paystack's page with the ways it offers there. Creed never sees your card number.
 
-2.2 Unless the order is very large, you place it without paying. On a delivery you pay the delivery fee in the app when the rider has your order, and for your things when they reach you, before they are handed over. When you collect, you pay at the shop, in the app. The checkout says when an order must be paid first. Riders do not take cash.
+2.2 Unless the order is very large, you place it without paying. On a delivery you pay the delivery fee in the app when the rider has your order, which must be paid before the order leaves, and for your things when they reach you, before they are handed over. When you collect, you pay at the shop, in the app. The checkout says when an order must be paid first. Riders do not take cash.
 
 ## 3. Delivery
 

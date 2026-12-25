@@ -55,7 +55,7 @@ export default async function Payments() {
               : [
                   {
                     name: 'Pay when you receive it',
-                    text: `For orders up to ${formatNaira(f?.door_max_kobo ?? 5_000_000)}. You order without paying. On a delivery you pay the delivery fee when the rider has your order, and for your things when they reach you, on your own phone with card or transfer.`,
+                    text: `For orders up to ${formatNaira(f?.door_max_kobo ?? 5_000_000)}. You order without paying. On a delivery you pay the delivery fee when the rider has your order (the rider sets off once it is in), and for your things when they reach you, on your own phone with card or transfer.`,
                   },
                 ]),
           ]}

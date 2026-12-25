@@ -416,7 +416,8 @@ export function CheckoutForm({
                   {wantsDelivery ? (
                     <p className="text-muted">
                       You pay the delivery fee when the rider has your order, and for your things
-                      when they reach you. Both in the app, by card, bank transfer or USSD.
+                      when they reach you. The rider leaves once the fee is paid. Both in the app,
+                      by card, bank transfer or USSD.
                     </p>
                   ) : (
                     <p className="text-muted">

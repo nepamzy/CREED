@@ -172,15 +172,55 @@ describe('an order placed without money', () => {
     })
   })
 
-  it('takes everything at once at the door when the fee was not paid on the way', async () => {
+  it('keeps the trip locked and the place untold until the fee is in', async () => {
     await withTx(async (c) => {
       const t = await town(c)
       const a = await collected(c, t)
-      await arrive(c, t, a.assignment_id)
-      const { total, due } = await money(c, t)
-      expect(await view(c, t)).toMatchObject({ amount_kobo: total })
+      const go = `select public.rider_start_route($1)`
+      const jobs = `select public.my_assignments() r`
+      const map = `select public.rider_job_map($1) r`
+      expect((await callFails(c, rider(t.rider), go, [a.assignment_id])).message).toContain(
+        'fee_not_paid',
+      )
+      const [locked] = await callJson(c, rider(t.rider), jobs)
+      expect(locked).toMatchObject({ fee_due: true, dest_lat: null, street: null, spot: null })
+      expect((await callJson(c, rider(t.rider), map, [a.assignment_id])).destination).toBeNull()
+      // the rider can still call
+      const who = await callJson(c, rider(t.rider), `select public.rider_customer_contact($1) r`, [
+        a.assignment_id,
+      ])
+      expect(who.name).toBeTruthy()
+
       await payOrder(c, AAL2(t.cust), t.order)
-      expect(await shares(c, t)).toEqual([{ paid: total, shop: due - FEE, rider: FEE }])
+      const [open] = await callJson(c, rider(t.rider), jobs)
+      expect(open.fee_due).toBe(false)
+      expect(open.dest_lat).not.toBeNull()
+      expect((await callJson(c, rider(t.rider), map, [a.assignment_id])).destination).not.toBeNull()
+      await arrive(c, t, a.assignment_id)
+      expect(await orderStatus(c, t.order)).toBe('ARRIVAL_DETECTED')
+    })
+  })
+
+  it('tells a shop that brings it itself the place only after the fee', async () => {
+    await withTx(async (c) => {
+      const t = await town(c)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(t.owner), t.order, step)
+      await as(c, AAL2(t.owner), () =>
+        c.query(`select public.vendor_deliver_myself($1)`, [t.order]),
+      )
+      const where = () =>
+        callJson(c, AAL2(t.owner), `select public.order_destination($1) r`, [t.order])
+      expect(await where()).toMatchObject({ fee_due: true, lat: null, street: null, spot: null })
+      // the customer sees their own place all along
+      const own = await callJson(c, AAL2(t.cust), `select public.order_destination($1) r`, [
+        t.order,
+      ])
+      expect(own.lat).not.toBeNull()
+      await payOrder(c, AAL2(t.cust), t.order)
+      const now = await where()
+      expect(now.fee_due).toBe(false)
+      expect(now.lat).not.toBeNull()
     })
   })
 

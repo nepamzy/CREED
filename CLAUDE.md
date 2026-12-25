@@ -143,7 +143,7 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - **Orders.** Paid orders wait at most `vendor_response_hours` of opening time for the shop. Unpaid ones end after
   `unpaid_order_expiry_minutes`. Only `app_private.step_order` changes a status.
 - **Paying.** An order up to `pay_on_delivery_max_kobo` is placed without money (`pay_on_delivery_enabled`). On a delivery the fee can be
-  paid once the parcel has left the shop, the goods at the door; `app_private.due_now` says what, `order_paid` whether all of it is in. Never
+  paid once the parcel has left the shop and the trip does not start without it (nor is the address told: `fee_owed`), the goods at the door; `app_private.due_now` says what, `order_paid` whether all of it is in. Never
   test "a payment succeeded" where you mean "the order is paid".
 - **Handover.** Shop, rider and customer sign, and the signature must look like the saved one. Or one scans the other's code.
 - **Riders of a shop.** A code from the shop joins them, and that is the only way to sign up as a rider now. A shop without a rider

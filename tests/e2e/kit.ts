@@ -284,7 +284,7 @@ export async function toTheDoor(
   o: { id: string },
   s: Shop,
   carrier: Person,
-  { arrived = true } = {},
+  { arrived = true, collected = false } = {},
 ) {
   const as = (who: Person, call: string, ...args: unknown[]) =>
     asPerson(who.id, `select public.${call} r`, args)
@@ -293,6 +293,18 @@ export async function toTheDoor(
   const a = await as(carrier, 'rider_accept_order($1)', o.id)
   const { token } = await as(s.owner, 'vendor_issue_pickup_token($1)', o.id)
   await as(carrier, 'rider_confirm_pickup($1)', token)
+  if (collected) return
+  // to be paid on arrival: the trip waits for the delivery fee
+  const [{ owed }] = await q(`select app_private.fee_owed($1) owed`, [o.id])
+  if (owed) {
+    const { customer_id } = await one(`select customer_id from public.orders where id=$1`, [o.id])
+    const pay = await asPerson(customer_id, `select public.payment_prepare($1) r`, [o.id])
+    await q(`select public.payment_apply_event($1,'charge.success',$2,$3,'NGN','{}'::jsonb)`, [
+      `e2e-${randomUUID()}`,
+      pay.reference,
+      pay.amount_kobo,
+    ])
+  }
   await as(carrier, 'rider_start_route($1)', a.assignment_id)
   if (arrived) await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
 }

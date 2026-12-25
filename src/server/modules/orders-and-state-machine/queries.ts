@@ -179,6 +179,8 @@ export type Destination = {
   note: string | null
   receiver_name: string | null
   receiver_phone: string | null
+  /** the delivery fee is not in: a shop that brings it is not told the place yet */
+  fee_due: boolean
   lat: number | null
   lng: number | null
   /** how exact the point on the map is: a pin, a known spot, or only the middle of the area */

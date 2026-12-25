@@ -9,9 +9,16 @@ import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
+import { Icon } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/states'
+import { showPhone } from '@/lib/phone'
+import { inOneLine } from '@/lib/place-words'
 import { pageStamp } from '@/server/modules/engagement/queries'
-import { getOrder, listOrders } from '@/server/modules/orders-and-state-machine/queries'
+import {
+  getDestination,
+  getOrder,
+  listOrders,
+} from '@/server/modules/orders-and-state-machine/queries'
 import { listPendingRiderPickups, riderOnTheWay } from '@/server/modules/riders/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
@@ -99,9 +106,7 @@ export default async function ShopHandover({
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
-                {o.fulfilment === 'delivery' && (
-                  <p className="text-muted">Take it to the customer, then finish it here.</p>
-                )}
+                {o.fulfilment === 'delivery' && <TakeItThere orderId={o.id} />}
                 {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
                 <PickupHandoverCard orderId={o.id} />
               </Card>
@@ -116,5 +121,34 @@ export default async function ShopHandover({
         </Section>
       )}
     </>
+  )
+}
+
+/** For a shop that brings it itself: call for the delivery fee first, and only then the address. */
+async function TakeItThere({ orderId }: { orderId: string }) {
+  const to = await getDestination(orderId)
+  const who = to?.receiver_name ?? 'the customer'
+  return (
+    <div className="space-y-3">
+      {to?.fee_due ? (
+        <Alert tone="warning" title="Do not leave yet">
+          Call {who} to pay the delivery fee. The address shows when the tick comes.
+        </Alert>
+      ) : (
+        <p>
+          <b>Take it to {who}, then finish it here.</b>
+          {to && (
+            <span className="block text-muted [overflow-wrap:anywhere]">
+              {[inOneLine(to.spot, to.street), to.landmark, to.area].filter(Boolean).join(', ')}
+            </span>
+          )}
+        </p>
+      )}
+      {to?.receiver_phone && (
+        <ButtonLink href={`tel:${to.receiver_phone}`} variant="secondary">
+          <Icon name="phone" size={20} /> Call {who}, {showPhone(to.receiver_phone)}
+        </ButtonLink>
+      )}
+    </div>
   )
 }
