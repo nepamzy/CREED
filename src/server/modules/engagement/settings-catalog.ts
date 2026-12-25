@@ -37,8 +37,8 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
   },
   pay_on_delivery_enabled: {
     group: 'open',
-    title: 'Paying at the door',
-    help: 'The customer pays in the app when the rider is there. Food is always paid before.',
+    title: 'Paying when it arrives',
+    help: 'Customers order without paying. The delivery fee is paid when the rider has the parcel, the rest when it reaches them.',
     kind: onOff,
   },
   pay_on_delivery_max_kobo: {

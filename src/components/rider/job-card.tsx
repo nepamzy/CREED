@@ -1,4 +1,4 @@
-import { RiderPaymentGate } from '@/components/domain/pay-at-door-notice'
+import { RiderPaymentGate, RiderPaymentTicks } from '@/components/domain/pay-at-door-notice'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
 import { Trail } from '@/components/ui/trail'
@@ -100,7 +100,8 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
         </>
       )}
 
-      <div className="mt-5">
+      <div className="mt-5 space-y-4">
+        {a.pay_on_delivery && !collecting && !there && <RiderPaymentTicks orderId={a.order_id} />}
         {collecting && <Collect />}
         {a.status === 'picked_up' && <StartTrip assignmentId={a.assignment_id} />}
         {a.status === 'en_route' && !there && <IAmThere assignmentId={a.assignment_id} />}
@@ -114,6 +115,7 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
                 <Icon name="phone" size={20} /> Call {firstName}
               </ButtonLink>
             )}
+            {a.pay_on_delivery && <RiderPaymentTicks orderId={a.order_id} />}
             <RiderPaymentGate orderId={a.order_id}>
               <Handoff orderId={a.order_id} receiver={c?.name ?? a.receiver_name} />
             </RiderPaymentGate>

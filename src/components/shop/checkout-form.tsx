@@ -169,7 +169,7 @@ export function CheckoutForm({
   const wantsDelivery = Object.values(choices.fulfilment).includes('delivery')
   const needsAddress = wantsDelivery && !chosen
   const doorPossible = bill.door_enabled && bill.groups.some((g) => g.door_allowed)
-  const doorOn = choices.payAtDoor && doorPossible
+  const doorOn = choices.payAtDoor && doorPossible // no choice to make: whatever can wait, waits
   const someNow = bill.groups.some((g) => g.pay_timing === 'now')
   const blocked = bill.problems.length > 0
   const total = grandTotal(bill)
@@ -406,49 +406,41 @@ export function CheckoutForm({
           )}
 
           <Block title="How do you want to pay?">
-            {doorPossible ? (
-              <fieldset>
-                <legend className="sr-only">How do you want to pay?</legend>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <Choice
-                    name="payment"
-                    value="door"
-                    on={doorOn}
-                    onPick={() => void change({ ...choices, payAtDoor: true })}
-                    title="When it arrives"
-                  >
-                    Check it, pay, then sign.
-                  </Choice>
-                  <Choice
-                    name="payment"
-                    value="now"
-                    on={!doorOn}
-                    onPick={() => void change({ ...choices, payAtDoor: false })}
-                    title="Now"
-                  >
-                    Card, bank transfer or USSD.
-                  </Choice>
+            {/* what can wait, waits: the server is told so, there is nothing to choose */}
+            {doorOn && <input type="hidden" name="payment" value="door" form="checkout" />}
+            {doorOn ? (
+              <div className="flex gap-3 rounded-[1.1rem] bg-surface px-4 py-3.5">
+                <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
+                <div>
+                  <b>Nothing to pay now.</b>
+                  {wantsDelivery ? (
+                    <p className="text-muted">
+                      You pay the delivery fee when the rider has your order, and for your things
+                      when they reach you. Both in the app, by card, bank transfer or USSD.
+                    </p>
+                  ) : (
+                    <p className="text-muted">
+                      You pay in the app when you collect it, by card, bank transfer or USSD.
+                    </p>
+                  )}
+                  {someNow && (
+                    <p className="mt-2 font-semibold">
+                      {bill.groups
+                        .filter((g) => g.pay_timing === 'now')
+                        .map((g) => g.vendor_name)
+                        .join(' and ')}{' '}
+                      must be paid now, because very large orders are paid first.
+                    </p>
+                  )}
                 </div>
-                {doorOn && someNow && (
-                  <p className="mt-3 text-muted">
-                    {bill.groups
-                      .filter((g) => g.pay_timing === 'now')
-                      .map((g) => g.vendor_name)
-                      .join(' and ')}{' '}
-                    must be paid now. Food is cooked after it is paid, and very large orders are
-                    paid first.
-                  </p>
-                )}
-              </fieldset>
+              </div>
             ) : (
               <p className="flex gap-3 rounded-[1.1rem] bg-surface px-4 py-3.5">
                 <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
                 <span>
                   <b>Pay now by card, bank transfer or USSD.</b>
                   <span className="block text-muted">
-                    {bill.groups.every((g) => g.is_food)
-                      ? 'Food is cooked after it is paid. If the shop cannot make it, your money goes back.'
-                      : 'If the shop cannot fill your order, your money goes back.'}
+                    If the shop cannot fill your order, your money goes back.
                   </span>
                 </span>
               </p>
@@ -456,7 +448,6 @@ export function CheckoutForm({
             {payNow && !canPayOnline && (
               <Alert tone="warning" className="mt-3" plain>
                 Online payment is not open yet.
-                {doorPossible && ' Choose to pay when it arrives.'}
               </Alert>
             )}
           </Block>

@@ -18,7 +18,7 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   open,
 }) => {
   const item = `Atamfa ${tag()}`
-  const s = await shop({ items: [[item, 12_000]] })
+  const s = await shop({ items: [[item, 62_000]] /* a very large order is paid first */ })
   await rider()
   const p = await open(null, { start: `/products?q=${encodeURIComponent(item)}` })
 
@@ -37,7 +37,7 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   ).toBeVisible()
   await p.goto('/cart')
   await expect(p.locator('main')).toContainText(item)
-  await expect(p.locator('main')).toContainText('₦12,000')
+  await expect(p.locator('main')).toContainText('₦62,000')
 
   // a new account, and the cart is still there
   await p
@@ -60,7 +60,6 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   await p.getByRole('button', { name: 'Use this address' }).click()
   await expect(p.getByText('14 Sardauna Crescent').first()).toBeVisible()
   await draw(p)
-  await p.locator('input[name=payment][value=now]').check()
 
   // the sum on the button is the sum Paystack asks for
   const pay = p.locator('button[form=checkout]')

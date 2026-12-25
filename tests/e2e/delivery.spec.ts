@@ -242,3 +242,50 @@ test('the road on the map: times on foot, by bike and by car, and a line that ge
   await expect(bike.getByText(/ to go, about /)).toBeVisible()
   await looksRight(bike, 'the road for the rider')
 })
+
+test('a shop’s own rider: the fee is paid on the way and ticked, the goods at the door', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Wall clock', 9_000]] })
+  await q(`update public.vendors set delivery_by='shop', delivery_fee_kobo=70000 where id=$1`, [
+    s.id,
+  ])
+  const [buyer, carrier] = [await person('Hauwa Musa'), await rider()]
+  await q(
+    `insert into public.vendor_riders (vendor_id, name, phone, email, rider_user_id, claimed_at)
+     values ($1,'Musa Danjuma','08031234567',$2,$3, now())`,
+    [s.id, carrier.email, carrier.id],
+  )
+  // nothing is paid when the order is placed
+  const o = await order(buyer, s, { door: true })
+  await toTheDoor(o, s, carrier, { arrived: false })
+
+  const [bike, p] = await Promise.all([
+    open(carrier, { start: '/rider', at: KADUNA }),
+    open(buyer, { start: `/orders/${o.id}` }),
+  ])
+  const job = bike.locator(`#order-${o.id}`)
+  const ticks = job.getByRole('list', { name: 'Payments' }).getByRole('listitem')
+  await expect(ticks.first()).toContainText('Not paid yet')
+
+  const pay = async () => {
+    await p.getByRole('button', { name: /^Pay/ }).first().click()
+    await p.waitForURL(/:3002\//)
+    await p.getByRole('button', { name: 'Simulate successful payment' }).click()
+    await p.waitForURL(/:3000\/orders/)
+  }
+  await expect(p.locator('#pay')).toContainText('Pay the delivery fee of ₦700')
+  await pay()
+  // the rider sees the tick come by itself
+  await expect(ticks.first()).toHaveText(/Delivery fee ₦700\s*Paid/, { timeout: 30_000 })
+  await expect(ticks.nth(1)).toContainText('Not paid yet')
+  await expect(p.locator('#pay')).toHaveCount(0)
+
+  await job.getByRole('button', { name: 'I am there' }).click()
+  await expect(job.locator('canvas:visible')).toHaveCount(0)
+  await p.reload()
+  await expect(p.locator('#pay')).toContainText('₦9,000')
+  await pay()
+  await expect(job.locator('canvas:visible').first()).toBeVisible({ timeout: 30_000 })
+  await expect(ticks.nth(1)).toHaveText(/The goods ₦9,000\s*Paid/)
+})

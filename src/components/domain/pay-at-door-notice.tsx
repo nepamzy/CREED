@@ -1,5 +1,6 @@
 import { Alert } from '@/components/ui/alert'
 import { formatNaira } from '@/lib/money'
+import { PaymentTicks } from './payment-ticks'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 
@@ -14,15 +15,20 @@ const paymentOf = async (order: string) =>
 export async function PayAtDoorNotice({ orderId }: { orderId: string }) {
   const v = await paymentOf(orderId)
   if (!v?.pay_at_door) return null
-  return v.paid ? (
-    <Alert tone="success" title="Paid">
-      We have the customer’s {formatNaira(v.amount_kobo)}. You can hand it over.
-    </Alert>
-  ) : (
-    <Alert tone="warning" title={`The customer pays ${formatNaira(v.amount_kobo)} now`}>
-      They open the order in their app and tap Pay. Keep the parcel until this turns into “Paid”; it
-      changes by itself.
-    </Alert>
+  return (
+    <div className="space-y-3">
+      <PaymentTicks view={v} />
+      {v.paid ? (
+        <Alert tone="success" title="Paid">
+          We have the customer’s {formatNaira(v.total_kobo)}. You can hand it over.
+        </Alert>
+      ) : (
+        <Alert tone="warning" title={`The customer pays ${formatNaira(v.amount_kobo)} now`}>
+          They open the order in their app and tap Pay. Keep the parcel until this turns into
+          “Paid”; it changes by itself.
+        </Alert>
+      )}
+    </div>
   )
 }
 
@@ -49,10 +55,15 @@ export async function RiderPaymentGate({
     <>
       {v?.pay_at_door && (
         <Alert tone="success" title="Paid">
-          We have the customer’s {formatNaira(v.amount_kobo)}. Now they sign for the parcel.
+          We have the customer’s {formatNaira(v.total_kobo)}. Now they sign for the parcel.
         </Alert>
       )}
       {children}
     </>
   )
+}
+
+/** On the rider's card for the whole trip: which of the two payments has come. */
+export async function RiderPaymentTicks({ orderId }: { orderId: string }) {
+  return <PaymentTicks view={await paymentOf(orderId)} />
 }

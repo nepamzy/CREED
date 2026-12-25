@@ -169,6 +169,9 @@ export default async function OrderPage({
   // an order that is paid when it is received: is it paid yet, and is this the moment to pay?
   const owes = pay?.pay_at_door === true && !paid && !ended
   const payNow = unpaid || (owes && pay?.can_pay_now === true)
+  const dueKobo = unpaid || !pay ? order.total_kobo : pay.amount_kobo
+  // the first of the two payments: only the delivery fee can be paid now
+  const feeDue = owes && pay !== null && !pay.fee_paid && pay.amount_kobo < pay.total_kobo
   const stage = orderStage({ status: order.status, fulfilment: order.fulfilment, owes, paid })
   const arrived = delivery && ARRIVED.includes(order.status)
   const collecting = order.status === 'PICKUP_AWAITING_HANDOVER'
@@ -281,7 +284,13 @@ export default async function OrderPage({
           )}
 
           {payNow && (
-            <Panel id="pay" title={unpaid ? 'Pay for your order' : 'Pay, then sign'} loud>
+            <Panel
+              id="pay"
+              title={
+                unpaid ? 'Pay for your order' : feeDue ? 'Pay the delivery fee' : 'Pay, then sign'
+              }
+              loud
+            >
               {paying && <StillOnItsWay />}
               <p className="mb-4 text-muted">
                 {unpaid ? (
@@ -292,14 +301,22 @@ export default async function OrderPage({
                     You pay {formatNaira(order.total_kobo)} plus the payment charge of{' '}
                     {formatNaira(charge)}.
                   </>
+                ) : feeDue ? (
+                  <>
+                    {order.status === 'PICKUP_AWAITING_HANDOVER'
+                      ? 'The shop is bringing your order.'
+                      : 'Your delivery is with the rider.'}{' '}
+                    Pay the delivery fee of {formatNaira(dueKobo)} plus the payment charge of{' '}
+                    {formatNaira(charge)} now. You pay for your things when they reach you.
+                  </>
                 ) : (
                   <>
-                    Check your things first. Then pay {formatNaira(order.total_kobo)} plus the
-                    payment charge of {formatNaira(charge)}, here on your phone.
+                    Check your things first. Then pay {formatNaira(dueKobo)} plus the payment charge
+                    of {formatNaira(charge)}, here on your phone.
                   </>
                 )}
               </p>
-              <PayButtons orderId={order.id} sum={order.total_kobo + charge} />
+              <PayButtons orderId={order.id} sum={dueKobo + charge} />
               {unpaid && (pay?.unpaid_siblings ?? 0) > 1 && pay?.checkout_id && (
                 <p className="mt-4">
                   You have {pay.unpaid_siblings} orders to pay.{' '}

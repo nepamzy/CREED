@@ -4,12 +4,12 @@ The marketplace for Kaduna. Shops sell, riders deliver, and the customer signs w
 
 One app, four places:
 
-| Who          | Where     | What they do there                                                                                                               |
-| ------------ | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Customer     | `/`       | Search, fill a cart from several shops, see the whole price, pay with Paystack or at the door, follow the rider on the map, sign |
-| Shop         | `/vendor` | Items, deals, promo codes, orders, own riders, earnings                                                                          |
-| Rider        | `/rider`  | Trips with distance and pay before they accept, handover by signature or code, pay                                               |
-| Creed's team | `/admin`  | Shops and riders to approve, orders, reports, money, places, prices, growth                                                      |
+| Who          | Where     | What they do there                                                                                                           |
+| ------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Customer     | `/`       | Search, fill a cart from several shops, see the whole price, pay with Paystack on arrival, follow the rider on the map, sign |
+| Shop         | `/vendor` | Items, deals, promo codes, orders, own riders, earnings                                                                      |
+| Rider        | `/rider`  | Trips with distance and pay before they accept, handover by signature or code, pay                                           |
+| Creed's team | `/admin`  | Shops and riders to approve, orders, reports, money, places, prices, growth                                                  |
 
 ## Start it on your own computer
 

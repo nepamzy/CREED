@@ -44,7 +44,8 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
   const pdf = await buildReceiptPdf({
     order,
     items,
-    paidAt,
+    // with only the delivery fee in, the receipt does not say the order is paid
+    paidAt: (pay.data as PaymentView)?.paid || order.status === 'CANCELLED' ? paidAt : null,
     back: refunds?.refunds.filter((r) => r.status === 'succeeded').reverse(),
     evidence,
     rehearsal: !paystackIsLive(),

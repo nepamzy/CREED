@@ -193,10 +193,9 @@ export default async function SellPage({ searchParams }: Props) {
               q: 'When does the customer pay?',
               a: (
                 <p>
-                  Most orders are paid online before you prepare them.
                   {f?.door
-                    ? ` Customers can also pay at the door for orders up to ${formatNaira(f.door_max_kobo)}, except food.`
-                    : ''}
+                    ? `Orders up to ${formatNaira(f.door_max_kobo)} are placed without money: on a delivery the customer pays the fee when the rider has the parcel, and for the goods when they reach them. Larger orders are paid first.`
+                    : 'Orders are paid online before you prepare them.'}
                 </p>
               ),
             },
