@@ -67,11 +67,18 @@ export function OtpCode({
   const set = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, limit)
     onChange(digits)
-    if (digits.length === length && value.length < length) onComplete?.(input.current?.form ?? null)
+    if (digits.length === length && digits !== value) onComplete?.(input.current?.form ?? null)
   }
+  // Typing goes to the end. A refused code is selected instead, so that the next one replaces it: a full box takes no more digits.
   const toEnd = () => {
     const el = input.current
-    if (el) requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length))
+    if (!el) return
+    requestAnimationFrame(() => {
+      if (bad) el.select()
+      // whatever is selected by now stays selected
+      else if (el.selectionStart === el.selectionEnd)
+        el.setSelectionRange(el.value.length, el.value.length)
+    })
   }
 
   return (
