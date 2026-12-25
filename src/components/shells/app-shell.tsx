@@ -11,6 +11,7 @@ import { Menu } from './menu'
 import type { NavItem } from './nav-config'
 import { BottomNav, SidebarNav } from './nav-links'
 import { SHELL_THEMES, type ShellTheme } from './theme'
+import { BackBar } from './back-bar'
 
 const LINK =
   'touch-target flex items-center gap-2.5 rounded-xl px-3 py-2 font-semibold hover:bg-surface'
@@ -128,6 +129,10 @@ export async function AppShell({
           />
         </div>
         <main id="main" className="mx-auto max-w-6xl px-4 py-6 pb-28 md:pb-12">
+          <BackBar
+            home={theme === 'vendor' ? '/vendor' : theme === 'rider' ? '/rider' : '/admin'}
+            className="mb-4"
+          />
           {children}
         </main>
       </div>

@@ -310,6 +310,7 @@ function SizeCard({
   option: o,
   place,
   first,
+  typed,
   change,
 }: {
   s: KindsState
@@ -318,6 +319,8 @@ function SizeCard({
   option: KindOption
   place: number
   first: boolean
+  /** the price typed for the item before there were sizes */
+  typed: string
   change: (to: (g: KindGroup) => KindGroup) => void
 }) {
   const what = group.name.trim() || 'Name'
@@ -328,13 +331,16 @@ function SizeCard({
       options: g.options.map((x) => (x.key === o.key ? { ...x, ...to } : x)),
     }))
   const label = 'mb-1 block text-sm font-semibold'
+  // What was typed before “Add other sizes” is a size already. Only its name is asked, so nobody types another size over its price.
+  const [opened, setOpened] = useState(false)
+  const kobo = nairaToKobo(c.price)
+  const kept = first && !o.id && !opened && c.price === typed && kobo !== null && kobo > 0
   return (
     <li className="rounded-[1.35rem] border border-line p-4">
-      {/* what was typed before “Add other sizes” is a size too: said out loud, so nobody types another one over it */}
-      {first && !o.id && (
+      {kept && (
         <p className="mb-3 rounded-xl bg-cuke-100 px-3 py-2 text-sm">
-          <b>This is the one you typed first.</b> Say its size, and put your other sizes in the
-          boxes below.
+          <b>Your {formatNaira(kobo)} one is saved as a size.</b> Just say what size it is, then put
+          your other sizes below.
         </p>
       )}
       <div className="flex items-end gap-3">
@@ -349,7 +355,7 @@ function SizeCard({
             value={o.name}
             maxLength={40}
             autoComplete="off"
-            placeholder={first ? 'Its size, like 1 litre' : 'Like 50 cl'}
+            placeholder={first ? 'Like 1 litre' : 'Like 50 cl'}
             onChange={(e) => mine({ name: e.target.value })}
             className={cn(control, small)}
           />
@@ -365,45 +371,55 @@ function SizeCard({
           <Icon name="trash" size={20} />
         </button>
       </div>
-      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_3.5rem] items-end gap-3">
-        <label className="min-w-0">
-          <span className={label}>Price (₦)</span>
-          <input
-            value={c.price}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="1500"
-            onChange={(e) => set((x) => setPrice(x, o, undefined, e.target.value))}
-            className={cn(control, small, 'nums', !c.on && 'bg-surface! text-muted')}
-          />
-        </label>
-        <label className="min-w-0">
-          <span className={label}>How many</span>
-          <input
-            value={c.stock}
-            inputMode="decimal"
-            autoComplete="off"
-            placeholder="Never runs out"
-            onChange={(e) => set((x) => setCell(x, o, undefined, { stock: e.target.value }))}
-            className={cn(control, small, 'nums', !c.on && 'bg-surface! text-muted')}
-          />
-        </label>
-        <div className="grid justify-items-center">
-          <span aria-hidden="true" className="mb-1 text-sm font-semibold">
-            On sale
-          </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={c.on}
-            aria-label={`${o.name || 'This one'} is on sale`}
-            onClick={() => set((x) => setCell(x, o, undefined, { on: !c.on }))}
-            className="grid h-11 place-items-center rounded-xl"
-          >
-            <SwitchKnob on={c.on} />
-          </button>
+      {kept ? (
+        <button
+          type="button"
+          onClick={() => setOpened(true)}
+          className="mt-1 min-h-11 text-sm font-semibold text-muted underline"
+        >
+          Change its price or count
+        </button>
+      ) : (
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_3.5rem] items-end gap-3">
+          <label className="min-w-0">
+            <span className={label}>Price (₦)</span>
+            <input
+              value={c.price}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="1500"
+              onChange={(e) => set((x) => setPrice(x, o, undefined, e.target.value))}
+              className={cn(control, small, 'nums', !c.on && 'bg-surface! text-muted')}
+            />
+          </label>
+          <label className="min-w-0">
+            <span className={label}>How many</span>
+            <input
+              value={c.stock}
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder="Never runs out"
+              onChange={(e) => set((x) => setCell(x, o, undefined, { stock: e.target.value }))}
+              className={cn(control, small, 'nums', !c.on && 'bg-surface! text-muted')}
+            />
+          </label>
+          <div className="grid justify-items-center">
+            <span aria-hidden="true" className="mb-1 text-sm font-semibold">
+              On sale
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={c.on}
+              aria-label={`${o.name || 'This one'} is on sale`}
+              onClick={() => set((x) => setCell(x, o, undefined, { on: !c.on }))}
+              className="grid h-11 place-items-center rounded-xl"
+            >
+              <SwitchKnob on={c.on} />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
     </li>
   )
 }
@@ -502,6 +518,7 @@ export function KindsEditor({
                 option={o}
                 place={kept.includes(o) ? kept.indexOf(o) : MAX_CHOICES + i}
                 first={i === 0}
+                typed={price}
                 change={(to) => change(first.key, to)}
               />
             ))}

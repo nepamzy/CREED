@@ -50,8 +50,10 @@ test('other sizes: the shop lists them, and the card in the market shows them al
   await p.getByLabel('How many do you have? (optional)').fill('20')
   await p.getByRole('button', { name: 'Add other sizes' }).click()
   const row = (n: number) => p.locator('[data-field="kinds"] li').nth(n)
-  // the first box says it is the one typed above, so nobody types another size over it
-  await expect(row(0)).toContainText('This is the one you typed first.')
+  // what was typed first is a size already: only its name is asked, so nothing can be typed over its price
+  await expect(row(0)).toContainText('Your ₦300 one is saved as a size.')
+  await expect(row(0).getByLabel('Price (₦)')).toHaveCount(0)
+  await row(0).getByRole('button', { name: 'Change its price or count' }).click()
   await expect(row(0).getByLabel('Price (₦)')).toHaveValue('300')
   await expect(row(0).getByLabel('How many')).toHaveValue('20')
   await row(0).getByRole('textbox', { name: 'Size' }).fill('35 cl')
