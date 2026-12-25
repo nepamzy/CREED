@@ -446,6 +446,13 @@ const scribble = await sharp(
   .png()
   .toBuffer()
 await q(`select public.vendor_rider_pickup_signed($1, $2, $3)`, [riding.owner, riding.id, scribble])
+// the trip starts only after the delivery fee, so this customer has paid it
+const fee = (await as(buyers[8], `select public.payment_prepare($1) as t`, [riding.id])).t
+await q(`select public.payment_apply_event($1, 'charge.success', $2, $3, 'NGN', '{}')`, [
+  `demo-${randomUUID()}`,
+  fee.reference,
+  fee.amount_kobo,
+])
 await as(
   people.rider,
   `select public.rider_start_route((select id from public.delivery_assignments where order_id = $1))`,
