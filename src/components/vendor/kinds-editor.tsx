@@ -330,6 +330,13 @@ function SizeCard({
   const label = 'mb-1 block text-sm font-semibold'
   return (
     <li className="rounded-[1.35rem] border border-line p-4">
+      {/* what was typed before “Add other sizes” is a size too: said out loud, so nobody types another one over it */}
+      {first && !o.id && (
+        <p className="mb-3 rounded-xl bg-cuke-100 px-3 py-2 text-sm">
+          <b>This is the one you typed first.</b> Say its size, and put your other sizes in the
+          boxes below.
+        </p>
+      )}
       <div className="flex items-end gap-3">
         <KindPhotoButton
           option={o.name ? o : { ...o, name: `this ${what.toLowerCase()}` }}
@@ -342,7 +349,7 @@ function SizeCard({
             value={o.name}
             maxLength={40}
             autoComplete="off"
-            placeholder={first ? 'The one above, like 35 cl' : 'Like 50 cl'}
+            placeholder={first ? 'Its size, like 1 litre' : 'Like 50 cl'}
             onChange={(e) => mine({ name: e.target.value })}
             className={cn(control, small)}
           />
