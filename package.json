@@ -68,7 +68,7 @@
     "postcss": "^8.5.29",
     "prettier": "3.9.10",
     "smtp-server": "^3.19.21",
-    "supabase": "2.120.0",
+    "supabase": "3.7.0",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3",
     "vite": "8.3.8",
