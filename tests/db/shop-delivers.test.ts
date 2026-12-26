@@ -243,4 +243,73 @@ describe('a shop that takes the order itself', () => {
       expect((await c.query(`select 1 from app_private.shop_on_way`)).rowCount).toBe(0)
     })
   })
+
+  it('keeps photos of the parcel, taken and seen only by the people of the order', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(600)])
+      const save = `select public.delivery_photo_save($1, $2, $3)`
+      const take = (who: string, stage: string) =>
+        as(c, AAL2(who), () => c.query(save, [o.id, stage, jpeg]))
+      const refused = (who: string, stage: string) =>
+        callFails(c, AAL2(who), save, [o.id, stage, jpeg])
+      const list = (who: string) =>
+        callJson(c, AAL2(who), `select public.delivery_photo_list($1) r`, [o.id])
+      const nosy = await createUser(c, 'nosy')
+
+      expect(await refused(o.cust, 'packed')).toMatchObject({ code: '42501' })
+      expect(await refused(s.owner, 'handover')).toMatchObject({ code: '42501' }) // not on its way yet
+      await take(s.owner, 'packed')
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      await take(s.owner, 'pickup')
+      await take(s.owner, 'handover')
+      expect((await list(o.cust)).taken).toHaveLength(3)
+      expect(await list(nosy)).toBeNull()
+      expect(
+        (
+          await as(c, AAL2(nosy), () =>
+            c.query(`select public.delivery_photo($1, 'packed') r`, [o.id]),
+          )
+        ).rows[0].r,
+      ).toBeNull()
+
+      await c.query(`update public.orders set status='COMPLETED' where id=$1`, [o.id])
+      expect(await refused(s.owner, 'handover')).toMatchObject({ code: '42501' }) // the moment has passed
+    })
+  })
+
+  it('offers a delivery only to a rider who can carry it', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      const may = async (vehicle: string) => {
+        const rider = await createUser(c, vehicle)
+        await c.query(
+          `insert into public.rider_profiles (user_id, status, full_name, contact_phone, vehicle_type) values ($1, 'approved', 'R', '08030000009', $2)`,
+          [rider, vehicle],
+        )
+        await c.query(
+          `insert into public.vendor_riders (vendor_id, rider_user_id, claimed_at, name, phone) values ($1, $2, now(), 'Rider', '08030000009')`,
+          [s.vendor, rider],
+        )
+        const r = await c.query(
+          `select app_private.rider_may_take($1, o) r from public.orders o where id = $2`,
+          [rider, o.id],
+        )
+        return r.rows[0].r as boolean
+      }
+      const size = (v: string) =>
+        c.query(`update public.products set carry_size = $2 where vendor_id = $1`, [s.vendor, v])
+      await c.query(`update public.orders set distance_m = 900 where id = $1`, [o.id])
+      expect([await may('on_foot'), await may('motorcycle')]).toEqual([true, true])
+      await size('medium')
+      expect([await may('on_foot'), await may('motorcycle')]).toEqual([false, true])
+      await size('large')
+      expect([await may('motorcycle'), await may('car')]).toEqual([false, true])
+    })
+  })
 })

@@ -42,6 +42,8 @@ export type ItemDetails = {
   kinds: KindRow[]
   /** sold by the half: counts are in half pieces */
   halves: boolean
+  /** what it takes to carry one */
+  size: 'small' | 'medium' | 'large'
   /** the count was not touched, so what was sold while the form was open still counts */
   keepStock: boolean
   bulk: BulkRow[]
@@ -145,6 +147,7 @@ export function parseItem(
       groups: [...kinds.groups, ...groups.groups],
       kinds: kinds.rows,
       halves,
+      size: (['medium', 'large'] as const).find((s) => fd.get('size') === s) ?? 'small',
       keepStock: fd.get('stockWas') !== null && read('stockWas', 10) === stockText,
       bulk: bulk.rows,
     },

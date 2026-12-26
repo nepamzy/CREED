@@ -1,3 +1,4 @@
+import { PNG } from 'pngjs'
 import {
   asPerson,
   draw,
@@ -344,5 +345,17 @@ test('a shop that brings it itself calls for the delivery fee before it leaves',
   // and the customer has the shop on their own map, with its number
   await p.goto(`/orders/${o.id}`)
   await expect(p.locator('#tracking')).toContainText('The shop is bringing it')
+  // a photo of the parcel, from the shop's phone to the customer's order
+  await job
+    .page()
+    .getByLabel('Photograph the handover')
+    .setInputFiles({
+      name: 'parcel.png',
+      mimeType: 'image/png',
+      buffer: PNG.sync.write(new PNG({ width: 640, height: 480 })),
+    })
+  await expect(job.getByRole('img', { name: /^At handover/ })).toBeVisible()
+  await p.reload()
+  await expect(p.getByRole('img', { name: /^At handover/ })).toBeVisible()
   await expect(p.locator('#tracking').getByRole('link', { name: /^Call / })).toBeVisible()
 })

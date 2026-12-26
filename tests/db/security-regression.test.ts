@@ -144,6 +144,8 @@ describe('catalogue-wide authorisation regression', () => {
           "creed_facts",
           "customer_pickup_map",
           "delivery_contacts",
+          "delivery_photo",
+          "delivery_photo_list",
           "get_notification_preferences",
           "get_product",
           "get_shop",
@@ -168,6 +170,7 @@ describe('catalogue-wide authorisation regression', () => {
           "pays_first",
           "product_cards",
           "product_packs",
+          "product_size",
           "pulse",
           "referral_check",
           "rider_customer_contact",
@@ -256,6 +259,7 @@ describe('boundedness: list functions that aggregate rows without a LIMIT are pi
   // Each is bounded by something other than a LIMIT; a new unbounded list must be added here consciously, with its reason.
   const UNBOUNDED_BY_DESIGN: Record<string, string> = {
     address_list: 'at most ten addresses per person (enforced by address_save)',
+    delivery_photo_list: 'at most three photos per order (the primary key)',
     admin_list_areas: 'small admin-managed reference table',
     admin_list_categories: 'small admin-managed reference table',
     admin_staff: 'the people who work for Creed',

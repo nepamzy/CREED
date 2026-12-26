@@ -1,3 +1,4 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
 import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
@@ -431,6 +432,9 @@ export default async function OrderPage({
             </Panel>
           )}
 
+          {!(delivery && (rider || shopBrings || RIDING.includes(order.status))) && !unpaid && (
+            <ParcelPhotos orderId={order.id} />
+          )}
           {delivery && (rider || shopBrings || RIDING.includes(order.status)) && (
             <Panel id="tracking" title={shopBrings ? 'The shop is bringing it' : 'Your rider'}>
               <div className="space-y-4">
@@ -450,6 +454,7 @@ export default async function OrderPage({
                   />
                 )}
                 <DeliveryCalls orderId={order.id} />
+                <ParcelPhotos orderId={order.id} />
               </div>
             </Panel>
           )}

@@ -141,6 +141,7 @@ export const ACTIONS: Record<string, string> = {
   'order.reject': 'Shop declined an order',
   'order.rider_assigned': 'Shop chose a rider',
   'order.shop_delivering': 'Shop is delivering it itself',
+  'order.photo_taken': 'A photo of the parcel was taken',
   'order.start_preparing': 'Shop started packing',
   'order.viewed_by_staff': 'Looked at an order',
   'pickup.completed': 'Order collected at the shop',

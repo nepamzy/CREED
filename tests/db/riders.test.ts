@@ -423,6 +423,7 @@ describe('delivery offers', () => {
         'pickup',
         'pickup_area',
         'pieces',
+        'size',
         'to_shop_m',
         'vendor_name',
       ])

@@ -20,6 +20,15 @@ const variants: Record<Variant, string> = {
   ghost: 'text-brand-700 hover:bg-brand-50',
 }
 
+/** A button's look, for something that has to be another element, such as the label of a file box. */
+export const buttonLook = ({
+  variant = 'primary',
+  size = 'md',
+}: {
+  variant?: Variant
+  size?: Size
+}) => cn(base, sizes[size], variants[variant], 'cursor-pointer focus-within:ring-2')
+
 export function Button({
   variant = 'primary',
   size = 'md',

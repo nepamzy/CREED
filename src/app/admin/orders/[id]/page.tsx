@@ -1,3 +1,4 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
 import Link from '@/components/ui/link'
@@ -238,6 +239,9 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
             >
               {to?.note && <p className="mt-3">Note for the rider: {to.note}</p>}
             </Bill>
+            <div className="mt-5">
+              <ParcelPhotos orderId={order.id} />
+            </div>
           </Section>
 
           {(more.refunds.length > 0 || more.cases.length > 0 || more.returns.length > 0) && (

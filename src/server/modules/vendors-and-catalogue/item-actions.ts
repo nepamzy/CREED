@@ -110,12 +110,14 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
     p_item: packs.item,
     p_sizes: packs.sizes,
   })
+  const sized = await sb.rpc('product_set_size', { p_product: product, p_size: i.size })
   const bulk = await sb.rpc('product_set_bulk', { p_product: product, p_rows: i.bulk })
   const photos =
     (await savePhotos(sb, product, fd)) &&
     (i.kinds.length === 0 || (await saveKindPhotos(sb, product, fd)))
   shopChanged(me.shop, product)
   if (!old) redirect(`/vendor/catalogue/${product}?new=${photos ? 1 : 'photo'}`)
+  if (sized.error) return dbFailed(sized.error, 'The item is saved, but not how big it is.')
   if (packed.error)
     return dbFailed(packed.error, 'The item is saved, but not how many come in one.')
   if (bulk.error) return dbFailed(bulk.error, 'The item is saved, but not the prices for more.')

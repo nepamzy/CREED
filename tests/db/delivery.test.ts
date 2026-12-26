@@ -630,6 +630,7 @@ describe('who may and may not complete a delivery', () => {
       'open_support_case',
       'ops_handle_delivery_exception',
       'order_destination', // read-only: who may still see the address
+      'purge_location_data', // the clean-up: only reads which orders are over, to drop old photos
       'rider_delivery_complete', // service role only: the app compares the customer's signature first (see riders.test.ts)
       'rider_qr_open', // opens a ten-minute code for an ARRIVED delivery; completes nothing
       'rider_qr_scan', // the assigned rider scans the customer's code and the delivery is confirmed

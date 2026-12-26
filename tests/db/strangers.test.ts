@@ -70,7 +70,9 @@ describe('strangers', () => {
             if (!reached.has(f.name) && (await attempt(AAL2(id), sqlFor(f), params)).ok)
               reached.add(f.name)
       expect(functions.map((f) => f.name).filter((n) => !reached.has(n))).toEqual([
+        'delivery_photo_save', // needs an order at the right moment: shop-delivers.test.ts
         'product_kind_photo_set', // needs an item that comes in kinds: kinds.test.ts
+        'product_set_size', // takes only the three sizes: items are sized in the browser stories
         'vendor_assign_rider', // needs a shop with its own riders: shop-riders.test.ts
         'vendor_deliver_myself', // needs a packed order of a shop that delivers itself: shop-delivers.test.ts
         'vendor_set_delivery_rider', // needs a rider in that shop's team: shop-delivers.test.ts

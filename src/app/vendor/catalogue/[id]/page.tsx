@@ -18,6 +18,7 @@ import {
   boostList,
   shopItem,
   shopItemPacks,
+  shopItemSize,
 } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
@@ -35,7 +36,7 @@ export default async function EditItem({
 }) {
   const [{ id }, { new: isNew }, vendor] = await Promise.all([params, searchParams, getMyVendor()])
   if (!vendor) notFound()
-  const [item, packs] = await Promise.all([shopItem(id), shopItemPacks(id)])
+  const [item, packs, size] = await Promise.all([shopItem(id), shopItemPacks(id), shopItemSize(id)])
   if (!item || item.vendor_id !== vendor.id) notFound()
   const { boost, ...data } = await itemFormData(vendor)
   const boosts = boost && vendor.staff_role === 'owner' ? await boostList(vendor.id) : null
@@ -88,7 +89,7 @@ export default async function EditItem({
         </Alert>
       )}
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <ItemForm packs={packs ?? undefined} key={item.id} item={item} {...data} />
+        <ItemForm packs={packs ?? undefined} size={size} key={item.id} item={item} {...data} />
         <aside aria-label="Sell more of it" className="max-w-2xl space-y-5 xl:sticky xl:top-20">
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">

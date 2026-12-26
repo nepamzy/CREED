@@ -1,3 +1,4 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
 import type { Metadata } from 'next'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { FindByCode } from '@/components/domain/find-by-code'
@@ -110,6 +111,7 @@ export default async function ShopHandover({
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
                 {o.fulfilment === 'delivery' && <TakeItThere orderId={o.id} />}
                 {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
+                <ParcelPhotos orderId={o.id} />
                 <PickupHandoverCard orderId={o.id} />
               </Card>
             ))}

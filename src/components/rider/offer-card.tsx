@@ -10,6 +10,7 @@ export function OfferCard({ o }: { o: Offer }) {
   const small = [
     o.to_shop_m != null && `The shop is ${distance(o.to_shop_m)} from you`,
     `${o.pieces} ${o.pieces === 1 ? 'piece' : 'pieces'}`,
+    o.size && o.size !== 'small' && (o.size === 'large' ? 'a big parcel' : 'a medium parcel'),
     o.pay_on_delivery && 'the customer pays at the door, in the app',
   ].filter(Boolean)
   const waited = since(o.offered_at)

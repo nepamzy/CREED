@@ -177,6 +177,9 @@ export const shopItem = async (id: string): Promise<ShopItem | null> =>
 export const shopItemPacks = async (id: string): Promise<Packs | null> =>
   z.uuid().safeParse(id).success ? ask('product_packs', { p_product: id }) : null
 
+export const shopItemSize = async (id: string): Promise<string | null> =>
+  z.uuid().safeParse(id).success ? ask('product_size', { p_product: id }) : null
+
 export type TeamMember = {
   user_id: string
   role: 'owner' | 'staff'

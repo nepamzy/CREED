@@ -26,6 +26,8 @@ NOBS Agent [registration number, once the company is registered] runs Creed, dec
 
 **If you have a shop** we also keep the shop's name, place, opening hours, phone number, bank account (stored encrypted), sales and payments.
 
+**Photos of parcels.** The shop and whoever delivers may photograph a parcel as proof of what was packed and handed over. The customer, the shop, the rider on the delivery and our team can see them.
+
 **If you are a rider** we also keep your vehicle, plate number, area, bank account (stored encrypted), trips and payments, and your location while you are on duty with a delivery. The trail of your location is deleted after 24 hours.
 
 ## 2. On your phone or computer
@@ -60,6 +62,7 @@ Some of these companies keep data outside Nigeria. We use them only under contra
 | --------------------------------- | ------------------------------------------------------------ |
 | Account details                   | As long as you have the account                              |
 | Orders, payments and receipts     | [six years], because the law on books and tax asks for it    |
+| Photos of a parcel                | 60 days, longer while a report about the order is open       |
 | A rider's location trail          | 24 hours                                                     |
 | Your shared location              | Until the delivery is over                                   |
 | Phones and computers you used     | Until you sign them out, at most 400 days after the last use |

@@ -67,4 +67,6 @@ function softly(g: CanvasRenderingContext2D, bmp: ImageBitmap, side: number) {
 export const ITEM_PHOTO = { square: true, maxWidth: 1000, maxChars: 330_000 }
 /** One flavour or colour. Smaller, because twenty of them travel in one form. */
 export const KIND_PHOTO = { square: true, maxWidth: 800, maxChars: 110_000 }
+/** A parcel as proof. Small, because three are kept for every order for two months. */
+export const PARCEL_PHOTO = { maxWidth: 900, maxHeight: 900, maxChars: 150_000 }
 export const BANNER_PHOTO = { maxWidth: 1280, maxHeight: 1280, maxChars: 420_000 }

@@ -1,3 +1,4 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
 import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import Link from '@/components/ui/link'
 import { inOneLine } from '@/lib/place-words'
@@ -141,6 +142,11 @@ export function OrderCard({
             {ON_THE_WAY.includes(o.status) && (
               <li>
                 <DeliveryCalls orderId={o.id} />
+              </li>
+            )}
+            {!['PAID', 'PICKUP_AWAITING_HANDOVER'].includes(o.status) && (
+              <li>
+                <ParcelPhotos orderId={o.id} only={['packed']} />
               </li>
             )}
             {o.note && (

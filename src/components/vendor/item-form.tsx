@@ -85,6 +85,7 @@ const Remove = ({ label, onClick }: { label: string; onClick: () => void }) => (
 export function ItemForm({
   item,
   packs,
+  size,
   categories,
   sections,
   commissionBps,
@@ -92,6 +93,8 @@ export function ItemForm({
   mainCategory,
 }: {
   item?: ShopItem
+  /** what it takes to carry one, as saved */
+  size?: string | null
   /** how many come in one, as saved */
   packs?: Packs
   categories: ItemCategory[]
@@ -231,6 +234,11 @@ export function ItemForm({
           defaultValue={item?.unit ?? ''}
           placeholder="yard, mudu, kg, pack"
         />
+        <Select label="How big is one?" name="size" defaultValue={size ?? 'small'}>
+          <option value="small">Small: fits in a hand bag</option>
+          <option value="medium">Medium: fits a bike box</option>
+          <option value="large">Large: needs a car</option>
+        </Select>
         <Input
           label="How many in one (optional)"
           hint={many ? 'You can also say it for each size above.' : 'Like 12 pieces in one pack.'}
