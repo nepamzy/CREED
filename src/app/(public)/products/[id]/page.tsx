@@ -5,7 +5,7 @@ import { AreaPicker } from '@/components/shop/area-picker'
 import { BackButton } from '@/components/shop/back-button'
 import { BuyForm } from '@/components/shop/buy-form'
 import { FollowButton } from '@/components/shop/follow-button'
-import { BulkPrices, ChoiceProvider, LivePrice } from '@/components/shop/choice'
+import { BulkPrices, ChoiceProvider, LivePrice, PackLine } from '@/components/shop/choice'
 import { Gallery } from '@/components/shop/gallery'
 import { HeartButton } from '@/components/shop/heart-button'
 import { JsonLd } from '@/components/shop/json-ld'
@@ -186,6 +186,7 @@ export default async function ProductPageView({ params, searchParams }: Props) {
                 left={p.available ? p.stock_left : null}
                 ends={left}
               />
+              <PackLine packs={page.packs} unit={p.unit} />
               <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
                 {p.rating_tenths !== null && p.rating_count > 0 && (
                   <a href="#reviews" className="inline-flex items-center gap-1.5 hover:underline">

@@ -58,6 +58,7 @@ const PUBLIC_READS = [
   'get_product',
   'get_shop',
   'get_vendor_reviews', // published reviews: no name, only the area
+  'product_packs',
   'home_feed',
   'list_areas',
   'list_categories',
@@ -161,6 +162,7 @@ describe('catalogue-wide authorisation regression', () => {
           "order_destination",
           "order_payment_view",
           "product_cards",
+          "product_packs",
           "pulse",
           "referral_check",
           "rider_customer_contact",

@@ -675,6 +675,8 @@ export function tries(v: Town, fn: string, arg: string, type: string): unknown[]
     'product_upsert.p_kinds': [null],
     'product_upsert.p_halves': [false],
     'product_kind_photo_set.p_place': [0],
+    'product_packs_set.p_item': [5],
+    'product_packs_set.p_sizes': [JSON.stringify({})],
     'product_set_bulk.p_rows': [JSON.stringify([{ min_qty: 3, unit_price_kobo: 90000 }])],
     'areas_import.p_rows': [JSON.stringify([{ name: 'Burglar Town', zone: 'North' }])],
     'spots_import.p_rows': [JSON.stringify([{ name: 'Burglar Gate' }])],

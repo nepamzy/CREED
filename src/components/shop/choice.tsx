@@ -1,4 +1,5 @@
 'use client'
+import { packWords, type Packs } from '@/lib/packs'
 import { createContext, use, useState, type ReactNode } from 'react'
 import { amount } from '@/lib/amount'
 import { canPick, pickedKinds, priceNow, type Kind, type Picked } from '@/lib/kinds'
@@ -118,4 +119,25 @@ export function BulkPrices({ rows }: { rows: Kind['bulk'] }) {
       </ul>
     </section>
   )
+}
+
+/** How many come in one: of the size that is chosen, or of every size until one is. */
+export function PackLine({ packs, unit }: { packs: Packs; unit?: string | null }) {
+  const { groups, picked } = useChoice()
+  const sizes = groups.filter((g) => g.kind).at(-1)?.options ?? []
+  const said = sizes.filter((o) => packs.sizes[o.id])
+  const one = said.find((o) => Object.values(picked).some((ids) => ids.includes(o.id)))
+  const chosen = sizes.some((o) => Object.values(picked).some((ids) => ids.includes(o.id)))
+  const words = one
+    ? packWords(packs.sizes[one.id]!, unit)
+    : !chosen && said.length > 0
+      ? said.map((o) => `${o.name}: ${packWords(packs.sizes[o.id]!, unit)}`).join(', ')
+      : packs.item
+        ? packWords(packs.item, unit)
+        : null
+  return words ? (
+    <p aria-live="polite" className="mt-1 text-muted">
+      {words}
+    </p>
+  ) : null
 }

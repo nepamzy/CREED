@@ -1,4 +1,5 @@
 import 'server-only'
+import { NO_PACKS, type Packs } from '@/lib/packs'
 import { after } from 'next/server'
 import { cache } from 'react'
 import { z } from 'zod'
@@ -82,8 +83,16 @@ const cachedShops = kept(
 const cachedProduct = kept(
   'product',
   { fresh: 60, longest: 120, tags: ([id]) => [PAGES_TAG, itemTag(id)] },
-  (id: string, area: string | null) =>
-    publicRpc<Omit<ProductPage, 'similar'> | null>('get_product', { p_product: id, p_area: area }),
+  async (id: string, area: string | null) => {
+    const [page, packs] = await Promise.all([
+      publicRpc<Omit<ProductPage, 'similar' | 'packs'> | null>('get_product', {
+        p_product: id,
+        p_area: area,
+      }),
+      publicRpc<Packs | null>('product_packs', { p_product: id }),
+    ])
+    return page && { ...page, packs: packs ?? NO_PACKS }
+  },
 )
 const cachedShop = kept(
   'shop',

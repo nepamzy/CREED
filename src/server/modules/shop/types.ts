@@ -1,3 +1,4 @@
+import type { Packs } from '@/lib/packs'
 import type { Kind } from '@/lib/kinds'
 
 /** What the public catalogue functions of the database return. Money is whole kobo; `photo` is the picture's version (epoch). */
@@ -141,6 +142,7 @@ export type ProductPage = {
   }[]
   more: ProductCard[]
   similar: ProductCard[]
+  packs: Packs
 }
 export type ShopPage = {
   shop: ShopCard & {

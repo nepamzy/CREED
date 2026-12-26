@@ -14,7 +14,11 @@ import { siteUrl } from '@/lib/site'
 import { lagosDate, lagosDateTime } from '@/lib/time'
 import { removeItemAction } from '@/server/modules/vendors-and-catalogue/item-actions'
 import { itemFormData } from '@/server/modules/vendors-and-catalogue/item-page'
-import { boostList, shopItem } from '@/server/modules/vendors-and-catalogue/shop-desk'
+import {
+  boostList,
+  shopItem,
+  shopItemPacks,
+} from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
 export const metadata: Metadata = { title: 'Edit an item' }
@@ -31,7 +35,7 @@ export default async function EditItem({
 }) {
   const [{ id }, { new: isNew }, vendor] = await Promise.all([params, searchParams, getMyVendor()])
   if (!vendor) notFound()
-  const item = await shopItem(id)
+  const [item, packs] = await Promise.all([shopItem(id), shopItemPacks(id)])
   if (!item || item.vendor_id !== vendor.id) notFound()
   const { boost, ...data } = await itemFormData(vendor)
   const boosts = boost && vendor.staff_role === 'owner' ? await boostList(vendor.id) : null
@@ -84,7 +88,7 @@ export default async function EditItem({
         </Alert>
       )}
       <div className="grid grid-cols-1 items-start gap-8 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <ItemForm key={item.id} item={item} {...data} />
+        <ItemForm packs={packs ?? undefined} key={item.id} item={item} {...data} />
         <aside aria-label="Sell more of it" className="max-w-2xl space-y-5 xl:sticky xl:top-20">
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">

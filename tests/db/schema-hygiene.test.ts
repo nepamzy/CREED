@@ -45,6 +45,7 @@ describe('schema hygiene (asserted from the catalog)', () => {
     'get_product',
     'get_shop',
     'get_vendor_reviews',
+    'product_packs',
     'home_feed',
     'list_areas',
     'list_categories',

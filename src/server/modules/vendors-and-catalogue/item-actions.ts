@@ -1,5 +1,6 @@
 'use server'
 
+import { readPacks } from '@/lib/packs'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
@@ -73,6 +74,8 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
   const parsed = parseItem(fd, { categories: await listCategories() })
   if (!parsed.ok) return failed(parsed.error, parsed.field)
   const i = parsed.item
+  const packs = readPacks(fd)
+  if ('error' in packs) return failed(packs.error, 'pack')
   const id = text(fd, 'productId', 40)
   const old = uuid.safeParse(id).success ? id : null
   const sb = await createSupabaseServerClient()
@@ -102,12 +105,19 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
     return dbFailed(error, 'Check the name, the price and the choices, then try again.')
   }
   const product = old ?? String(data)
+  const packed = await sb.rpc('product_packs_set', {
+    p_product: product,
+    p_item: packs.item,
+    p_sizes: packs.sizes,
+  })
   const bulk = await sb.rpc('product_set_bulk', { p_product: product, p_rows: i.bulk })
   const photos =
     (await savePhotos(sb, product, fd)) &&
     (i.kinds.length === 0 || (await saveKindPhotos(sb, product, fd)))
   shopChanged(me.shop, product)
   if (!old) redirect(`/vendor/catalogue/${product}?new=${photos ? 1 : 'photo'}`)
+  if (packed.error)
+    return dbFailed(packed.error, 'The item is saved, but not how many come in one.')
   if (bulk.error) return dbFailed(bulk.error, 'The item is saved, but not the prices for more.')
   if (!photos) return failed('The item is saved, but one photo is not. Try another picture.')
   return done('Saved. Customers see it now.')

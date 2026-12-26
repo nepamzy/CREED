@@ -128,6 +128,7 @@ const MESSAGES: Record<string, string> = {
   invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
   invalid_image: 'That picture could not be used. Try another one.',
   invalid_kinds: 'Check the kinds: each one needs a name of its own and a price.',
+  invalid_pack: 'Say how many come in one as a whole number, like 12, or leave it empty.',
   invalid_slot: 'You can add four extra photos.',
   invalid_delivery_fee: 'Enter a delivery fee you can charge.',
   invalid_free_delivery: 'Check the amount for free delivery.',
