@@ -27,7 +27,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (error) return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStore })
   const m = data as { active: boolean; shop?: LatLng; destination?: LatLng }
   const asked = new URL(req.url).searchParams
-  const from = atHeader(req) ?? m.shop
+  const at = atHeader(req)
+  // the customer sees the shop coming; the database keeps it only while this delivery is running
+  if (m.active && at)
+    await sb.rpc('shop_position_save', { p_order: id, p_lat: at.lat, p_lng: at.lng })
+  const from = at ?? m.shop
   const way =
     m.active && from && m.destination
       ? await wayFor({ order: id }, 'to_customer', from, m.destination, asked.get('way'))

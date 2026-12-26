@@ -206,4 +206,41 @@ describe('a shop that takes the order itself', () => {
       expect(await kept()).toMatchObject({ order_id: o.id, vehicle: null })
     })
   })
+
+  it('lets the customer follow the shop and call it, only while it is on its way', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      await c.query(`update public.vendors set contact_phone='08030000001' where id=$1`, [s.vendor])
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const see = (who: string, fn: string) =>
+        callJson(c, AAL2(who), `select public.${fn}($1) r`, [o.id])
+      const say = (who: string) =>
+        as(c, AAL2(who), () => c.query(`select public.shop_position_save($1, 10.52, 7.44)`, [o.id]))
+      expect(await see(o.cust, 'delivery_contacts')).toBeNull()
+      expect(await see(o.cust, 'order_shop_tracking')).toBeNull()
+
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      await say(o.cust) // only the shop says where the shop is
+      expect(await see(o.cust, 'order_shop_tracking')).toMatchObject({ tracking: false })
+      await say(s.owner)
+      expect(await see(o.cust, 'order_shop_tracking')).toMatchObject({
+        tracking: true,
+        rider: { lat: 10.52, lng: 7.44 },
+      })
+      expect(await see(o.cust, 'delivery_contacts')).toMatchObject({
+        shop: { phone: '08030000001' },
+        rider: null,
+      })
+      const nosy = await createUser(c, 'nosy')
+      expect(await see(nosy, 'delivery_contacts')).toBeNull()
+      expect(await see(nosy, 'order_shop_tracking')).toBeNull()
+
+      await c.query(`update public.orders set status='COMPLETED' where id=$1`, [o.id])
+      expect(await see(o.cust, 'delivery_contacts')).toBeNull()
+      expect((await c.query(`select 1 from app_private.shop_on_way`)).rowCount).toBe(0)
+    })
+  })
 })

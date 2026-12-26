@@ -1,3 +1,4 @@
+import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
 import Link from '@/components/ui/link'
@@ -164,6 +165,8 @@ export default async function OrderPage({
   const pay = view.data as PaymentView
   const charge = pay?.charge_kobo ?? 0
   const paid = pay?.paid === true
+  const shopBrings =
+    delivery && order.delivery_by === 'shop' && order.status === 'PICKUP_AWAITING_HANDOVER'
   const unpaid = order.status === 'PENDING_PAYMENT'
   const ended = ENDED.includes(order.status)
   // an order that is paid when it is received: is it paid yet, and is this the moment to pay?
@@ -428,8 +431,8 @@ export default async function OrderPage({
             </Panel>
           )}
 
-          {delivery && (rider || RIDING.includes(order.status)) && (
-            <Panel id="tracking" title="Your rider">
+          {delivery && (rider || shopBrings || RIDING.includes(order.status)) && (
+            <Panel id="tracking" title={shopBrings ? 'The shop is bringing it' : 'Your rider'}>
               <div className="space-y-4">
                 {rider && (!arrived || payNow) && <WhoBringsIt rider={rider} orderId={order.id} />}
                 {RIDING.includes(order.status) && (
@@ -438,6 +441,15 @@ export default async function OrderPage({
                     <ShareLocation orderId={order.id} />
                   </>
                 )}
+                {shopBrings && (
+                  <OrderTracking
+                    shop={order.vendor_name}
+                    arrived={false}
+                    orderId={order.id}
+                    mapKey={mapKey}
+                  />
+                )}
+                <DeliveryCalls orderId={order.id} />
               </div>
             </Panel>
           )}

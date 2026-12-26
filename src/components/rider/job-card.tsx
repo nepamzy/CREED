@@ -1,3 +1,4 @@
+import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import { RiderPaymentGate, RiderPaymentTicks } from '@/components/domain/pay-at-door-notice'
 import { Alert } from '@/components/ui/alert'
 import { Button, ButtonLink } from '@/components/ui/button'
@@ -120,6 +121,7 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
       )}
 
       <div className="mt-5 space-y-4">
+        {a.status !== 'accepted' && <DeliveryCalls orderId={a.order_id} />}
         {a.pay_on_delivery && !collecting && !there && <RiderPaymentTicks orderId={a.order_id} />}
         {collecting && <Collect />}
         {a.status === 'picked_up' &&

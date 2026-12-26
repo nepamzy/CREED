@@ -624,6 +624,7 @@ describe('who may and may not complete a delivery', () => {
       'customer_qr_confirm', // the customer scans the rider's QR code (signed in, aal2, must be the customer)
       'customer_qr_open', // the customer opens their own code for the rider to scan; completes nothing
       'customer_request_return',
+      'delivery_contacts', // read-only: phone numbers while the parcel is on its way
       'get_shop', // read-only: how many orders a shop has finished
       'my_order_review',
       'open_support_case',

@@ -341,4 +341,8 @@ test('a shop that brings it itself calls for the delivery fee before it leaves',
   await expect(job.getByRole('region', { name: /way to the customer/ })).toBeAttached()
   await expect(job).toContainText('to go, about')
   await expect(job.getByRole('link', { name: 'Show me the way' })).toBeVisible()
+  // and the customer has the shop on their own map, with its number
+  await p.goto(`/orders/${o.id}`)
+  await expect(p.locator('#tracking')).toContainText('The shop is bringing it')
+  await expect(p.locator('#tracking').getByRole('link', { name: /^Call / })).toBeVisible()
 })

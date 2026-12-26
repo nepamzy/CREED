@@ -149,6 +149,9 @@ async function TakeItThere({ orderId }: { orderId: string }) {
       {to && !to.fee_due && to.lat != null && (
         <>
           <ShopDropMap orderId={orderId} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+          <p className="text-sm text-muted">
+            Keep this page open on the way: {who} sees you coming.
+          </p>
           <ButtonLink
             href={directionsUrl({
               lat: to.kind === 'area' ? null : to.lat,

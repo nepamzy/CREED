@@ -1,3 +1,4 @@
+import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import Link from '@/components/ui/link'
 import { inOneLine } from '@/lib/place-words'
 import { ProductImage } from '@/components/shop/photo'
@@ -14,6 +15,8 @@ import { vehicleLabel } from '@/server/modules/riders/rider-details'
 import type { ShopOrder } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { ChooseRider } from './choose-rider'
 import { DeclineOrder, DeliverMyself, StepButton } from './order-steps'
+
+const ON_THE_WAY = ['PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED']
 
 const Row = ({ label, kobo, off }: { label: string; kobo: number; off?: boolean }) => (
   <div className="flex justify-between gap-4">
@@ -133,6 +136,11 @@ export function OrderCard({
                     </a>
                   )}
                 </span>
+              </li>
+            )}
+            {ON_THE_WAY.includes(o.status) && (
+              <li>
+                <DeliveryCalls orderId={o.id} />
               </li>
             )}
             {o.note && (
