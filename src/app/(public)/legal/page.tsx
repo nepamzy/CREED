@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { HelpBody, HelpHero, StillStuck } from '@/components/shells/help-page'
 import { Icon } from '@/components/ui/icons'
 import { LEGAL_PUBLIC } from '@/content/legal-public.generated'

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'
@@ -54,8 +54,14 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
         }
       />
       {u.suspended && (
-        <Alert tone="danger" title="This account is closed" className="mb-6">
-          The person cannot sign in.
+        <Alert
+          tone="danger"
+          title={u.lock?.by_guard ? 'The guard locked this account' : 'This account is closed'}
+          className="mb-6"
+        >
+          {u.lock ? `${u.lock.reason}. ` : ''}
+          The person cannot sign in
+          {u.lock?.until ? ` before ${lagosDateTime(u.lock.until)}` : ''}.
         </Alert>
       )}
       {shops && (
@@ -172,6 +178,34 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
               ]}
             />
           </Card>
+          {u.other_accounts.length > 0 && (
+            <Card>
+              <h2 className="text-lg font-bold">Perhaps the same person</h2>
+              <p className="mb-3 mt-1 text-muted">
+                Opened on the same phone, or with the same number. A family can share a phone, so
+                ask before you close one.
+              </p>
+              <ul className="space-y-2">
+                {u.other_accounts.map((a) => (
+                  <li key={a.id} className="flex items-baseline justify-between gap-3">
+                    <Link
+                      href={`/admin/users/${a.id}`}
+                      className="min-w-0 font-semibold text-brand-700 [overflow-wrap:anywhere] hover:underline"
+                    >
+                      {a.name ?? a.email}
+                    </Link>
+                    {a.locked && <Badge tone="danger">Closed</Badge>}
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+          {u.devices.length > 0 && (
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">Phones and computers</h2>
+              <Facts rows={u.devices.map((d) => [d.name, `last on ${lagosDate(d.last_at)}`])} />
+            </Card>
+          )}
           {u.credits.length > 0 && (
             <Card>
               <h2 className="mb-3 text-lg font-bold">Credit</h2>

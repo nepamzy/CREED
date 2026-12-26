@@ -445,6 +445,34 @@ describe('vendor isolation and permissions', () => {
       await as(c, AAL2(owner), () =>
         c.query(`select public.vendor_add_staff($1, $2)`, [v.id, email.toUpperCase()]),
       )
+      // asked, not taken: the person says yes first
+      const inShop = async (id: string) =>
+        (
+          await c.query(`select 1 from public.vendor_staff where vendor_id=$1 and user_id=$2`, [
+            v.id,
+            id,
+          ])
+        ).rowCount
+      expect(await inShop(staff)).toBe(0)
+      const asked = async (id: string) =>
+        (await as(c, AAL2(id), () => c.query(`select public.my_team_invites() r`))).rows[0].r as {
+          id: string
+          shop: string
+        }[]
+      const [invite] = await asked(staff)
+      expect(invite).toBeTruthy()
+      // nobody else can say yes to it
+      expect(
+        (
+          await as(c, AAL2(owner), () =>
+            failure(c, `select public.team_invite_answer($1, true)`, [invite!.id]),
+          )
+        ).message,
+      ).toBe('invite_gone')
+      await as(c, AAL2(staff), () =>
+        c.query(`select public.team_invite_answer($1, true)`, [invite!.id]),
+      )
+      expect(await asked(staff)).toEqual([])
       expect(
         (
           await c.query(
@@ -512,9 +540,9 @@ describe('vendor isolation and permissions', () => {
         await c.query(`select action from public.audit_events where actor_id=$1`, [owner])
       ).rows.map((r) => r.action)
       expect(actions).toEqual(
-        expect.arrayContaining(['vendor.staff_added', 'vendor.staff_removed']),
+        expect.arrayContaining(['vendor.staff_asked', 'vendor.staff_removed']),
       )
-      // a person who already belongs to a vendor cannot be added to a second one
+      // a person belongs to one shop: a yes to the first makes the second invitation void
       const other = await createUser(c)
       const v2 = await mkVendor(c, { owner: other })
       await as(c, AAL2(other), () =>
@@ -523,9 +551,22 @@ describe('vendor isolation and permissions', () => {
       await as(c, AAL2(owner), () =>
         c.query(`select public.vendor_add_staff($1,$2)`, [v.id, email]),
       )
+      const both = await asked(staff)
+      expect(both).toHaveLength(2)
+      await as(c, AAL2(staff), () =>
+        c.query(`select public.team_invite_answer($1, true)`, [both[0]!.id]),
+      )
+      expect(
+        (
+          await as(c, AAL2(staff), () =>
+            failure(c, `select public.team_invite_answer($1, true)`, [both[1]!.id]),
+          )
+        ).message,
+      ).toBe('invite_gone')
       await as(c, AAL2(other), () =>
         c.query(`select public.vendor_add_staff($1,$2)`, [v2.id, email]),
       )
+      expect(await asked(staff)).toEqual([])
       expect(
         (await c.query(`select count(*)::int n from public.vendor_staff where user_id=$1`, [staff]))
           .rows[0].n,

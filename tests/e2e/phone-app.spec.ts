@@ -33,6 +33,40 @@ test('a tap that comes before the page is awake is not lost, and counts once', a
   await expect(password).toHaveAttribute('type', 'password')
 })
 
+test('a page asks the server for itself only, and a tap shows at once that the next one is coming', async ({
+  open,
+}) => {
+  const t = await town()
+  const p = await open()
+  const asked: string[] = []
+  p.on('request', (r) => {
+    if (r.headers()['rsc'] || r.headers()['next-router-prefetch']) asked.push(r.url())
+  })
+  for (const path of ['/', '/products', `/vendors/${t.s.slug}`]) {
+    await p.goto(path)
+    await p.waitForLoadState('networkidle')
+    await p.mouse.wheel(0, 3000)
+    await p.waitForTimeout(500)
+    expect(asked, `${path} asked for pages nobody opened`).toEqual([])
+  }
+  // a slow line: the next page takes a while
+  let arrive = () => {}
+  const answer = new Promise<void>((ok) => (arrive = ok))
+  await p.route(/_rsc=/, async (r) => {
+    await answer
+    await r.continue()
+  })
+  const line = p.locator('html[data-going]')
+  await p.goto('/')
+  await expect(line).toHaveCount(0)
+  await p.getByRole('link', { name: 'Shops', exact: true }).first().click()
+  await expect(line).toHaveCount(1)
+  arrive()
+  await p.waitForURL('**/vendors')
+  await expect(line).toHaveCount(0)
+  expect(asked).toHaveLength(1)
+})
+
 test('nothing moves under a finger while a page wakes up', async ({ open }) => {
   const t = await town()
   const [atTheDoor, carrier] = [await order(t.buyer, t.s), await rider()]

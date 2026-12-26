@@ -5,6 +5,7 @@ import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import {
+  KeyRefused,
   RefundRejected,
   createRefund,
   type RefundOutcome,
@@ -66,7 +67,8 @@ export async function sendMoneyBack(a: {
       note: 'Your money back from Creed.',
     })
   } catch (e) {
-    if (e instanceof RefundRejected) {
+    // refused for good, or our key was turned away: nothing left the account, and the person who sent it is looking at the answer
+    if (e instanceof RefundRejected || e instanceof KeyRefused) {
       await recordOutcome(r.id, 'failed', null, `paystack refused: ${e.message}`)
       return { state: 'failed', kobo, why: e.message }
     }

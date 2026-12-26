@@ -24,6 +24,29 @@ import {
 const ACTIONS = ['accept', 'reject', 'start_preparing', 'mark_ready'] as const
 const uuid = z.uuid()
 
+/** The shop takes an order to the customer itself: the handover at the door is then by code or signature, as at the counter. */
+export async function deliverMyselfAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const orderId = text(fd, 'orderId', 40)
+  if (!uuid.safeParse(orderId).success) return failed('That order was not found.')
+  const gated = await gate({ roles: ['vendor_owner', 'vendor_staff'], aal: 'aal2' })
+  if ('state' in gated) return gated.state
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('vendor_deliver_myself', { p_order: orderId })
+  if (error)
+    return dbFailed(
+      error,
+      'That is not possible for this order any more. Refresh and check its status.',
+    )
+  try {
+    await registerPickupCodeForOrder(orderId)
+  } catch (e) {
+    logger.error('pickup code registration failed', { err: String(e) })
+  }
+  revalidatePath('/vendor/orders')
+  revalidatePath('/vendor/handover')
+  return done('The customer has been told you are on the way.')
+}
+
 export async function vendorOrderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const orderId = text(fd, 'orderId', 40)
   const action = text(fd, 'action', 30)
@@ -88,6 +111,9 @@ export async function completePickupAction(_p: ActionState, fd: FormData): Promi
   if (!uuid.safeParse(orderId).success) return failed('That order was not found.')
   const gated = await gate({ roles: ['vendor_owner', 'vendor_staff'], aal: 'aal2' })
   if ('state' in gated) return gated.state
+  if (!(await rateLimit(`pickup:${gated.who.userId}`, 600, 40)))
+    return failed('Too many attempts. Please wait a few minutes.')
+  const sb = await createSupabaseServerClient()
   const recipient = text(fd, 'recipient', 80)
   if (recipient.length < 2) return failed("Enter the recipient's name.")
   const method = text(fd, 'method', 20) === 'typed' ? 'typed_acknowledgement' : 'drawn'
@@ -102,13 +128,18 @@ export async function completePickupAction(_p: ActionState, fd: FormData): Promi
           : 'The recipient must sign in the box before completing.',
       )
     signature = sig.hex
-    // The customer signs on the shop's device: it must look like the signature that customer saved at sign-up.
-    const { data: ord } = await createSupabaseServiceClient()
+    // The customer signs on the shop's device: it must look like the signature that customer saved at sign-up. The order is read with
+    // the shop's own rights, so an order of another shop is not there for them.
+    const { data: ord } = await sb
       .from('orders')
       .select('customer_id')
       .eq('id', orderId)
       .maybeSingle()
-    const mismatch = ord?.customer_id ? await signatureProblem(ord.customer_id, sig.png) : null
+    if (!ord) return failed('That order was not found.')
+    const mismatch = await signatureProblem(ord.customer_id as string, sig.png, {
+      order: orderId,
+      by: gated.who.userId!,
+    })
     if (mismatch) return failed(mismatch)
   } else {
     typed = text(fd, 'typed', 120)
@@ -118,9 +149,6 @@ export async function completePickupAction(_p: ActionState, fd: FormData): Promi
         'A typed acknowledgement is not enabled. Ask the recipient to sign, or contact support.',
       )
   }
-  if (!(await rateLimit(`pickup:${gated.who.userId}`, 600, 40)))
-    return failed('Too many attempts. Please wait a few minutes.')
-  const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('complete_pickup', {
     p_order: orderId,
     p_code: text(fd, 'code', 20),

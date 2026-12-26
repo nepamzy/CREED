@@ -356,6 +356,7 @@ declare v_actor uuid := app_private.require_platform_admin(); v_old integer;
 begin
   if p_bps is not null and p_bps not between 0 and 3000 then raise exception 'invalid_commission' using errcode = '22023'; end if;
   if p_reason is null or char_length(btrim(p_reason)) not between 5 and 500 then raise exception 'a reason is required' using errcode = '22023'; end if;
+  perform app_private.require_fresh_code();
   select commission_bps into v_old from public.vendors where id = p_vendor for update;
   if not found then raise exception 'unknown vendor' using errcode = 'P0002'; end if;
   update public.vendors set commission_bps = p_bps where id = p_vendor;
@@ -402,7 +403,6 @@ create or replace function app_private.setting_rule(p_key text) returns table(ki
     ('vendor_commission_bps', 'int', 0, 3000, null),
     ('unpaid_order_expiry_minutes', 'int', 5, 1440, null),
     ('max_cart_item_quantity', 'int', 1, 500, null),
-    ('handover_token_ttl_minutes', 'int', 5, 720, null),
     ('location_max_accuracy_m', 'int', 5, 500, null),
     ('location_max_age_seconds', 'int', 5, 600, null),
     ('location_min_interval_seconds', 'int', 1, 60, null),
@@ -411,7 +411,6 @@ create or replace function app_private.setting_rule(p_key text) returns table(ki
     ('arrival_max_age_seconds', 'int', 5, 120, null),
     ('default_geofence_radius_m', 'int', 10, 500, null),
     ('location_history_retention_hours', 'int', 1, 720, null),
-    ('delivery_proof_ttl_minutes', 'int', 5, 120, null),
     ('refund_support_approval_limit_kobo', 'int', 0, 100000000, null),
     ('typed_signature_enabled', 'bool', null, null, null),
     ('refund_fee_policy', 'enum', null, null, array['none', 'proportional_service_fee']),
@@ -440,7 +439,10 @@ create or replace function app_private.setting_rule(p_key text) returns table(ki
     ('boost_day_price_kobo', 'int', 10000, 10000000, null),
     ('cart_reminders_enabled', 'bool', null, null, null),
     ('birthday_gift_kobo', 'int', 0, 1000000, null),
-    ('monthly_goal_kobo', 'int', 1000000, 999999999999, null)
+    ('monthly_goal_kobo', 'int', 1000000, 999999999999, null),
+    -- safety
+    ('bank_change_wait_hours', 'int', 0, 168, null),
+    ('staff_refund_day_kobo', 'int', 1000000, 10000000000, null)
   ) as r(key, kind, lo, hi, choices) where r.key = p_key
 $$;
 do $$ declare d text; begin
@@ -456,13 +458,14 @@ insert into public.platform_settings (key, value, note) values
   ('delivery_max_km', '35', 'The longest delivery we take, in kilometres.'),
   ('rider_share_bps', '8000', 'The part of the delivery price that goes to the Creed rider. 8000 means 80%.');
 
-create function app_private.delivery_price(p_metres double precision) returns bigint language plpgsql stable security definer set search_path to '' as $$
-declare v_base bigint := app_private.setting_int('delivery_base_kobo', 70000); v_incl double precision := app_private.setting_int('delivery_base_km', 2);
-        v_km_price bigint := app_private.setting_int('delivery_per_km_kobo', 13000); v_km double precision := coalesce(p_metres, 0) / 1000.0;
-begin
-  -- rounded up to the next 50 naira, so nobody pays 1,387
-  return (ceil((v_base + greatest(v_km - v_incl, 0) * v_km_price) / 5000.0) * 5000)::bigint;
-end $$;
+-- The price of a trip. Rounded up to the next 50 naira, so nobody pays 1,387. Only arithmetic, so a list can ask it for every shop at once.
+create function app_private.trip_price(p_metres double precision, p_base bigint, p_base_km bigint, p_per_km bigint) returns bigint
+language sql immutable parallel safe as $$
+  select (ceil((p_base + greatest(coalesce(p_metres, 0) / 1000.0 - p_base_km, 0) * p_per_km) / 5000.0) * 5000)::bigint
+$$;
+create function app_private.delivery_price(p_metres double precision) returns bigint language sql stable security definer set search_path to '' as $$
+  select app_private.trip_price(p_metres, app_private.setting_int('delivery_base_kobo', 70000), app_private.setting_int('delivery_base_km', 2), app_private.setting_int('delivery_per_km_kobo', 13000))
+$$;
 
 -- By road a trip in Kaduna is about 1.3 times the straight line.
 create function app_private.road_metres(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)

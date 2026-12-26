@@ -184,9 +184,20 @@
   --text-base: 1rem;
 }
 
+/* A box to type in. It stands in the layer below the utilities, so `w-24` or `pr-20` on one box always counts. */
+@layer components {
+  .field-box {
+    @apply block min-h-13 w-full min-w-0 max-w-full rounded-[var(--radius-control)] border border-line-strong bg-card px-4 py-3 text-base text-ink placeholder:text-muted/80 aria-[invalid=true]:border-danger-700;
+  }
+}
+
 html {
   color-scheme: light;
   scroll-padding-top: 6rem;
+}
+/* what gets the focus is not hidden behind the button line at the bottom of a phone */
+html:has(.buy-bar) {
+  scroll-padding-bottom: 7rem;
 }
 body {
   background: var(--color-card);
@@ -387,6 +398,26 @@ body:has(dialog[open]) .app-offer {
 .cart-bump {
   animation: creed-bump 0.35s ease-out;
 }
+/* Somebody tapped a link: the line at the top runs until the page is there (components/ui/link.tsx). */
+@keyframes creed-going {
+  from {
+    transform: scaleX(0.04);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+html[data-going] body::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 60;
+  height: 3px;
+  background: var(--color-brand-700);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+  transform-origin: left;
+  animation: creed-going 8s cubic-bezier(0.05, 0.75, 0.1, 1) forwards;
+}
 @keyframes creed-sheet {
   from {
     transform: translateY(24px);
@@ -439,9 +470,56 @@ dialog::backdrop {
   fill: var(--color-brand-700);
   fill-opacity: 0.12;
 }
+.creed-way {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.creed-way-edge {
+  stroke: var(--color-plum-950);
+  stroke-width: 10px;
+}
+.creed-way-core {
+  stroke: var(--color-cuke-400);
+  stroke-width: 6px;
+}
+.creed-way-other.creed-way-edge {
+  stroke-width: 7px;
+  opacity: 0.6;
+}
+.creed-way-other.creed-way-core {
+  stroke: #fff;
+  stroke-width: 3px;
+  opacity: 0.85;
+}
+.creed-way-guess.creed-way-edge {
+  opacity: 0;
+}
+.creed-way-guess.creed-way-core {
+  stroke-width: 4px;
+  stroke-dasharray: 2 10;
+}
 .leaflet-container {
   font-family: var(--font-sans);
   z-index: 0;
+}
+.creed-map {
+  height: 17.5rem;
+  border-radius: var(--radius-card);
+}
+.creed-map[data-size='medium'] {
+  height: 16.25rem;
+}
+.creed-map[data-size='tall'] {
+  height: 20rem;
+}
+.creed-map[data-size='small'] {
+  height: 13.75rem;
+}
+.creed-map[data-full] {
+  flex: 1 1 0%;
+  height: 100dvh;
+  border-radius: 0;
 }
 
 /* "Built by NOBS Agent" credit in the footer */

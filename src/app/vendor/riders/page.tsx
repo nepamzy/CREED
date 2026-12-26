@@ -6,12 +6,13 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { Icon } from '@/components/ui/icons'
 import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
+import { DeliveryMoney } from '@/components/vendor/delivery-money'
 import { RiderCode } from '@/components/vendor/rider-code'
 import { showPhone } from '@/lib/phone'
 import { removeVendorRiderAction } from '@/server/modules/vendors-and-catalogue/shop-actions'
-import { shopSettings } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import {
   activeRiderCodes,
+  deliveryRider,
   getMyVendor,
   listRiderTeam,
   type RiderTeamMember,
@@ -84,44 +85,38 @@ export default async function MyRiders() {
   const vendor = await getMyVendor()
   if (!vendor) return <ErrorState title="We could not load your shop" />
   const owner = vendor.staff_role === 'owner'
-  const [team, codes, { shop }] = await Promise.all([
+  const [team, codes, paid] = await Promise.all([
     listRiderTeam(vendor.id),
     owner ? activeRiderCodes(vendor.id) : Promise.resolve([]),
-    shopSettings(vendor.id),
+    deliveryRider(vendor.id),
   ])
-  const own = shop?.delivery_by === 'shop'
   return (
     <>
-      <PageHeader title="My riders" />
-      {!own && (
-        <Card className="mb-8 max-w-3xl">
-          <h2 className="text-lg font-bold">Creed riders deliver for you</h2>
-          <p className="mb-4 mt-1 text-muted">
-            When an order is ready, every rider who is working gets a message. The first one who
-            takes it comes to your shop. You do not need riders of your own. If you have some and
-            want to use them, change who delivers.
+      <PageHeader
+        title="My riders"
+        subtitle="Your rider takes your orders to customers. With no rider, take them yourself."
+      />
+      <Section title="Your team" id="team">
+        {team.length > 0 ? (
+          <ul className="max-w-3xl overflow-hidden rounded-[1.35rem] border border-line bg-card">
+            {team.map((r) => (
+              <Rider key={r.id} r={r} owner={owner} />
+            ))}
+          </ul>
+        ) : (
+          <p className="max-w-3xl rounded-[1.35rem] border border-line bg-card px-5 py-5 text-muted">
+            No riders yet. You can still sell: tap “I am delivering it” on an order.
           </p>
-          <ButtonLink href="/vendor/profile#delivery" variant="secondary">
-            Change who delivers
-          </ButtonLink>
-        </Card>
-      )}
-      {(own || team.length > 0) && (
-        <Section title="Your team" id="team">
-          {team.length > 0 ? (
-            <ul className="max-w-3xl overflow-hidden rounded-[1.35rem] border border-line bg-card">
-              {team.map((r) => (
-                <Rider key={r.id} r={r} owner={owner} />
-              ))}
-            </ul>
-          ) : (
-            <p className="max-w-3xl rounded-[1.35rem] border border-line bg-card px-5 py-5 text-muted">
-              No riders yet. Until one joins, customers can only collect their orders.
-            </p>
-          )}
+        )}
+      </Section>
+      {owner && team.length > 0 && paid && (
+        <Section title="Delivery money" id="money">
+          <Card className="max-w-3xl">
+            <DeliveryMoney team={team} paid={paid} />
+          </Card>
         </Section>
       )}
-      {own && owner && (
+      {owner && (
         <Section title="Add a rider" id="add">
           <Card className="max-w-3xl">
             <ol className="mb-5 list-decimal space-y-1.5 pl-5">
@@ -131,6 +126,7 @@ export default async function MyRiders() {
                 up.
               </li>
               <li>They appear in your team and get the orders of your shop.</li>
+              <li>They add their bank account under My pay.</li>
             </ol>
             <RiderCode active={codes} />
           </Card>

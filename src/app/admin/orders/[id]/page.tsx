@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'
@@ -236,7 +236,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
                 },
               ]}
             >
-              {order.rider_note && <p className="mt-3">Note for the rider: {order.rider_note}</p>}
+              {to?.note && <p className="mt-3">Note for the rider: {to.note}</p>}
             </Bill>
           </Section>
 

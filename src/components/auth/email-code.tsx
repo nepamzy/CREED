@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useState } from 'react'
 import { FormNote } from '@/components/forms/form-note'
 import { useForm } from '@/components/forms/use-form'
@@ -19,6 +19,22 @@ const INBOXES: [RegExp, string, string][] = [
   [/@(outlook|hotmail|live)\./, 'Open Outlook', 'https://outlook.live.com/mail/'],
 ]
 
+/** One tap to where this person reads their mail, when we know it. */
+export function OpenInbox({ email }: { email: string }) {
+  const inbox = INBOXES.find(([is]) => is.test(email))
+  if (!inbox) return null
+  return (
+    <a
+      href={inbox[2]}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="touch-target flex items-center justify-center rounded-[var(--radius-control)] font-bold text-brand-700 inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface"
+    >
+      {inbox[1]}
+    </a>
+  )
+}
+
 /** The second half of opening an account: the code from the email. The right code also signs the person in. */
 export function EmailCode({
   email,
@@ -32,7 +48,6 @@ export function EmailCode({
   const confirm = useForm<FormState>(confirmEmailCodeAction, {})
   const again = useForm<FormState>(resendConfirmationAction, {})
   const [code, setCode] = useState('')
-  const inbox = INBOXES.find(([is]) => is.test(email))
   const ready = code.length >= 6
   return (
     <div className="space-y-5" data-testid="email-code">
@@ -61,16 +76,7 @@ export function EmailCode({
           {confirm.pending ? 'Checking…' : 'Confirm and continue'}
         </Button>
       </form>
-      {inbox && (
-        <a
-          href={inbox[2]}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="touch-target flex items-center justify-center rounded-[var(--radius-control)] font-bold text-brand-700 inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface"
-        >
-          {inbox[1]}
-        </a>
-      )}
+      <OpenInbox email={email} />
       <form {...again.form} className="space-y-3 border-t border-line pt-5">
         <input type="hidden" name="email" value={email} />
         <FormNote error={again.state.error} message={again.state.message} />

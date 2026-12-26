@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { OrderStatusPill } from '@/components/domain/order-status'
 import { formatNaira } from '@/lib/money'
 import { lagosDateTime } from '@/lib/time'

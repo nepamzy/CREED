@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { checkFix, haversineM, insideGeofence } from './geo'
-import { describeEstimate, estimateTrip } from './routing'
 
 const A = { lat: 0.01, lng: 0.01 }
 const T = { maxAccuracyM: 100, maxAgeSeconds: 120 }
@@ -48,26 +47,5 @@ describe('geofence', () => {
   it('stale or inaccurate fixes never count, even inside the radius', () => {
     expect(insideGeofence({ ...near, observedAtMs: NOW - 31_000 }, dest, NOW, t)).toBe(false)
     expect(insideGeofence({ ...near, accuracyM: 51 }, dest, NOW, t)).toBe(false)
-  })
-})
-
-describe('travel estimate', () => {
-  const barnawa = { lat: 10.4745, lng: 7.4279 }
-  const kawo = { lat: 10.5837, lng: 7.4482 }
-  it('is longer than the straight line, because roads bend', () => {
-    const e = estimateTrip(barnawa, kawo)
-    expect(e.distanceM).toBeGreaterThan(haversineM(barnawa, kawo))
-    expect(e.distanceM).toBeLessThan(haversineM(barnawa, kawo) * 1.5)
-  })
-  it('gives a believable time across town and never says zero', () => {
-    const e = estimateTrip(barnawa, kawo)
-    expect(e.minutes).toBeGreaterThan(25)
-    expect(e.minutes).toBeLessThan(60)
-    expect(estimateTrip(kawo, kawo).minutes).toBe(2)
-  })
-  it('is always shown as a guess', () => {
-    const d = describeEstimate({ distanceM: 1500, minutes: 5 })
-    expect(d).toMatchObject({ distance: '1.5 km away', eta: 'about 5 minutes' })
-    expect(d.note).toMatch(/guess/)
   })
 })

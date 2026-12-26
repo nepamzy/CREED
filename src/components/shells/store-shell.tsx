@@ -6,6 +6,7 @@ import { AppOffer, type OfferTo } from './app-offer'
 import { StoreFooter } from './store-footer'
 import { StoreHeader } from './store-header'
 import { StoreTabs, type StoreTab } from './store-tabs'
+import { BackBar } from './back-bar'
 
 const HOME: StoreTab = { href: '/', label: 'Home', icon: 'home' }
 const BROWSE: StoreTab = {
@@ -63,6 +64,7 @@ export async function StoreShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <StoreHeader />
       <main id="main" className="w-full flex-1">
+        <BackBar className="mx-auto w-full max-w-6xl px-4 pt-3" />
         {children}
       </main>
       <StoreFooter />

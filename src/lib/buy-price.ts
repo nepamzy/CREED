@@ -7,13 +7,15 @@ export function linePrice(
   bulk: Bulk[],
   chosen: Choice[],
   quantity: number,
+  /** 2 when the quantity counts half pieces */
+  part = 1,
 ): { unit: number; total: number } {
   const base = Math.min(
     now,
-    ...bulk.filter((b) => quantity >= b.min_qty).map((b) => b.unit_price_kobo),
+    ...bulk.filter((b) => quantity / part >= b.min_qty).map((b) => b.unit_price_kobo),
   )
   const unit = base + chosen.reduce((n, c) => n + c.price_delta_kobo, 0)
-  return { unit, total: unit * quantity }
+  return { unit, total: Math.floor((unit * quantity) / part) }
 }
 
 type Group = { id: string; name: string; min: number; max: number }

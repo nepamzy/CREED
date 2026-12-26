@@ -69,7 +69,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
           q: 'How can I pay?',
           a: `Online through Paystack: with your card, a bank transfer or USSD.${
             f?.door
-              ? ` For orders up to ${formatNaira(f.door_max_kobo)} you can also choose to pay when it arrives.`
+              ? ` Orders up to ${formatNaira(f.door_max_kobo)} are placed without paying: you pay when they arrive.`
               : ''
           }`,
           link: ['How payments work', '/payments'],
@@ -79,7 +79,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
           ? [
               {
                 q: 'Can I pay when it arrives?',
-                a: `Yes, for orders up to ${formatNaira(f.door_max_kobo)}, except from food shops. The rider comes, you look at what you bought, and you pay on your own phone. Riders do not take cash.`,
+                a: `Yes, for orders up to ${formatNaira(f.door_max_kobo)} you pay nothing when you order. On a delivery you pay the fee when the rider has your order, and for your things when they reach you, on your own phone. Riders do not take cash.`,
                 words: 'cash on delivery pod door',
               },
             ]
@@ -118,10 +118,8 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
       items: [
         {
           q: 'How much is delivery?',
-          a: f
-            ? `With a Creed rider ${formatNaira(f.delivery_base_kobo)} for the first ${f.delivery_base_km} km and ${formatNaira(f.delivery_per_km_kobo)} for each km more. Some shops use their own riders and set their own price, and some deliver free from a certain amount. You always see the price before you pay.`
-            : 'It depends on how far the shop is from you. You always see the price before you pay.',
-          link: ['Work out a price', '/delivery'],
+          a: 'Each shop sets its own delivery fee, and some deliver free from a certain amount. You always see it before you pay.',
+          link: ['How delivery works', '/delivery'],
           words: 'cost fee price',
         },
         {
@@ -138,7 +136,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
         },
         {
           q: 'Can somebody else receive it for me?',
-          a: 'Yes. When the rider is there, open the order, tap “Show my code” and send a picture of it to the person at your door. The rider scans it. A new code works for 20 minutes.',
+          a: 'Yes. When your order is at the door, open it and send your code to the person there, for the one who brought it to scan.',
           words: 'not home gateman neighbour',
         },
         {
@@ -186,8 +184,8 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
       items: [
         {
           q: 'I forgot my password.',
-          a: 'On the sign-in page tap “Forgot your password?”. We send a 6-digit code to your email, and you choose a new one.',
-          link: ['Get a code', '/forgot-password'],
+          a: 'On the sign-in page tap “Forgot your password?”. We send an email with a link and a code, and you choose a new one.',
+          link: ['Get the email', '/forgot-password'],
           words: 'login sign in reset',
         },
         {

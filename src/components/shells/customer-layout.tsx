@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
-import { enforceRoutePolicy } from '@/server/modules/identity-and-access/guard'
+import { enforceRoutePolicy, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { experienceOf } from '@/server/modules/identity-and-access/policy'
-import { signedInEmail } from '@/server/modules/identity-and-access/session'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 import { AppShell } from './app-shell'
 import { ADMIN_NAV, RIDER_NAV, VENDOR_NAV } from './nav-config'

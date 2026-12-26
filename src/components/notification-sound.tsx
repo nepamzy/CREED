@@ -1,9 +1,9 @@
 'use client'
 import { useEffect } from 'react'
+import { onPulse } from '@/lib/pulse'
 import { readMuted } from '@/lib/sound-pref'
 
 const LAST_KEY = 'creed.sound.last'
-const POLL_MS = 30000
 
 function lastPlayed(): string | null {
   try {
@@ -24,14 +24,23 @@ function remember(id: string) {
  * Plays /sounds/notification.wav once for each new notification while the app is open (same sound for every role).
  * Browsers only allow sound after the person has touched the page, so the first touch "unlocks" it and play() errors
  * are swallowed. Each notification id plays at most once per device (shared across tabs through local storage), whether
- * it arrives by push message or by the 30-second check. Muted devices stay silent.
+ * it arrives by push message or by asking the server. Muted devices stay silent.
  */
-export function NotificationSound() {
+export function NotificationSound({
+  signedIn,
+  newest,
+  everySeconds,
+}: {
+  signedIn: boolean
+  /** The newest unread message when the page was drawn: it waited already, so it makes no sound. */
+  newest: string | null
+  everySeconds: number
+}) {
   useEffect(() => {
+    if (!signedIn) return
+    if (newest) remember(newest)
     let unlocked = false
     let audio: HTMLAudioElement | null = null
-    let stopped = false
-    let primed = false // first poll only records the newest id; it never plays for old items
 
     const get = () => {
       if (!audio) {
@@ -66,36 +75,15 @@ export function NotificationSound() {
     }
     if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', onMessage)
 
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const poll = async () => {
-      if (stopped) return
-      if (document.visibilityState === 'visible') {
-        try {
-          const r = await fetch('/api/notifications/latest', { cache: 'no-store' })
-          const j = (await r.json()) as { signedIn?: boolean; id?: string | null }
-          if (j.signedIn === false) return // signed out: stop checking until the next page load
-          if (j.id) {
-            if (!primed) {
-              remember(j.id) // already waiting when the page opened: stay silent
-            } else ring(j.id)
-          }
-          primed = true
-        } catch {
-          /* offline: try again later */
-        }
-      }
-      timer = setTimeout(poll, POLL_MS)
-    }
-    void poll()
+    const stop = onPulse({ everySeconds, hear: (p) => p.bell && ring(p.bell) })
 
     return () => {
-      stopped = true
-      if (timer) clearTimeout(timer)
+      stop()
       window.removeEventListener('pointerdown', unlock)
       window.removeEventListener('keydown', unlock)
       if ('serviceWorker' in navigator)
         navigator.serviceWorker.removeEventListener('message', onMessage)
     }
-  }, [])
+  }, [signedIn, newest, everySeconds])
   return null
 }

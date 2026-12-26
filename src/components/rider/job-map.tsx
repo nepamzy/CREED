@@ -1,8 +1,10 @@
 'use client'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { LiveMap, type MapPin } from '@/components/domain/live-map'
+import { TripAhead, useTrip } from '@/components/domain/trip-ahead'
 import { Button } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
+import { usePoll } from '@/lib/pulse'
 
 type Point = { lat: number; lng: number; approximate?: boolean }
 type Map =
@@ -39,24 +41,14 @@ export function JobMap({
 }) {
   const [shown, show] = useState(open)
   const [m, setM] = useState<Map | null>(null)
-  useEffect(() => {
-    if (!shown) return
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/rider/jobs/${assignmentId}/map`, { cache: 'no-store' })
-        if (r.ok && !stop) setM((await r.json()) as Map)
-      } catch {
-        /* the next round tries again */
-      }
-    }
-    void load()
-    const id = setInterval(load, 8_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [assignmentId, shown])
+  const trip = useTrip()
+  usePoll(
+    async () => {
+      setM(await trip.read<Map>(`/api/rider/jobs/${assignmentId}/map`))
+    },
+    8,
+    shown,
+  )
 
   return (
     <div className="space-y-4">
@@ -68,12 +60,20 @@ export function JobMap({
           </Button>
         )}
       </div>
-      {shown && <Drawn m={m} mapKey={mapKey} />}
+      {shown && <Drawn m={m} trip={trip} mapKey={mapKey} />}
     </div>
   )
 }
 
-function Drawn({ m, mapKey }: { m: Map | null; mapKey?: string | null }) {
+function Drawn({
+  m,
+  trip,
+  mapKey,
+}: {
+  m: Map | null
+  trip: ReturnType<typeof useTrip>
+  mapKey?: string | null
+}) {
   if (!m) return <div className="creed-skeleton h-[260px] rounded-[1.35rem]" aria-hidden="true" />
   if (!m.active) return null
   const pins: MapPin[] = []
@@ -97,6 +97,8 @@ function Drawn({ m, mapKey }: { m: Map | null; mapKey?: string | null }) {
     })
   if (m.rider) pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: 'You' })
   if (pins.length === 0) return null
+  const to = m.shop ?? m.destination
+  const way = m.rider && to ? trip.ahead(m.rider, to) : null
   const rough = m.customer && (m.customer.accuracy_m ?? 0) >= 300
   const words = m.customer
     ? m.customer.stale
@@ -111,7 +113,14 @@ function Drawn({ m, mapKey }: { m: Map | null; mapKey?: string | null }) {
         : null
   return (
     <div className="space-y-1.5">
-      <LiveMap pins={pins} mapKey={mapKey} label="Map of this delivery" height={260} />
+      <LiveMap
+        pins={pins}
+        lines={way?.lines}
+        mapKey={mapKey}
+        label="Map of this delivery"
+        size="tall"
+      />
+      {way && <TripAhead way={way} vehicle={trip.vehicle} />}
       {words && <p className="text-sm text-muted">{words}</p>}
     </div>
   )

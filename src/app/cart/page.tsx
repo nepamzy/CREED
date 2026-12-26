@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { redirect } from 'next/navigation'
 import { CartRow } from '@/components/shop/cart-row'
 import { ProductRow } from '@/components/shop/product-tile'
@@ -124,7 +124,7 @@ export default async function CartPage({
     <>
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
       {note}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_22rem] lg:items-start">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
           {cart.groups.map((g) => (
             <section

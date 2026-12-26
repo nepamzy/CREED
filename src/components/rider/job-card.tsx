@@ -1,5 +1,6 @@
-import { RiderPaymentGate } from '@/components/domain/pay-at-door-notice'
-import { ButtonLink } from '@/components/ui/button'
+import { RiderPaymentGate, RiderPaymentTicks } from '@/components/domain/pay-at-door-notice'
+import { Alert } from '@/components/ui/alert'
+import { Button, ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
 import { Trail } from '@/components/ui/trail'
 import { directionsUrl } from '@/lib/directions'
@@ -55,6 +56,11 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
               ? withArea(a.pickup, a.pickup_area)
               : [address, a.deliver_to].filter(Boolean).join(', ')}
           </p>
+          {!collecting && a.fee_due && (
+            <Alert tone="warning" title="Call them to pay the delivery fee" className="mt-3">
+              The address, the map and the trip open when the tick comes.
+            </Alert>
+          )}
           {!collecting && a.landmark && (
             <p className="mt-1 flex items-start gap-2 leading-snug text-muted">
               <Icon name="pin" size={20} className="mt-0.5 shrink-0" /> {a.landmark}
@@ -66,43 +72,64 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
               {[c?.note, a.instructions].filter(Boolean).join(' ')}
             </p>
           )}
-          <div className="mt-4">
-            <JobMap
-              assignmentId={a.assignment_id}
-              mapKey={process.env.ARCGIS_API_KEY ?? null}
-              open={first}
-            >
-              <ButtonLink href={way} target="_blank" rel="noopener noreferrer" variant="secondary">
-                <Icon name="map" size={20} /> Show me the way
+          {!collecting && a.fee_due ? (
+            c?.phone && (
+              <ButtonLink href={call(c.phone)} size="lg" className="mt-4 w-full">
+                <Icon name="phone" size={20} /> Call {firstName}, {showPhone(c.phone)}
               </ButtonLink>
-              {collecting && a.shop_phone && (
-                <ButtonLink href={call(a.shop_phone)} variant="secondary">
-                  <Icon name="phone" size={20} /> Call the shop
-                </ButtonLink>
-              )}
-              {!collecting && c?.phone && (
+            )
+          ) : (
+            <div className="mt-4">
+              <JobMap
+                assignmentId={a.assignment_id}
+                mapKey={process.env.ARCGIS_API_KEY ?? null}
+                open={first}
+              >
                 <ButtonLink
-                  href={call(c.phone)}
+                  href={way}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   variant="secondary"
-                  aria-label={`Call ${name}, ${showPhone(c.phone)}`}
                 >
-                  <Icon name="phone" size={20} /> Call {firstName}
+                  <Icon name="map" size={20} /> Show me the way
                 </ButtonLink>
-              )}
-              {!collecting && c?.buyer?.phone && (
-                <ButtonLink href={call(c.buyer.phone)} variant="secondary">
-                  <Icon name="phone" size={20} /> Call {c.buyer.name?.split(' ')[0] ?? 'the buyer'},
-                  who paid
-                </ButtonLink>
-              )}
-            </JobMap>
-          </div>
+                {collecting && a.shop_phone && (
+                  <ButtonLink href={call(a.shop_phone)} variant="secondary">
+                    <Icon name="phone" size={20} /> Call the shop
+                  </ButtonLink>
+                )}
+                {!collecting && c?.phone && (
+                  <ButtonLink
+                    href={call(c.phone)}
+                    variant="secondary"
+                    aria-label={`Call ${name}, ${showPhone(c.phone)}`}
+                  >
+                    <Icon name="phone" size={20} /> Call {firstName}
+                  </ButtonLink>
+                )}
+                {!collecting && c?.buyer?.phone && (
+                  <ButtonLink href={call(c.buyer.phone)} variant="secondary">
+                    <Icon name="phone" size={20} /> Call{' '}
+                    {c.buyer.name?.split(' ')[0] ?? 'the buyer'}, who paid
+                  </ButtonLink>
+                )}
+              </JobMap>
+            </div>
+          )}
         </>
       )}
 
-      <div className="mt-5">
+      <div className="mt-5 space-y-4">
+        {a.pay_on_delivery && !collecting && !there && <RiderPaymentTicks orderId={a.order_id} />}
         {collecting && <Collect />}
-        {a.status === 'picked_up' && <StartTrip assignmentId={a.assignment_id} />}
+        {a.status === 'picked_up' &&
+          (a.fee_due ? (
+            <Button type="button" size="lg" variant="fresh" disabled className="w-full">
+              <Icon name="lock" size={20} /> Start the trip
+            </Button>
+          ) : (
+            <StartTrip assignmentId={a.assignment_id} />
+          ))}
         {a.status === 'en_route' && !there && <IAmThere assignmentId={a.assignment_id} />}
         {there && (
           <div className="space-y-4">
@@ -114,6 +141,7 @@ export async function JobCard({ a, first }: { a: Assignment; first: boolean }) {
                 <Icon name="phone" size={20} /> Call {firstName}
               </ButtonLink>
             )}
+            {a.pay_on_delivery && <RiderPaymentTicks orderId={a.order_id} />}
             <RiderPaymentGate orderId={a.order_id}>
               <Handoff orderId={a.order_id} receiver={c?.name ?? a.receiver_name} />
             </RiderPaymentGate>

@@ -2,41 +2,35 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { crowdLimit } from '@/server/modules/identity-and-access/security'
-import { noPhoto, photoResponse } from '@/server/modules/shop/photo-response'
+import { readPhotoAsk } from '@/server/modules/shop/photo-address'
+import {
+  noPhoto,
+  notAnAddress,
+  photoResponse,
+  type StoredPhoto,
+} from '@/server/modules/shop/photo-response'
 
-type Row = {
-  jpeg: string
-  updated_at: string
-  products: { status: string; vendors: { status: string } }
-}
+/** Four extra photos, and one for each flavour or colour. */
+const PLACES = [1, 2, 3, 4, ...Array.from({ length: 30 }, (_, i) => i + 11)].map(String)
 
 /**
- * An item's photo: the main one, or an extra one with `n=1` to `n=4`. Public on purpose, like the catalogue itself. Only photos of
+ * An item's photo: the main one, or another one with `n`. Public on purpose, like the catalogue itself. Only photos of
  * active items are served, and only of approved shops and of new shops that are setting up; a hidden item looks the same as one that
  * does not exist.
  */
 export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params
-  if (!z.uuid().safeParse(id).success) return new NextResponse(null, { status: 404 })
-  const slot = Number(req.nextUrl.searchParams.get('n') ?? 0)
-  const sb = createSupabaseServiceClient()
-  const columns = 'jpeg, updated_at, products!inner(status, vendors!inner(status))'
+  const ask = readPhotoAsk(req.nextUrl.searchParams, PLACES)
+  if (!ask || !z.uuid().safeParse(id).success) return notAnAddress()
   // the limit is generous (a page of items loads many photos); both are asked together, so a photo costs one round trip
   const [allowed, { data }] = await Promise.all([
     crowdLimit('photo', 60, 10_000),
-    slot >= 1 && slot <= 4
-      ? sb
-          .from('product_photos')
-          .select(columns)
-          .eq('product_id', id)
-          .eq('slot', Math.trunc(slot))
-          .maybeSingle()
-      : sb.from('product_images').select(columns).eq('product_id', id).maybeSingle(),
+    createSupabaseServiceClient().rpc('item_photo', {
+      p_product: id,
+      p_slot: ask.slot,
+      p_version: ask.v,
+    }),
   ])
   if (!allowed) return new NextResponse(null, { status: 429 })
-  const photo = data as unknown as Row | null
-  const shop = photo?.products.vendors.status
-  if (!photo || photo.products.status !== 'active' || (shop !== 'approved' && shop !== 'pending'))
-    return noPhoto()
-  return photoResponse(req, photo.jpeg, photo.updated_at)
+  return data ? photoResponse(req, ask, data as StoredPhoto) : noPhoto()
 }

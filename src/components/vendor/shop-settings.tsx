@@ -6,12 +6,12 @@ import { ActionButton } from '@/components/forms/action-button'
 import { ActionForm } from '@/components/forms/action-form'
 import { FormNote } from '@/components/forms/form-note'
 import { useForm } from '@/components/forms/use-form'
+import { useFoundPlace } from '@/components/shop/use-found-place'
 import { PinPicker } from '@/components/shop/pin-picker'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/components/ui/cn'
 import { ConfirmAction } from '@/components/ui/confirm-action'
-import { ChoiceCard, ChoiceGroup } from '@/components/ui/choice'
 import { control, Input, Select, Textarea } from '@/components/ui/fields'
 import { Icon } from '@/components/ui/icons'
 import { Switch } from '@/components/ui/switch'
@@ -173,6 +173,8 @@ export function PlaceForm({
   const [area, setArea] = useState(shop.area_id ?? '')
   const here = areas.find((a) => a.id === area)
   const at = (f: string) => (state.field === f ? state.error : undefined)
+  const [picked, setPicked] = useState(Boolean(shop.area_id))
+  const { box, found, onFound, forget } = useFoundPlace(areas, setArea, picked)
   return (
     <form {...form} noValidate className="space-y-5">
       <AreaSelect
@@ -181,11 +183,16 @@ export function PlaceForm({
         name="areaId"
         required
         value={area}
-        onChange={(e) => setArea(e.target.value)}
+        onChange={(e) => {
+          setArea(e.target.value)
+          setPicked(true)
+          forget()
+        }}
         error={at('areaId')}
       />
       <Input
         label="Address where orders are collected"
+        ref={box}
         name="pickup"
         autoComplete="street-address"
         maxLength={200}
@@ -197,10 +204,12 @@ export function PlaceForm({
       <PinPicker
         key={area}
         saved={
-          area === (shop.area_id ?? '') && shop.lat !== null && shop.lng !== null
+          found ??
+          (area === (shop.area_id ?? '') && shop.lat !== null && shop.lng !== null
             ? { lat: shop.lat, lng: shop.lng }
-            : null
+            : null)
         }
+        onFound={onFound}
         around={here ? { lat: here.lat, lng: here.lng } : null}
         place="your shop"
         title="Your shop on the map"
@@ -215,50 +224,21 @@ export function PlaceForm({
 
 export function DeliveryForm({ shop }: { shop: ShopSettings }) {
   const { state, pending, form } = useForm<ActionState>(saveDeliveryAction, {})
-  const [by, setBy] = useState(shop.delivery_by)
   const at = (f: string) => (state.field === f ? state.error : undefined)
   const naira = (k: number | null) => (k === null ? '' : String(k / 100))
   return (
     <form {...form} noValidate className="space-y-5">
-      <ChoiceGroup
-        legend="Who takes your orders to customers?"
-        field="deliveryBy"
-        error={at('deliveryBy')}
-      >
-        <div className="space-y-2.5">
-          <ChoiceCard
-            name="deliveryBy"
-            value="creed"
-            title="Creed riders"
-            checked={by === 'creed'}
-            onChange={() => setBy('creed')}
-          >
-            A rider collects from your shop. The customer pays for the trip by distance, and we pay
-            the rider.
-          </ChoiceCard>
-          <ChoiceCard
-            name="deliveryBy"
-            value="shop"
-            title="My own riders"
-            checked={by === 'shop'}
-            onChange={() => setBy('shop')}
-          >
-            Your people deliver. You set the delivery fee and it is paid to you.
-          </ChoiceCard>
-        </div>
-      </ChoiceGroup>
-      {by === 'shop' && (
-        <Input
-          label="Your delivery fee (₦)"
-          name="fee"
-          inputMode="decimal"
-          autoComplete="off"
-          required
-          defaultValue={naira(shop.delivery_fee_kobo)}
-          hint="Write 0 if you bring it for free."
-          error={at('fee')}
-        />
-      )}
+      <p>Your rider takes your orders to customers, or you take them yourself.</p>
+      <Input
+        label="Your delivery fee (₦)"
+        name="fee"
+        inputMode="decimal"
+        autoComplete="off"
+        required
+        defaultValue={naira(shop.delivery_fee_kobo)}
+        hint="The customer pays it with the order. Write 0 if you bring it for free."
+        error={at('fee')}
+      />
       <Input
         label="Free delivery on orders from (₦, optional)"
         name="freeOver"
@@ -266,11 +246,7 @@ export function DeliveryForm({ shop }: { shop: ShopSettings }) {
         autoComplete="off"
         defaultValue={naira(shop.free_delivery_over_kobo)}
         placeholder="20000"
-        hint={
-          by === 'creed'
-            ? 'People add one more thing to reach it. You pay the rider’s trip on those orders.'
-            : 'People add one more thing to reach it.'
-        }
+        hint="People add one more thing to reach it."
         error={at('freeOver')}
       />
       <Input
@@ -479,7 +455,7 @@ export function Team({ people }: { people: TeamMember[] }) {
                 fields={{ userId: p.user_id }}
                 label="Remove"
                 title={`Remove ${p.name ?? p.email}?`}
-                description="They can no longer open your shop. You can add them again later."
+                description="They can no longer open your shop. You can ask them again later."
                 confirmLabel="Remove them"
                 danger
                 variant="secondary"
@@ -489,12 +465,12 @@ export function Team({ people }: { people: TeamMember[] }) {
         ))}
       </ul>
       <div>
-        <p className="font-bold">Add someone who helps you</p>
+        <p className="font-bold">Ask someone to help you</p>
         <p className="mb-3 text-muted">
           They see orders and items, and can hand parcels over. They cannot see your bank account or
-          change your shop. They need a Creed account first.
+          change your shop. They need a Creed account first, and they have to say yes.
         </p>
-        <ActionForm action={addStaffAction} submitLabel="Add them" pendingLabel="Adding…">
+        <ActionForm action={addStaffAction} submitLabel="Ask them" pendingLabel="Asking…">
           <Input
             label="Their email address"
             name="email"

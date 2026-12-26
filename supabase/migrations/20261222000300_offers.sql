@@ -152,7 +152,7 @@ begin
   if c.max_uses is not null and (select count(distinct r.checkout_id) from public.promo_redemptions r where r.promo_id = c.id and r.status <> 'released') >= c.max_uses then return 'promo_used_up'; end if;
   if p_user is not null then
     if (select count(distinct r.checkout_id) from public.promo_redemptions r where r.promo_id = c.id and r.user_id = p_user and r.status <> 'released') >= c.per_customer then return 'promo_already_used'; end if;
-    if c.first_order_only and exists (select 1 from public.orders o where o.customer_id = p_user and o.status <> 'CANCELLED') then return 'promo_first_order'; end if;
+    if c.first_order_only and exists (select 1 from public.orders o where o.status <> 'CANCELLED' and (o.customer_id = p_user or o.customer_id in (select app_private.other_selves(p_user)))) then return 'promo_first_order'; end if;
   end if;
   return null;
 end $$;
@@ -232,6 +232,7 @@ begin
   if p_amount_kobo is null or p_amount_kobo = 0 or abs(p_amount_kobo) > 5000000 then raise exception 'invalid_amount' using errcode = '22023'; end if;
   if p_note is null or char_length(btrim(p_note)) not between 5 and 200 then raise exception 'a reason is required' using errcode = '22023'; end if;
   if p_user = v_actor then raise exception 'cannot credit yourself' using errcode = '42501'; end if;
+  perform app_private.require_fresh_code();
   if not exists (select 1 from public.profiles where id = p_user) then raise exception 'unknown account' using errcode = 'P0002'; end if;
   insert into public.credit_entries (user_id, amount_kobo, reason, note, created_by) values (p_user, p_amount_kobo, case when p_amount_kobo > 0 then 'gift' else 'correction' end, btrim(p_note), v_actor);
   perform app_private.audit_write(v_actor, 'credit.given', 'user', p_user::text, jsonb_build_object('amount_kobo', p_amount_kobo, 'note', btrim(p_note)));
@@ -304,10 +305,15 @@ begin
   return new;
 end $$;
 
-create function app_private.phone_seen_elsewhere(p_user uuid) returns boolean language sql stable security definer set search_path to '' as $$
-  select exists (select 1 from public.profile_details mine join public.profile_details other on other.phone_hash = mine.phone_hash and other.user_id <> mine.user_id
+-- The same number in another account, or the same phone in an account that ordered already or that sent the invitation: one person, not two.
+create function app_private.phone_seen_elsewhere(p_user uuid) returns boolean language plpgsql stable security definer set search_path to '' as $$
+begin
+  return exists (select 1 from public.profile_details mine join public.profile_details other on other.phone_hash = mine.phone_hash and other.user_id <> mine.user_id
                   where mine.user_id = p_user and mine.phone_hash is not null)
-$$;
+      or exists (select 1 from app_private.known_devices m join app_private.known_devices o on o.device = m.device and o.user_id <> m.user_id
+                  where m.user_id = p_user and (exists (select 1 from public.orders x where x.customer_id = o.user_id and x.status <> 'CANCELLED')
+                                                or exists (select 1 from public.referrals r where r.referred_id = p_user and r.referrer_id = o.user_id)));
+end $$;
 
 create function app_private.welcome_gift(p_user uuid, p_goods_kobo bigint) returns bigint language plpgsql stable security definer set search_path to '' as $$
 begin

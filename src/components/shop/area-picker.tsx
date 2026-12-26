@@ -3,13 +3,10 @@ import { useMemo, useState, useTransition } from 'react'
 import { cn } from '@/components/ui/cn'
 import { Icon } from '@/components/ui/icons'
 import { Sheet } from '@/components/ui/sheet'
+import { nearestArea } from '@/lib/nearest-area'
 import { chooseAreaAction } from '@/server/modules/shop/actions'
 
 export type AreaChoice = { id: string; name: string; zone: string; lat: number; lng: number }
-
-/** Rough distance in km, good enough to find the nearest area. */
-const km = (a: { lat: number; lng: number }, lat: number, lng: number) =>
-  Math.hypot((a.lat - lat) * 111, (a.lng - lng) * 111 * Math.cos((lat * Math.PI) / 180))
 
 const plain = (s: string) =>
   s
@@ -43,11 +40,8 @@ export function AreaList({
     setNote('Finding you…')
     navigator.geolocation?.getCurrentPosition(
       ({ coords }) => {
-        const near = [...areas].sort(
-          (a, b) =>
-            km(a, coords.latitude, coords.longitude) - km(b, coords.latitude, coords.longitude),
-        )[0]
-        if (near && km(near, coords.latitude, coords.longitude) < 12) {
+        const near = nearestArea(areas, { lat: coords.latitude, lng: coords.longitude })
+        if (near) {
           setNote('')
           onPick(near)
         } else setNote('We do not deliver where you are yet. Choose an area below.')
@@ -59,7 +53,7 @@ export function AreaList({
   return (
     <div>
       <div className="sticky top-0 z-10 bg-card pb-3">
-        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-surface px-4 focus-within:outline focus-within:outline-3 focus-within:outline-brand-600">
+        <label className="flex h-12 items-center gap-2.5 rounded-2xl bg-surface px-4 focus-within:outline-3 focus-within:outline-brand-600">
           <Icon name="search" size={20} className="shrink-0 text-muted" />
           <span className="sr-only">Find your area</span>
           <input
@@ -147,9 +141,9 @@ export function AreaPicker({
         aria-haspopup="dialog"
         aria-label={current ? `Your area: ${name}. Change it` : 'Choose your area'}
         className={cn(
-          'touch-target inline-flex min-w-0 items-center font-semibold',
-          look === 'chip' && 'gap-1 text-[0.92rem]',
-          look === 'link' && 'text-brand-700 underline underline-offset-4',
+          'touch-target inline-flex min-w-0 items-center',
+          look === 'chip' && 'gap-1 text-[0.92rem] font-semibold',
+          look === 'link' && 'font-semibold text-brand-700 underline underline-offset-4',
           look === 'button' &&
             'justify-center rounded-[var(--radius-control)] bg-brand-700 px-5 font-bold text-white hover:bg-brand-800',
           className,

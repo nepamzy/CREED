@@ -1,6 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('server-only', () => ({}))
-import { RefundRejected, createRefund, refundState } from './paystack'
+const told = vi.fn(async (_name: string, _args: unknown) => ({ error: null }))
+vi.mock('@/lib/supabase/service', () => ({
+  createSupabaseServiceClient: () => ({ rpc: told }),
+}))
+import {
+  KeyRefused,
+  RefundRejected,
+  createRefund,
+  createSubaccount,
+  listBanks,
+  refundState,
+  resolveAccountName,
+  verifyTransaction,
+} from './paystack'
 
 const OURS = '5f0c8a1e-7d1b-4c55-9f0e-2f4f0a1b2c3d'
 
@@ -18,6 +31,7 @@ describe('createRefund', () => {
   const real = process.env.PAYSTACK_SECRET_KEY
   beforeEach(() => {
     process.env.PAYSTACK_SECRET_KEY = 'sk_test_unit_test_key_123'
+    told.mockClear()
   })
   afterEach(() => {
     process.env.PAYSTACK_SECRET_KEY = real
@@ -88,5 +102,34 @@ describe('createRefund', () => {
       expect(e).toBeInstanceOf(Error)
       expect(e, String(later)).not.toBeInstanceOf(RefundRejected)
     }
+    expect(told).not.toHaveBeenCalled()
+  })
+  it('a key that Paystack turns away is no refusal of the refund, and the guard hears of it once', async () => {
+    for (const status of [401, 403]) {
+      told.mockClear()
+      const f = reply(status, { status: false, message: 'Invalid key' })
+      f.mockClear()
+      const ask = { id: OURS, reference: 'CRG-REF-1', amountKobo: 100, note: 'x' }
+      const e = await createRefund(ask).catch((x) => x)
+      expect(e).toBeInstanceOf(KeyRefused)
+      expect(e).not.toBeInstanceOf(RefundRejected)
+      expect(f).toHaveBeenCalledTimes(1)
+      expect(told.mock.calls).toEqual([
+        ['payment_key_refused', { p_what: 'refund', p_answer: 'Invalid key' }],
+      ])
+    }
+  })
+  it('says what Creed wanted to do when the key was turned away', async () => {
+    const wanted = async (what: () => Promise<unknown>) => {
+      told.mockClear()
+      reply(403, { message: 'This restricted key is not permitted to perform this action' })
+      await expect(what()).rejects.toBeInstanceOf(KeyRefused)
+      return (told.mock.calls[0]![1] as { p_what: string }).p_what
+    }
+    expect(await wanted(() => verifyTransaction('CRG-REF-1'))).toBe('pay')
+    expect(await wanted(() => listBanks())).toBe('bank')
+    expect(await wanted(() => resolveAccountName('0123456789', '058'))).toBe('bank')
+    const shop = { businessName: 'x', bankCode: '058', accountNumber: '0123456789' }
+    expect(await wanted(() => createSubaccount({ ...shop, commissionPercent: 5 }))).toBe('share')
   })
 })

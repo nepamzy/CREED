@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { CategoryTile } from '@/components/shop/category-tile'
 import { Hero, Promise as CreedPromise } from '@/components/shop/hero'
@@ -13,7 +13,14 @@ import { Icon } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { siteUrl } from '@/lib/site'
 import { currentArea } from '@/server/modules/location/areas'
-import { buyAgain, facts, homeFeed, listAreas, savedIds } from '@/server/modules/shop/queries'
+import {
+  buyAgain,
+  facts,
+  homeFeed,
+  listAreas,
+  listCategories,
+  savedIds,
+} from '@/server/modules/shop/queries'
 import type { Category } from '@/server/modules/shop/types'
 
 export const metadata: Metadata = {
@@ -29,8 +36,9 @@ const firstCategories = (all: Category[], n: number) =>
 
 export default async function HomePage() {
   const area = await currentArea()
-  const [feed, saved, again, areas, f] = await Promise.all([
+  const [feed, categories, saved, again, areas, f] = await Promise.all([
     homeFeed(area?.id ?? null),
+    listCategories(),
     savedIds(),
     buyAgain(area?.id ?? null),
     listAreas(),
@@ -80,7 +88,7 @@ export default async function HomePage() {
               Shop by category
             </h2>
             <ul className="grid grid-cols-4 gap-x-3 gap-y-5 sm:grid-cols-6 lg:grid-cols-9">
-              {firstCategories(feed.categories, 17).map((c, i) => (
+              {firstCategories(categories, 17).map((c, i) => (
                 <li
                   key={c.slug}
                   className={i < 7 ? '' : i < 11 ? 'hidden sm:block' : 'hidden lg:block'}
@@ -186,7 +194,7 @@ export default async function HomePage() {
               </h3>
               <p className="mb-5 mt-2 text-muted">
                 Opening a shop is free. You pay {f ? `${f.commission_bps / 100}%` : 'a small share'}{' '}
-                only when something sells, and a Creed rider can carry it for you.
+                only when something sells. You deliver with your own rider or in person.
               </p>
               <ButtonLink href="/sell" className="mt-auto">
                 Open my shop
@@ -199,7 +207,7 @@ export default async function HomePage() {
               <p className="mb-5 mt-2 text-muted">
                 Choose your own hours. You see what each delivery pays before you accept it.
               </p>
-              <ButtonLink href="/ride" className="mt-auto bg-leaf-600 hover:bg-leaf-700">
+              <ButtonLink href="/ride" className="mt-auto bg-leaf-600! hover:bg-leaf-700!">
                 Become a rider
               </ButtonLink>
             </div>

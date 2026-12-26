@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ItemVisibility } from '@/components/admin/support-forms'
 import { ProductImage } from '@/components/shop/photo'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +9,7 @@ import { DataTable } from '@/components/ui/data-table'
 import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState, ErrorState } from '@/components/ui/states'
+import { amount } from '@/lib/amount'
 import { formatNaira } from '@/lib/money'
 import {
   ADMIN_PAGE_SIZE,
@@ -127,7 +128,7 @@ export default async function Items({
           {
             header: 'Left',
             align: 'right',
-            cell: (p) => (p.stock_quantity === null ? 'Not counted' : p.stock_quantity),
+            cell: (p) => (p.stock_quantity === null ? 'Not counted' : amount(p.stock_quantity)),
           },
           { header: 'Now', cell: state },
           {

@@ -1,12 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+const db = vi.hoisted(() => ({
+  claim: vi.fn(async () => ({ data: [], error: null })),
+  mayStart: vi.fn(async (_key: string) => true),
+}))
 vi.mock('server-only', () => ({}))
 vi.mock('next/server', () => ({ after: (f: () => unknown) => f() }))
-vi.mock('@/lib/supabase/service', () => ({ createSupabaseServiceClient: () => ({}) }))
+vi.mock('@/lib/supabase/service', () => ({
+  createSupabaseServiceClient: () => ({ rpc: db.claim }),
+}))
 vi.mock('@/server/modules/identity-and-access/security', () => ({
-  rateLimit: async () => true,
+  rateLimit: db.mayStart,
   sha256Hex: (s: string) => s,
 }))
-import { drainNotifications, type Claimed, type Deps, type Report } from './dispatch'
+import { drainNotifications, kickDispatch, type Claimed, type Deps, type Report } from './dispatch'
 import {
   appLink,
   escapeHtml,
@@ -90,10 +96,10 @@ describe('templates', () => {
 
 describe('reset code e-mail', () => {
   it('shows the code and warns it can be ignored', () => {
-    const m = resetCodeEmail('042917', 'https://x.test')
+    const m = resetCodeEmail('04291738', 'https://x.test/auth/reset?key=abc', 'https://x.test')
     expect(m.subject).toMatch(/reset code/i)
-    expect(m.html).toContain('042917')
-    expect(m.text).toContain('042917')
+    expect(m.html).toContain('04291738')
+    expect(m.text).toContain('04291738')
     expect(m.text).toMatch(/did not ask/i)
   })
 })
@@ -187,6 +193,54 @@ describe('drainNotifications', () => {
     expect(d.dropSubscription).toHaveBeenCalledWith('https://fcm.googleapis.com/x')
     expect(reports.n1?.push_status).toBe('skipped')
   })
+  it('goes on until nothing waits any more', async () => {
+    const waiting = Array.from({ length: 120 }, (_, i) => N({ id: `n${i}`, user_id: `u${i}` }))
+    const { d, reports } = deps([], { claim: async (n) => waiting.splice(0, n) })
+    expect(await drainNotifications(5, d)).toMatchObject({ claimed: 120, emailed: 120 })
+    expect(Object.keys(reports)).toHaveLength(120)
+  })
+  it('stops when the time is up, however many wait', async () => {
+    const claim = vi.fn(async (n: number) =>
+      Array.from({ length: n }, (_, i) => N({ id: `n${i}`, user_id: `u${i}` })),
+    )
+    await drainNotifications(0, deps([], { claim }).d)
+    expect(claim).toHaveBeenCalledTimes(1)
+  })
+  it('serves many people at once, and one person in the right order', async () => {
+    let now = 0
+    let most = 0
+    const order: string[] = []
+    const sendEmail = vi.fn(async (_to: string, mail: { subject: string }) => {
+      most = Math.max(most, ++now)
+      await new Promise((r) => setTimeout(r, 5))
+      now--
+      order.push(mail.subject)
+      return 'sent' as const
+    })
+    const { d } = deps(
+      [
+        N({ id: 'a', title: 'First' }),
+        ...Array.from({ length: 20 }, (_, i) => N({ id: `n${i}`, user_id: `x${i}` })),
+        N({ id: 'b', title: 'Second' }),
+      ],
+      { sendEmail },
+    )
+    await drainNotifications(5, d)
+    expect(most).toBe(21)
+    const mine = order.filter((s) => /First|Second/.test(s))
+    expect(mine).toHaveLength(2)
+    expect(mine[0]).toMatch(/First/)
+  })
+  it('trouble with one person stops nobody else', async () => {
+    const { d, reports } = deps([N({ id: 'a', user_id: 'gone' }), N({ id: 'b' })], {
+      confirmedEmail: async (id) => {
+        if (id === 'gone') throw new Error('no answer')
+        return 'u@x.test'
+      },
+    })
+    expect(await drainNotifications(5, d)).toMatchObject({ claimed: 2, emailed: 1 })
+    expect(reports).toEqual({ b: expect.objectContaining({ email_status: 'sent' }) })
+  })
   it('never throws', async () => {
     const { d } = deps([], {
       claim: async () => {
@@ -194,6 +248,46 @@ describe('drainNotifications', () => {
       },
     })
     await expect(drainNotifications(5, d)).resolves.toMatchObject({ claimed: 0 })
+  })
+})
+
+describe('the start right after an action', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    db.mayStart.mockImplementation(async () => true)
+    db.claim.mockClear()
+  })
+  const on = () => {
+    vi.useFakeTimers()
+    vi.stubEnv('BREVO_API_KEY', 'k'.repeat(30))
+    vi.stubEnv('MAIL_FROM', 'a@b.co')
+  }
+  it('sends at once', async () => {
+    on()
+    kickDispatch()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(db.claim).toHaveBeenCalledTimes(1)
+  })
+  it('whoever comes too late is served by one more start when the five seconds are over', async () => {
+    on()
+    const used: Record<string, number> = {}
+    db.mayStart.mockImplementation(async (key) => {
+      used[key] = (used[key] ?? 0) + 1
+      return used[key] <= (key === 'dispatch:kick' ? 2 : 1)
+    })
+    for (let i = 0; i < 6; i++) kickDispatch()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(db.claim).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(db.claim).toHaveBeenCalledTimes(3)
+  })
+  it('does nothing while neither e-mail nor pop-ups are set up', async () => {
+    on()
+    vi.stubEnv('BREVO_API_KEY', '')
+    kickDispatch()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(db.claim).not.toHaveBeenCalled()
   })
 })
 

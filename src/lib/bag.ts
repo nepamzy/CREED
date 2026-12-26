@@ -2,7 +2,8 @@
  * The cart of someone who has not signed in yet. It travels in one small cookie, so it needs no account and no script, and it is
  * poured into the real cart when they sign in. Nothing in it is trusted: the database prices every line again.
  */
-export type BagLine = { product_id: string; quantity: number; option_ids: string[] }
+/** `halves`: the quantity counts half pieces. Only for the number on the bag; the database knows it better. */
+export type BagLine = { product_id: string; quantity: number; option_ids: string[]; halves?: true }
 
 export const BAG_COOKIE = 'creed_bag'
 export const BAG_MAX_LINES = 20
@@ -25,7 +26,13 @@ export const lineKey = (l: { product_id: string; option_ids: string[] }) =>
 
 export const encodeBag = (lines: BagLine[]) =>
   lines
-    .map((l) => [pack(l.product_id), l.quantity, l.option_ids.map(pack).join('')].join('.'))
+    .map((l) =>
+      [
+        pack(l.product_id),
+        `${l.quantity}${l.halves ? 'h' : ''}`,
+        l.option_ids.map(pack).join(''),
+      ].join('.'),
+    )
     .join('~')
 
 export function decodeBag(raw: string | undefined): BagLine[] {
@@ -34,10 +41,11 @@ export function decodeBag(raw: string | undefined): BagLine[] {
   for (const part of raw.split('~').slice(0, BAG_MAX_LINES)) {
     const [p, q, o = ''] = part.split('.')
     const id = p?.length === SHORT ? unpack(p) : null
-    const quantity = Number(q)
+    const halves = q?.endsWith('h') ? (true as const) : undefined
+    const quantity = Number(halves ? q!.slice(0, -1) : q)
     if (!id || !Number.isInteger(quantity) || quantity < 1 || quantity > BAG_MAX_QUANTITY) continue
     const option_ids = (o.match(/.{22}/g) ?? []).map(unpack).filter((x): x is string => x !== null)
-    out.push({ product_id: id, quantity, option_ids })
+    out.push({ product_id: id, quantity, option_ids, ...(halves ? { halves } : {}) })
   }
   return out
 }
@@ -65,4 +73,5 @@ export const setInBag = (lines: BagLine[], key: string, quantity: number) =>
         ? []
         : [{ ...l, quantity: Math.min(quantity, BAG_MAX_QUANTITY) }],
   )
-export const bagCount = (lines: BagLine[]) => lines.reduce((n, l) => n + l.quantity, 0)
+export const bagCount = (lines: BagLine[]) =>
+  lines.reduce((n, l) => n + (l.halves ? 1 : l.quantity), 0)

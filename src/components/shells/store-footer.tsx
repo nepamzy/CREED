@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { WhatsAppLogo } from '@/components/domain/whatsapp-logo'
 import { BuiltByBadge } from '@/components/ui/built-by-badge'
 import { Logo } from '@/components/ui/logo'

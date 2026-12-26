@@ -9,8 +9,16 @@ import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
+import { Icon } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/states'
-import { getOrder, listOrders } from '@/server/modules/orders-and-state-machine/queries'
+import { showPhone } from '@/lib/phone'
+import { inOneLine } from '@/lib/place-words'
+import { pageStamp } from '@/server/modules/engagement/queries'
+import {
+  getDestination,
+  getOrder,
+  listOrders,
+} from '@/server/modules/orders-and-state-machine/queries'
 import { listPendingRiderPickups, riderOnTheWay } from '@/server/modules/riders/queries'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
@@ -26,8 +34,9 @@ export default async function ShopHandover({
   searchParams: Promise<{ done?: string; order?: string }>
 }) {
   const [{ done, order }, vendor] = await Promise.all([searchParams, getMyVendor()])
-  const [listed, riders] = vendor
+  const [stamp, listed, riders] = vendor
     ? await Promise.all([
+        pageStamp('shop', vendor.id),
         listOrders({
           vendorId: vendor.id,
           statuses: [WAITING],
@@ -36,7 +45,7 @@ export default async function ShopHandover({
         }),
         listPendingRiderPickups(),
       ])
-    : [[], []]
+    : [null, [], []]
   const customers = listed.slice(0, CARDS)
   if (order && vendor && !customers.some((o) => o.id === order)) {
     const asked = (await getOrder(order))?.order
@@ -46,7 +55,7 @@ export default async function ShopHandover({
   const places = await Promise.all(riders.slice(0, 12).map((r) => riderOnTheWay(r.order_id)))
   return (
     <>
-      <AutoRefresh everySeconds={5} />
+      {vendor && <AutoRefresh page="shop" id={vendor.id} stamp={stamp} everySeconds={5} />}
       <PageHeader
         title="Handover"
         subtitle="Nothing leaves your shop without a signature or a code."
@@ -97,6 +106,7 @@ export default async function ShopHandover({
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
+                {o.fulfilment === 'delivery' && <TakeItThere orderId={o.id} />}
                 {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
                 <PickupHandoverCard orderId={o.id} />
               </Card>
@@ -111,5 +121,34 @@ export default async function ShopHandover({
         </Section>
       )}
     </>
+  )
+}
+
+/** For a shop that brings it itself: call for the delivery fee first, and only then the address. */
+async function TakeItThere({ orderId }: { orderId: string }) {
+  const to = await getDestination(orderId)
+  const who = to?.receiver_name ?? 'the customer'
+  return (
+    <div className="space-y-3">
+      {to?.fee_due ? (
+        <Alert tone="warning" title="Do not leave yet">
+          Call {who} to pay the delivery fee. The address shows when the tick comes.
+        </Alert>
+      ) : (
+        <p>
+          <b>Take it to {who}, then finish it here.</b>
+          {to && (
+            <span className="block text-muted [overflow-wrap:anywhere]">
+              {[inOneLine(to.spot, to.street), to.landmark, to.area].filter(Boolean).join(', ')}
+            </span>
+          )}
+        </p>
+      )}
+      {to?.receiver_phone && (
+        <ButtonLink href={`tel:${to.receiver_phone}`} variant="secondary">
+          <Icon name="phone" size={20} /> Call {who}, {showPhone(to.receiver_phone)}
+        </ButtonLink>
+      )}
+    </div>
   )
 }

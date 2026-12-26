@@ -53,6 +53,9 @@ createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/transaction/initialize') {
       if (!authorised(req)) return json(res, 401, { status: false, message: 'Invalid key' })
       const b = JSON.parse(await readBody(req))
+      // for a buyer of this name Paystack does not know Creed's key any more
+      if (/^stranded-/.test(b.email ?? ''))
+        return json(res, 401, { status: false, message: 'Invalid key' })
       const t = {
         id: ++seq,
         reference: b.reference,
@@ -72,6 +75,39 @@ createServer(async (req, res) => {
           reference: t.reference,
         },
       })
+    }
+    // It names every spot the same, so a story can tell that the words came from the map.
+    if (req.method === 'GET' && url.pathname === '/roads/geocode/reverse') {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(
+        JSON.stringify({
+          features: [{ properties: { street: 'Stand-in Close', housenumber: '7' } }],
+        }),
+      )
+    }
+    // The same program also plays the map service (openrouteservice): two ways around a block, 1.3 times the straight line, 30 km an hour.
+    const road = /^\/roads\/v2\/directions\/(driving-car|foot-walking)\/geojson$/.exec(url.pathname)
+    if (req.method === 'POST' && road) {
+      const b = JSON.parse(await readBody(req))
+      const [[x1, y1], [x2, y2]] = b.coordinates
+      const rad = Math.PI / 180
+      const h =
+        Math.sin(((y2 - y1) * rad) / 2) ** 2 +
+        Math.cos(y1 * rad) * Math.cos(y2 * rad) * Math.sin(((x2 - x1) * rad) / 2) ** 2
+      const distance = 2 * 6371000 * Math.asin(Math.sqrt(h)) * 1.3
+      const way = (corner, longer) => ({
+        type: 'Feature',
+        geometry: { type: 'LineString', coordinates: [[x1, y1], corner, [x2, y2]] },
+        properties: {
+          summary: {
+            distance: distance * longer,
+            duration: (distance * longer) / (road[1] === 'driving-car' ? 8.3 : 1.35),
+          },
+        },
+      })
+      const ways = [way([x1, y2], 1)]
+      if (b.alternative_routes) ways.push(way([x2, y1], 1.2))
+      return json(res, 200, { type: 'FeatureCollection', features: ways })
     }
     const v = /^\/transaction\/verify\/(.+)$/.exec(url.pathname)
     if (req.method === 'GET' && v) {
@@ -99,8 +135,11 @@ createServer(async (req, res) => {
       }
       if (req.method === 'POST') {
         const outcome = new URLSearchParams(await readBody(req)).get('outcome')
-        t.state = outcome === 'success' ? 'success' : 'failed'
-        await sendWebhook(t, outcome === 'success' ? 'charge.success' : 'charge.failed')
+        // `quiet`: the money is there, and nobody calls Creed about it. `slow`: a bank transfer that arrives later
+        if (outcome === 'slow') t.state = 'pending'
+        else t.state = outcome === 'failed' ? 'failed' : 'success'
+        if (outcome === 'success' || outcome === 'failed')
+          await sendWebhook(t, outcome === 'success' ? 'charge.success' : 'charge.failed')
         res.writeHead(303, {
           location: `${t.callback}?reference=${encodeURIComponent(t.reference)}&trxref=${encodeURIComponent(t.reference)}`,
         })
@@ -108,7 +147,7 @@ createServer(async (req, res) => {
       }
       res.writeHead(200, { 'content-type': 'text/html' })
       return res.end(
-        `<!doctype html><html lang="en"><meta charset="utf-8"><title>Fake Paystack checkout</title><body style="font-family:sans-serif;padding:24px"><h1>Fake Paystack (test)</h1><p>Reference ${t.reference}</p><p>Amount NGN ${(t.amount / 100).toFixed(2)}</p><form method="post"><button name="outcome" value="success">Simulate successful payment</button> <button name="outcome" value="failed">Simulate failed payment</button></form></body></html>`,
+        `<!doctype html><html lang="en"><meta charset="utf-8"><title>Fake Paystack checkout</title><body style="font-family:sans-serif;padding:24px"><h1>Fake Paystack (test)</h1><p>Reference ${t.reference}</p><p>Amount NGN ${(t.amount / 100).toFixed(2)}</p><form method="post"><button name="outcome" value="success">Simulate successful payment</button> <button name="outcome" value="failed">Simulate failed payment</button> <button name="outcome" value="quiet">Pay without a call to Creed</button> <button name="outcome" value="slow">Send a slow bank transfer</button></form></body></html>`,
       )
     }
     // ---- refunds. FAKE_REFUND_MODE: processed (default) | pending | failed | rejected

@@ -15,6 +15,7 @@ import {
 } from '@/server/modules/shared/action-helpers'
 import { listCategories } from '@/server/modules/shop/queries'
 import { DEAL_DAYS, dealEnd, parseItem } from './item-details'
+import { MAX_CHOICES } from './kinds'
 import { jpegFrom, myShop, shopChanged } from './my-shop'
 
 const uuid = z.uuid()
@@ -45,6 +46,26 @@ async function savePhotos(sb: Db, product: string, fd: FormData): Promise<boolea
   return fine
 }
 
+/** The photos of the flavours or colours, by their place in the first choice. */
+async function saveKindPhotos(sb: Db, product: string, fd: FormData): Promise<boolean> {
+  let fine = true
+  for (let place = 0; place < MAX_CHOICES; place++) {
+    const sent = fd.get(`kindPhoto${place}`)
+    if (!sent && fd.get(`kindDrop${place}`) !== '1') continue
+    const jpeg = sent ? jpegFrom(sent, PHOTO_BYTES) : null
+    const r =
+      sent && !jpeg
+        ? null
+        : await sb.rpc('product_kind_photo_set', {
+            p_product: product,
+            p_place: place,
+            p_jpeg: jpeg,
+          })
+    if (!r || r.error) fine = false
+  }
+  return fine
+}
+
 /** Adds an item or saves its changes, with its photos and its prices for buying more. */
 export async function saveItemAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const me = await myShop()
@@ -68,6 +89,9 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
     p_category: i.categoryId,
     p_condition: i.condition,
     p_unit: i.unit,
+    p_kinds: i.kinds,
+    p_halves: i.halves,
+    p_keep_stock: old !== null && i.keepStock,
   })
   if (error) {
     // the database's own words (never the item's text), so a failure can be traced from the log
@@ -79,8 +103,10 @@ export async function saveItemAction(_p: ActionState, fd: FormData): Promise<Act
   }
   const product = old ?? String(data)
   const bulk = await sb.rpc('product_set_bulk', { p_product: product, p_rows: i.bulk })
-  const photos = await savePhotos(sb, product, fd)
-  shopChanged()
+  const photos =
+    (await savePhotos(sb, product, fd)) &&
+    (i.kinds.length === 0 || (await saveKindPhotos(sb, product, fd)))
+  shopChanged(me.shop, product)
   if (!old) redirect(`/vendor/catalogue/${product}?new=${photos ? 1 : 'photo'}`)
   if (bulk.error) return dbFailed(bulk.error, 'The item is saved, but not the prices for more.')
   if (!photos) return failed('The item is saved, but one photo is not. Try another picture.')
@@ -96,7 +122,7 @@ export async function setAvailableAction(product: string, on: boolean): Promise<
     await createSupabaseServerClient()
   ).rpc('product_set_availability', { p_product: product, p_available: on })
   if (error) return dbFailed(error, 'We could not change that. Try again.')
-  shopChanged()
+  shopChanged(me.shop, product)
   return { ok: true }
 }
 
@@ -109,7 +135,7 @@ export async function removeItemAction(_p: ActionState, fd: FormData): Promise<A
     await createSupabaseServerClient()
   ).rpc('product_archive', { p_product: id })
   if (error) return dbFailed(error, 'We could not remove it. Try again.')
-  shopChanged()
+  shopChanged(me.shop, id)
   redirect('/vendor/catalogue?removed=1')
 }
 
@@ -137,8 +163,8 @@ export async function setDealAction(_p: ActionState, fd: FormData): Promise<Acti
     return dbFailed(error, 'We could not start the deal. Try again.', {
       deal_too_small: 'dealPrice',
     })
-  shopChanged()
-  return done('The deal is on. It shows on the deals page now.')
+  shopChanged(me.shop, id)
+  return done('The deal is on. It shows on the deals page within a minute.')
 }
 
 export async function endDealAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -150,7 +176,7 @@ export async function endDealAction(_p: ActionState, fd: FormData): Promise<Acti
     await createSupabaseServerClient()
   ).rpc('product_clear_deal', { p_product: id })
   if (error) return dbFailed(error, 'We could not end the deal. Try again.')
-  shopChanged()
+  shopChanged(me.shop, id)
   return done('The deal is over. The usual price is back.')
 }
 

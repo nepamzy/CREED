@@ -68,24 +68,34 @@ begin
   return jsonb_build_object('following', v_on, 'followers', (select count(*) from public.shop_follows where vendor_id = p_vendor));
 end $$;
 
-create function public.shop_follow_state(p_vendor uuid) returns jsonb
-language sql stable security definer set search_path to '' as $$
-  select jsonb_build_object('following', exists (select 1 from public.shop_follows f where f.vendor_id = p_vendor and f.user_id = (select auth.uid())),
-                            'followers', (select count(*) from public.shop_follows f where f.vendor_id = p_vendor))
-$$;
-
 create function public.my_followed_shops(p_area uuid default null) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
-declare v_actor uuid := app_private.require_customer(); v_pt record;
+declare v_actor uuid := app_private.require_customer(); v_ids uuid[];
 begin
-  select * into v_pt from app_private.area_point(p_area);
-  return coalesce((select jsonb_agg(app_private.shop_card(v.id, v_pt.lat, v_pt.lng) order by f.created_at desc) from public.shop_follows f join public.vendors v on v.id = f.vendor_id and v.status = 'approved' where f.user_id = v_actor), '[]'::jsonb);
+  v_ids := array(select f.vendor_id from public.shop_follows f where f.user_id = v_actor order by f.created_at desc limit 500);
+  return app_private.shop_cards(v_ids, app_private.shops_here(p_area, v_ids));
 end $$;
 
 -- ---------------------------------------------------------------- news about products
+/* The same news for many people in one go: with a loop over thousands of followers the shop would wait for its own page. Whoever switched
+   offers off hears nothing. One text for all, or one for each. */
+create function app_private.notify_crowd(p_users uuid[], p_title text, p_bodies text[], p_link text, p_key text) returns void
+language plpgsql security definer set search_path to '' as $$
+begin
+  insert into public.notifications (user_id, kind, title, body, link, event_key)
+    select w.id, 'offer', app_private.short(p_title, 80), app_private.short(coalesce(p_bodies[w.n], p_bodies[1]), 200), p_link, p_key
+      from unnest(p_users) with ordinality w (id, n)
+     where coalesce((select np.offers_enabled from public.notification_preferences np where np.user_id = w.id), true)
+    on conflict (user_id, event_key) do nothing;
+exception when others then
+  -- the shop's change must succeed even if the news cannot be written
+  insert into public.notification_errors (event_key, error) values (left(p_key, 120), left(sqlerrm, 300));
+end $$;
+
 create function app_private.product_news() returns trigger
 language plpgsql security definer set search_path to '' as $$
-declare v_shop public.vendors%rowtype; v_now bigint; v_day text := to_char(now() at time zone 'Africa/Lagos', 'YYYYMMDD'); v_was_there boolean; v_is_there boolean; u record;
+declare v_shop public.vendors%rowtype; v_now bigint; v_day text := to_char(now() at time zone 'Africa/Lagos', 'YYYYMMDD'); v_was_there boolean; v_is_there boolean;
+        v_before bigint; v_who uuid[]; v_text text[];
 begin
   if new.status <> 'active' then return null; end if;
   select * into v_shop from public.vendors where id = new.vendor_id;
@@ -93,25 +103,26 @@ begin
   v_now := app_private.unit_price(new, 1);
   v_is_there := new.is_available and (new.stock_quantity is null or new.stock_quantity > 0);
   if tg_op = 'INSERT' then
-    for u in select f.user_id from public.shop_follows f where f.vendor_id = new.vendor_id order by f.created_at limit 1000 loop
-      perform app_private.notify_offer(u.user_id, 'New at ' || v_shop.name, new.name || ', ' || app_private.naira(v_now) || '. See what else is new.', '/vendors/' || v_shop.slug, 'shopnew:' || v_shop.id::text || ':' || v_day);
-    end loop;
+    perform app_private.notify_crowd(array(select f.user_id from public.shop_follows f where f.vendor_id = new.vendor_id), 'New at ' || v_shop.name,
+      array[new.name || ', ' || app_private.naira(v_now) || '. See what else is new.'], '/vendors/' || v_shop.slug, 'shopnew:' || v_shop.id::text || ':' || v_day);
     return null;
   end if;
   v_was_there := old.is_available and (old.stock_quantity is null or old.stock_quantity > 0) and old.status = 'active';
-  if v_is_there and (v_now < app_private.unit_price(old, 1) or not v_was_there) then
-    for u in select w.user_id, w.price_kobo from public.wishlist_items w where w.product_id = new.id order by w.created_at limit 1000 loop
-      if not v_was_there then
-        perform app_private.notify_offer(u.user_id, new.name || ' is back', 'You saved this. ' || v_shop.name || ' has it again for ' || app_private.naira(v_now) || '.', '/products/' || new.id::text, 'back:' || new.id::text || ':' || v_day);
-      elsif v_now * 100 <= coalesce(u.price_kobo, app_private.unit_price(old, 1)) * 95 then
-        perform app_private.notify_offer(u.user_id, 'Price drop: ' || new.name, 'Now ' || app_private.naira(v_now) || ', it was ' || app_private.naira(greatest(coalesce(u.price_kobo, 0), app_private.unit_price(old, 1))) || '.', '/products/' || new.id::text, 'drop:' || new.id::text || ':' || v_day);
-      end if;
-    end loop;
+  v_before := app_private.unit_price(old, 1);
+  if v_is_there and not v_was_there then
+    perform app_private.notify_crowd(array(select w.user_id from public.wishlist_items w where w.product_id = new.id), app_private.short(new.name, 72) || ' is back',
+      array['You saved this. ' || v_shop.name || ' has it again for ' || app_private.naira(v_now) || '.'], '/products/' || new.id::text, 'back:' || new.id::text || ':' || v_day);
+  elsif v_is_there and v_now < v_before then
+    -- "it was" is the price each of them saw when they saved it
+    select array_agg(w.user_id), array_agg('Now ' || app_private.naira(v_now) || ', it was ' || app_private.naira(greatest(coalesce(w.price_kobo, 0), v_before)) || '.') into v_who, v_text
+      from public.wishlist_items w where w.product_id = new.id and v_now * 100 <= coalesce(w.price_kobo, v_before) * 95;
+    if v_who is not null then
+      perform app_private.notify_crowd(v_who, 'Price drop: ' || new.name, v_text, '/products/' || new.id::text, 'drop:' || new.id::text || ':' || v_day);
+    end if;
   end if;
   if app_private.deal_on(new) and new.deal_price_kobo is distinct from old.deal_price_kobo then
-    for u in select f.user_id from public.shop_follows f where f.vendor_id = new.vendor_id order by f.created_at limit 1000 loop
-      perform app_private.notify_offer(u.user_id, 'Deal at ' || v_shop.name, new.name || ' is ' || app_private.naira(v_now) || ' instead of ' || app_private.naira(new.price_kobo) || '.', '/products/' || new.id::text, 'shopdeal:' || v_shop.id::text || ':' || v_day);
-    end loop;
+    perform app_private.notify_crowd(array(select f.user_id from public.shop_follows f where f.vendor_id = new.vendor_id), 'Deal at ' || v_shop.name,
+      array[new.name || ' is ' || app_private.naira(v_now) || ' instead of ' || app_private.naira(new.price_kobo) || '.'], '/products/' || new.id::text, 'shopdeal:' || v_shop.id::text || ':' || v_day);
   end if;
   return null;
 end $$;
@@ -284,7 +295,6 @@ language sql immutable set search_path to '' as $$
   select * from (values ('expire-orders', 1560), ('process-notifications', 1560), ('purge-location', 1560), ('settle-refunds', 1560), ('cart-reminders', 1560)) as v(job, max_age_minutes)
 $$;
 
-grant execute on function public.shop_follow_state(uuid) to anon, authenticated;
 grant execute on function public.set_offers_preference(boolean), public.shop_follow_toggle(uuid), public.my_followed_shops(uuid), public.boost_list(uuid), public.boost_prepare(uuid, integer),
   public.boost_from_balance(uuid, integer), public.boost_stop(uuid) to authenticated;
 grant execute on function public.cart_reminders_run(), public.birthdays_run(), public.boost_tap(uuid), public.payment_apply_event(text, text, text, bigint, text, jsonb) to service_role;

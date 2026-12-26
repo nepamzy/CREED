@@ -1,4 +1,5 @@
 import {
+  asPerson,
   address,
   draw,
   expect,
@@ -17,7 +18,7 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   open,
 }) => {
   const item = `Atamfa ${tag()}`
-  const s = await shop({ items: [[item, 12_000]] })
+  const s = await shop({ items: [[item, 62_000]] /* a very large order is paid first */ })
   await rider()
   const p = await open(null, { start: `/products?q=${encodeURIComponent(item)}` })
 
@@ -36,7 +37,7 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   ).toBeVisible()
   await p.goto('/cart')
   await expect(p.locator('main')).toContainText(item)
-  await expect(p.locator('main')).toContainText('₦12,000')
+  await expect(p.locator('main')).toContainText('₦62,000')
 
   // a new account, and the cart is still there
   await p
@@ -59,7 +60,6 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   await p.getByRole('button', { name: 'Use this address' }).click()
   await expect(p.getByText('14 Sardauna Crescent').first()).toBeVisible()
   await draw(p)
-  await p.locator('input[name=payment][value=now]').check()
 
   // the sum on the button is the sum Paystack asks for
   const pay = p.locator('button[form=checkout]')
@@ -167,4 +167,25 @@ test('collecting it yourself: the shop types the code on the customer’s phone 
     .toBe(1)
   const visitor = await open(null, { start: `/vendors/${s.slug}` })
   await expect(visitor.locator('main')).toContainText('Beautiful colours, thank you.')
+})
+
+test('at the checkout on a computer the bill stays on the screen, however many items', async ({
+  open,
+}) => {
+  const items = [1, 2, 3, 4, 5].map((n): [string, number] => [
+    `Yoghurt with a long name, number ${n} ${tag()}`,
+    200 * n,
+  ])
+  const s = await shop({ items })
+  const buyer = await person('Ngozi Eze')
+  await address(buyer)
+  for (const item of s.items)
+    await asPerson(buyer.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [item.id])
+  const p = await open(buyer, { desk: true, start: '/checkout' })
+  await p.setViewportSize({ width: 1250, height: 700 })
+  const bill = p.getByRole('complementary', { name: 'Your bill' })
+  await expect(bill).toBeVisible()
+  const box = (await bill.boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(1250)
+  await p.screenshot({ path: test.info().outputPath('checkout-desk.png') })
 })

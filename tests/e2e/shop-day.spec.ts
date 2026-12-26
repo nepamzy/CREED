@@ -125,9 +125,9 @@ test('a shop that takes a break does not hold up the rest of the cart', async ({
   ).toBeVisible()
   await p.getByRole('button', { name: 'Order the rest, keep this for later' }).click()
   await expect(p.locator('main')).toContainText(`${away.name} stays in your cart`)
-  await p.locator('input[name=payment][value=now]').check()
+  await expect(p.locator('main')).toContainText('Nothing to pay now.')
   await p.locator('button[form=checkout]').click()
-  await p.waitForURL(/:3002\/checkout\//)
+  await p.waitForURL(/\/(checkout\/placed|orders)\//)
   const got = await q(`select vendor_id from public.orders where customer_id=$1`, [buyer.id])
   expect(got).toEqual([{ vendor_id: here.id }])
   await p.goto('/cart')
@@ -211,4 +211,22 @@ test('a place at the top is paid for and starts by itself', async ({ open }) => 
   await expect(v.getByRole('article').filter({ hasText: item.name }).first()).toContainText(
     'Sponsored',
   )
+})
+
+test('when Paystack turns Creed’s key away, the buyer can try again and the owner hears of it', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Generator', 90_000]] })
+  const buyer = await person('Stranded Bello')
+  await address(buyer)
+  await intoCart(buyer, s)
+  const p = await open(buyer, { start: '/checkout' })
+  await p.locator('button[form=checkout]').click()
+  // the order is safe, and the button to pay is there
+  await p.waitForURL(/\/checkout\/placed\//)
+  await p.getByRole('button', { name: /^Pay ₦/ }).click()
+  await expect(p.locator('main')).toContainText('We could not reach the payment company')
+  const boss = await open(await staff('platform_admin'), { desk: true, start: '/admin/security' })
+  const line = boss.locator('main li').filter({ hasText: "Paystack turns Creed's key away" })
+  await expect(line.first()).toContainText('take a payment, and Paystack answered: "Invalid key"')
 })

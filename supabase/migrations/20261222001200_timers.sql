@@ -10,7 +10,7 @@
 
 alter table public.job_runs drop constraint job_runs_job_check;
 alter table public.job_runs add constraint job_runs_job_check
-  check (job in ('expire-orders', 'answer-in-time', 'purge-location', 'birthdays', 'cart-reminders', 'dispatch-notifications', 'settle-refunds'));
+  check (job in ('expire-orders', 'answer-in-time', 'purge-location', 'birthdays', 'cart-reminders', 'dispatch-notifications', 'settle-refunds', 'guard'));
 
 create function app_private.timer(p_job text) returns void language plpgsql security definer set search_path to '' as $$
 begin
@@ -19,6 +19,7 @@ begin
   elsif p_job = 'purge-location' then perform public.purge_location_data();
   elsif p_job = 'birthdays' then perform public.birthdays_run();
   elsif p_job = 'cart-reminders' then perform public.cart_reminders_run();
+  elsif p_job = 'guard' then perform app_private.guard_watch();
   else raise exception 'unknown timer %', p_job using errcode = '22023';
   end if;
   -- one line every half hour is enough to see that it runs
@@ -31,9 +32,7 @@ end $$;
 
 -- Is there anything only the app can do? A message that nobody has sent yet, or money that has to go back.
 create function app_private.app_has_work() returns boolean language sql stable security definer set search_path to '' as $$
-  select exists (select 1 from public.notifications n
-                  where n.created_at between now() - interval '3 days' and now() - interval '20 seconds'
-                    and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id))
+  select exists (select 1 from public.notifications n where n.waiting and n.created_at between now() - interval '3 days' and now() - interval '20 seconds')
       or jsonb_array_length(public.refund_auto_missing(1)) > 0
       or (extract(minute from now()) < 2 and exists (select 1 from public.refunds r where r.source = 'auto' and r.status = 'processing'))
 $$;

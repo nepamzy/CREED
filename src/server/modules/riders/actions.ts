@@ -9,6 +9,7 @@ import { normalizePhone } from '@/lib/phone'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
 import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
+import { signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { parseContact } from '@/server/modules/identity-and-access/signup-details'
 import { checkFix } from '@/server/modules/location/geo'
@@ -56,7 +57,7 @@ export async function submitRiderApplicationAction(
   })
   if (error) return dbFailed(error, 'We could not send your application. Please try again.')
   notifyAdmin({ type: 'rider_application' })
-  notifyApplicationReceived((await sb.auth.getUser()).data.user?.email, 'rider')
+  notifyApplicationReceived(await signedInEmail(), 'rider')
   revalidatePath('/rider-apply')
   return done('Your application is in.')
 }

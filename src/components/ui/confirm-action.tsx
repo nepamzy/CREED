@@ -1,5 +1,6 @@
 'use client'
-import { useActionState, useEffect, useId, useRef, useState } from 'react'
+import { startTransition, useActionState, useEffect, useId, useRef, useState } from 'react'
+import { useCodeAgain } from '@/components/forms/code-again'
 import { Button } from './button'
 import { useToast } from './toast'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
@@ -39,7 +40,9 @@ export function ConfirmAction({
   const [open, setOpen] = useState(false)
   const toast = useToast()
   const heading = useId()
+  const sent = useRef<FormData | null>(null)
   const [state, formAction, pending] = useActionState(async (prev: ActionState, fd: FormData) => {
+    sent.current = fd
     const next = await action(prev, fd)
     if (next.ok) {
       setOpen(false)
@@ -47,6 +50,11 @@ export function ConfirmAction({
     }
     return next
   }, {} as ActionState)
+  useCodeAgain(state, () =>
+    startTransition(() => {
+      if (sent.current) formAction(sent.current)
+    }),
+  )
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = ref.current

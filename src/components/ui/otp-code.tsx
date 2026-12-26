@@ -1,5 +1,5 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from './cn'
 
 export type OtpStatus = 'idle' | 'checking' | 'ok' | 'bad'
@@ -58,14 +58,27 @@ export function OtpCode({
   const look =
     LOOK[bad ? 'refused' : ok || fraction === 1 ? 'full' : fraction > 0 ? 'typing' : 'empty']
 
+  // The line grows by script, not by a style in the page: the page's security rules refuse those.
+  const line = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    line.current?.style.setProperty('width', `${ok ? 100 : fraction * 100}%`)
+  }, [ok, fraction])
+
   const set = (raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, limit)
     onChange(digits)
-    if (digits.length === length && value.length < length) onComplete?.(input.current?.form ?? null)
+    if (digits.length === length && digits !== value) onComplete?.(input.current?.form ?? null)
   }
+  // Typing goes to the end. A refused code is selected instead, so that the next one replaces it: a full box takes no more digits.
   const toEnd = () => {
     const el = input.current
-    if (el) requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length))
+    if (!el) return
+    requestAnimationFrame(() => {
+      if (bad) el.select()
+      // whatever is selected by now stays selected
+      else if (el.selectionStart === el.selectionEnd)
+        el.setSelectionRange(el.value.length, el.value.length)
+    })
   }
 
   return (
@@ -130,8 +143,8 @@ export function OtpCode({
             aria-valuenow={Math.min(value.length, length)}
           >
             <div
-              className={cn('h-full rounded-full transition-all duration-300', look.fill)}
-              style={{ width: `${ok ? 100 : fraction * 100}%` }}
+              ref={line}
+              className={cn('h-full w-0 rounded-full transition-all duration-300', look.fill)}
             />
           </div>
         </div>

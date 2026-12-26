@@ -5,7 +5,7 @@
   "description": "Creed: the marketplace for Kaduna. Shops sell, riders deliver, customers sign when it arrives.",
   "packageManager": "pnpm@10.28.0",
   "engines": {
-    "node": ">=22"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "next dev",
@@ -19,6 +19,7 @@
     "test:db": "vitest run --project db",
     "test:e2e": "playwright test",
     "check:secrets": "node scripts/check-secrets.mjs",
+    "prepare": "git config core.hooksPath .githooks || true",
     "db:start": "bash scripts/dev-db.sh",
     "db:reset": "bash scripts/db-reset.sh",
     "demo": "node --env-file=.env.local scripts/seed-demo.mjs",

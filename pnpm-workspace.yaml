@@ -1,0 +1,3 @@
+packages: ['.']
+# A new version of a package is only taken when it is a week old (in minutes): poisoned ones are usually found within days.
+minimumReleaseAge: 10080

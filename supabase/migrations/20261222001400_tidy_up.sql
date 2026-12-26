@@ -26,7 +26,7 @@ drop function if exists public.vendor_picks_list(uuid);
 drop function if exists public.vendor_picks_remove(uuid, text);
 drop table if exists public.vendor_catalogue_picks;
 
--- Answers that are part of other functions now (shop_item, shop_orders, wishlist_ids, get_product).
+-- Answers that are part of other functions now (shop_item, shop_orders, who_am_i, get_product).
 drop function if exists public.vendor_commission_terms();
 drop function if exists public.vendor_order_money(uuid);
 drop function if exists public.wishlist_contains(uuid);

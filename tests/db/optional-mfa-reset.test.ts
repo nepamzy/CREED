@@ -67,9 +67,17 @@ describe('password reset codes', () => {
     await withTx(async (c) => {
       const u = await createUser(c, 'reset', { mfa: false })
       const hash = 'a'.repeat(64)
+      const link = 'd'.repeat(64)
+      const place = 'e'.repeat(32)
+      const issue = () =>
+        svc(c, () => c.query(`select public.password_reset_issue($1, $2, $3)`, [u, hash, link]))
+      const check = (typed: string) =>
+        q(`select public.password_reset_check($1, $2, $3) r`, [u, typed, place])
       for (const sql of [
-        `select public.password_reset_issue('${u}', '${hash}')`,
-        `select public.password_reset_check('${u}', '${hash}')`,
+        `select public.password_reset_issue('${u}', '${hash}', '${link}')`,
+        `select public.password_reset_check('${u}', '${hash}', '${place}')`,
+        `select public.password_reset_link('${link}')`,
+        `select public.door_new_password('${u}', '${hash}', 'x')`,
         `select public.auth_user_id_by_email('x@example.test')`,
         `select * from public.password_reset_codes`,
       ]) {
@@ -78,30 +86,33 @@ describe('password reset codes', () => {
       }
       const q = async (sql: string, p: unknown[] = []) =>
         svc(c, async () => (await c.query(sql, p)).rows[0].r as string)
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('invalid') // none yet
-      await svc(c, () => c.query(`select public.password_reset_issue($1, $2)`, [u, hash]))
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, 'b'.repeat(64)])).toBe(
-        'invalid',
-      )
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('ok')
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('invalid') // single use
+      expect(await check(hash)).toBe('invalid') // none yet
+      await issue()
+      expect(await check('b'.repeat(64))).toBe('invalid')
+      expect(await check(hash)).toBe('ok')
+      expect(await check(hash)).toBe('invalid') // single use
       // lock after five wrong
-      await svc(c, () => c.query(`select public.password_reset_issue($1, $2)`, [u, hash]))
-      for (let i = 0; i < 5; i++)
-        expect(await q(`select public.password_reset_check($1, $2) r`, [u, 'c'.repeat(64)])).toBe(
-          'invalid',
-        )
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('locked')
+      await issue()
+      for (let i = 0; i < 5; i++) expect(await check('c'.repeat(64))).toBe('invalid')
+      expect(await check(hash)).toBe('locked')
       // asking again replaces the code and resets the counter
-      await svc(c, () => c.query(`select public.password_reset_issue($1, $2)`, [u, hash]))
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('ok')
-      // expiry
-      await svc(c, () => c.query(`select public.password_reset_issue($1, $2)`, [u, hash]))
+      await issue()
+      expect(await check(hash)).toBe('ok')
+      // expiry: the code ends first, the link in the same email a little later
+      await issue()
       await c.query(
         `update public.password_reset_codes set expires_at = now() - interval '1 minute' where user_id = $1`,
         [u],
       )
-      expect(await q(`select public.password_reset_check($1, $2) r`, [u, hash])).toBe('invalid')
+      expect(await check(hash)).toBe('invalid')
+      expect(await q(`select public.password_reset_link($1) r`, [link])).toBe(u)
+      expect(await q(`select public.password_reset_link($1) r`, [link])).toBeNull() // once
+      await issue()
+      await c.query(
+        `update public.password_reset_codes set link_until = now() - interval '1 minute' where user_id = $1`,
+        [u],
+      )
+      expect(await q(`select public.password_reset_link($1) r`, [link])).toBeNull()
     })
   })
   it('finds an account by e-mail, ignoring case', async () => {

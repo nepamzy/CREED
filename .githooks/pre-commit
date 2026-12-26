@@ -1,0 +1,3 @@
+#!/bin/sh
+# No key gets into a commit by accident. `pnpm install` switches this on (see "prepare" in package.json).
+exec node scripts/check-secrets.mjs --staged

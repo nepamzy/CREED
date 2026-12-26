@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { JobCard } from '@/components/rider/job-card'
 import { OfferCard } from '@/components/rider/offer-card'
@@ -15,6 +15,7 @@ import { Section } from '@/components/ui/section'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { lagosTime } from '@/lib/time'
+import { pageStamp } from '@/server/modules/engagement/queries'
 import {
   getAssignments,
   getMyRider,
@@ -95,20 +96,26 @@ export default async function RiderHome() {
         Reload the page. If it stays like this, contact us.
       </ErrorState>
     )
-  const [jobs, offers, s] = me.active
-    ? await Promise.all([getAssignments(), getOffers(), locationSettings()])
-    : [[], [], null]
+  const [stamp, jobs, offers, s] = me.active
+    ? await Promise.all([pageStamp('rider'), getAssignments(), getOffers(), locationSettings()])
+    : [null, [], [], null]
   const nobody = !me.in_pool && !me.shop
   const carrying = me.terms_acknowledged && jobs.length > 0
   return (
     <>
       <h1 className="sr-only">Deliveries</h1>
-      {me.active && <AutoRefresh everySeconds={jobs.some((a) => a.arrival_detected_at) ? 4 : 15} />}
+      {me.active && (
+        <AutoRefresh
+          page="rider"
+          stamp={stamp}
+          everySeconds={jobs.some((a) => a.arrival_detected_at) ? 5 : 15}
+        />
+      )}
       {!carrying && <DayPanel me={me} />}
 
       {nobody && (
         <Alert tone="warning" title="You do not ride for a shop at the moment" className="mb-8">
-          Type the code of a shop to ride for it, or ask us to give you deliveries from every shop.
+          Type the code of a shop to ride for it.
           <span className="mt-3 flex flex-wrap gap-2">
             <ButtonLink href="/rider/join-shop" size="sm" variant="secondary">
               I have a code

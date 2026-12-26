@@ -46,7 +46,9 @@ export function orderStage(o: OrderFacts): OrderStage {
         step: 1,
         mood: 'go',
         title: 'The shop is packing it',
-        text: (delivery ? 'A rider comes next.' : 'We tell you when you can collect it.') + later,
+        text:
+          (delivery ? 'Then the shop brings it to you.' : 'We tell you when you can collect it.') +
+          later,
       }
     case 'READY':
     case 'AWAITING_RIDER':
@@ -54,8 +56,8 @@ export function orderStage(o: OrderFacts): OrderStage {
         ? {
             step: 1,
             mood: 'go',
-            title: 'Packed. We are finding a rider',
-            text: `The shop is done. The nearest riders have been asked.${later}`,
+            title: 'Packed. It leaves the shop next',
+            text: `The shop is done and sends it to you.${later}`,
           }
         : { step: 2, mood: 'go', title: 'Packed and ready', text: `The shop is done.${later}` }
     case 'RIDER_ASSIGNED':
@@ -82,6 +84,15 @@ export function orderStage(o: OrderFacts): OrderStage {
         text: o.owes ? 'Check your things, pay, then sign.' : 'Check your things first, then sign.',
       }
     case 'PICKUP_AWAITING_HANDOVER':
+      if (delivery)
+        return {
+          step: 2,
+          mood: 'wait',
+          title: 'Your order is on its way',
+          text: o.owes
+            ? 'The shop is bringing it. Check your things, pay, then sign.'
+            : 'The shop is bringing it. Keep your phone near you, then show your code.',
+        }
       return {
         step: 2,
         mood: 'wait',

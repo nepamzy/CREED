@@ -25,7 +25,7 @@ begin
                  from generate_series((v_from at time zone 'Africa/Lagos')::date, (now() at time zone 'Africa/Lagos')::date, interval '1 day') d
                  left join (select s.day, count(*) as n, sum(s.total_kobo) as s from sold s group by s.day) x on x.day = d::date),
     'steps', jsonb_build_object(
-      'visits', (select count(*) from public.analytics_events e where e.kind = 'visit' and e.created_at >= v_from),
+      'visits', (select coalesce(sum(e.n), 0) from app_private.visit_counts e where e.kind = 'visit' and e.day >= (v_from at time zone 'Africa/Lagos')::date),
       'signups', (select count(*) from auth.users u where u.created_at >= v_from),
       'carts', (select count(*) from public.carts c where c.updated_at >= v_from and exists (select 1 from public.cart_items i where i.cart_id = c.id))
                + (select count(distinct o.customer_id) from public.orders o where o.created_at >= v_from),
@@ -36,8 +36,8 @@ begin
         group by i.product_name order by sum(i.line_total_kobo) desc limit 8) t), '[]'::jsonb),
     'top_areas', coalesce((select jsonb_agg(to_jsonb(t)) from (select a.name, count(*) as orders from sold s join public.areas a on a.id = s.area_id group by a.name order by count(*) desc limit 8) t), '[]'::jsonb),
     -- what people looked for and did not find: shops to go and sign up
-    'not_found', coalesce((select jsonb_agg(to_jsonb(t)) from (select s.words, count(*) as times from public.search_log s where s.created_at >= v_from and s.found = 0 group by s.words order by count(*) desc, s.words limit 15) t), '[]'::jsonb),
-    'searched', coalesce((select jsonb_agg(to_jsonb(t)) from (select s.words, count(*) as times from public.search_log s where s.created_at >= v_from and s.found > 0 group by s.words order by count(*) desc, s.words limit 15) t), '[]'::jsonb),
+    'not_found', coalesce((select jsonb_agg(to_jsonb(t)) from (select s.words, sum(s.times) as times from app_private.search_counts s where s.day >= (v_from at time zone 'Africa/Lagos')::date and s.found = 0 group by s.words order by sum(s.times) desc, s.words limit 15) t), '[]'::jsonb),
+    'searched', coalesce((select jsonb_agg(to_jsonb(t)) from (select s.words, sum(s.times) as times from app_private.search_counts s where s.day >= (v_from at time zone 'Africa/Lagos')::date and s.found > 0 group by s.words order by sum(s.times) desc, s.words limit 15) t), '[]'::jsonb),
     'shops_open', (select count(*) from public.vendors v where v.status = 'approved'),
     'riders_ready', (select count(*) from public.rider_profiles r where r.status = 'approved'),
     'products_live', (select count(*) from public.products p join public.vendors v on v.id = p.vendor_id and v.status = 'approved' where p.status = 'active')));

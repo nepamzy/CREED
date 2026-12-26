@@ -1,6 +1,5 @@
 'use client'
-import Form from 'next/form'
-import Link from 'next/link'
+import Link, { Form } from '@/components/ui/link'
 import { useRouter } from 'next/navigation'
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'

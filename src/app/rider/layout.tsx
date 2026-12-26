@@ -2,8 +2,7 @@ import { redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AppShell } from '@/components/shells/app-shell'
 import { RIDER_NAV } from '@/components/shells/nav-config'
-import { enforceRoutePolicy } from '@/server/modules/identity-and-access/guard'
-import { signedInEmail } from '@/server/modules/identity-and-access/session'
+import { enforceRoutePolicy, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { waitsAsRider } from '@/server/modules/riders/queries'
 
 export default async function Layout({ children }: { children: ReactNode }) {

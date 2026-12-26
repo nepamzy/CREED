@@ -6,7 +6,10 @@ import { Button } from '@/components/ui/button'
 import { Chip, ChoiceGroup } from '@/components/ui/choice'
 import { Input } from '@/components/ui/fields'
 import { Sheet } from '@/components/ui/sheet'
-import { vendorOrderAction } from '@/server/modules/orders-and-state-machine/actions'
+import {
+  deliverMyselfAction,
+  vendorOrderAction,
+} from '@/server/modules/orders-and-state-machine/actions'
 import type { ActionState } from '@/server/modules/shared/action-helpers'
 
 /** One tap that moves an order on: accept it, or say it is packed. */
@@ -28,6 +31,23 @@ export function StepButton({
       <input type="hidden" name="action" value={step} />
       <Button type="submit" variant="fresh" size="lg" className="w-full" disabled={pending}>
         {pending ? pendingLabel : label}
+      </Button>
+      {state.error && (
+        <p role="alert" className="mt-2 text-sm font-semibold text-danger-700">
+          {state.error}
+        </p>
+      )}
+    </form>
+  )
+}
+
+export function DeliverMyself({ orderId }: { orderId: string }) {
+  const { state, pending, form } = useForm<ActionState>(deliverMyselfAction, {})
+  return (
+    <form {...form}>
+      <input type="hidden" name="orderId" value={orderId} />
+      <Button type="submit" variant="secondary" size="lg" className="w-full" disabled={pending}>
+        {pending ? 'Saving…' : 'I am delivering it'}
       </Button>
       {state.error && (
         <p role="alert" className="mt-2 text-sm font-semibold text-danger-700">

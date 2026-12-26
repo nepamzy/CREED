@@ -9,7 +9,7 @@ export type SettingKind =
   | { type: 'number'; unit: string; min: number; max: number }
   | { type: 'returns' }
 
-export type SettingGroup = 'open' | 'money' | 'delivery' | 'offers' | 'limits' | 'map'
+export type SettingGroup = 'open' | 'money' | 'safety' | 'delivery' | 'offers' | 'limits' | 'map'
 export type SettingInfo = { title: string; help: string; kind: SettingKind; group: SettingGroup }
 
 const n = (unit: string, min: number, max: number): SettingKind => ({
@@ -37,8 +37,8 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
   },
   pay_on_delivery_enabled: {
     group: 'open',
-    title: 'Paying at the door',
-    help: 'The customer pays in the app when the rider is there. Food is always paid before.',
+    title: 'Paying when it arrives',
+    help: 'Customers order without paying. The delivery fee is paid when the rider has the parcel, the rest when it reaches them.',
     kind: onOff,
   },
   pay_on_delivery_max_kobo: {
@@ -56,7 +56,7 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
   payment_split_enabled: {
     group: 'money',
     title: 'Paystack pays the shops',
-    help: 'On: Paystack sends each shop its part by itself on the next working day, and you no longer pay shops by hand. Switch it on only after a small real payment has worked.',
+    help: 'On: Paystack sends each shop its part by itself on the next working day, and you no longer pay shops by hand. Switch it on only after a small real payment has worked. If Creed uses a restricted Paystack key, first give that key Subaccounts: write. Money that Paystack has sent cannot be held back by the guard any more.',
     kind: onOff,
   },
   monthly_goal_kobo: {
@@ -64,6 +64,18 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
     title: 'Sales goal for a month',
     help: 'The line on your first page shows how far this month is.',
     kind: naira(10_000, 9_999_999_999),
+  },
+  bank_change_wait_hours: {
+    group: 'safety',
+    title: 'Waiting time for a new bank account',
+    help: 'When a shop or a rider changes the account, nothing is paid into the new one before this time is over. They get an email at once, so a thief cannot take the money unseen.',
+    kind: n('hours', 0, 168),
+  },
+  staff_refund_day_kobo: {
+    group: 'safety',
+    title: 'Most that one person can send back in a day',
+    help: 'So that a stolen team account cannot empty Creed. The guard tells you when somebody reaches it.',
+    kind: naira(10_000, 100_000_000),
   },
   delivery_base_kobo: {
     group: 'delivery',
@@ -227,24 +239,13 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
     help: 'After that it is deleted.',
     kind: n('hours', 1, 720),
   },
-  handover_token_ttl_minutes: {
-    group: 'map',
-    title: 'How long a pickup code works',
-    help: 'The code a rider or customer shows at the shop.',
-    kind: n('minutes', 5, 720),
-  },
-  delivery_proof_ttl_minutes: {
-    group: 'map',
-    title: 'How long the signing page stays open',
-    help: '',
-    kind: n('minutes', 5, 120),
-  },
 }
 export const EDITABLE_SETTINGS = Object.keys(SETTING_INFO)
 
 export const SETTING_GROUPS: { group: SettingGroup; title: string }[] = [
   { group: 'open', title: 'Open or closed' },
   { group: 'money', title: 'Money' },
+  { group: 'safety', title: 'Protection' },
   { group: 'delivery', title: 'Delivery' },
   { group: 'offers', title: 'Bring people back' },
   { group: 'limits', title: 'Times and limits' },

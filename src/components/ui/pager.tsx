@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { Icon } from './icons'
 
 /** Previous / next links for server-paginated lists. `hasMore` comes from fetching one more row than shown, or a known total. */

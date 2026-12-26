@@ -356,19 +356,22 @@ describe('the basket and the same order again', () => {
   it('searches are kept without the person; a phone number or an address typed by mistake is not kept', async () => {
     await withTx(async (c) => {
       const word = `zobo ${letters(6)}`
-      const note = (q: string) =>
-        svc(c, () => c.query(`select public.search_note($1, 0, null)`, [q]))
+      const note = (q: string) => svc(c, () => c.query(`select public.search_note($1, 0)`, [q]))
       await note(`  ${word.toUpperCase()} `)
+      await note(word)
       await note('call 08031234567')
       await note('ada@example.test')
       await note('x')
       const kept = (
-        await c.query(`select words from public.search_log where created_at >= now()`)
-      ).rows.map((r) => r.words)
-      expect(kept).toEqual([word])
+        await c.query(
+          `select words, times from app_private.search_counts where words = $1 or words ~ '[0-9]{7,}|@' or char_length(words) < 2`,
+          [word],
+        )
+      ).rows
+      expect(kept).toEqual([{ words: word, times: 2 }])
       const columns = (
         await c.query(
-          `select attname from pg_attribute where attrelid='public.search_log'::regclass and attnum > 0 and not attisdropped`,
+          `select attname from pg_attribute where attrelid='app_private.search_counts'::regclass and attnum > 0 and not attisdropped`,
         )
       ).rows.map((r) => r.attname as string)
       expect(columns.filter((x) => /user|person|ip/.test(x))).toEqual([])

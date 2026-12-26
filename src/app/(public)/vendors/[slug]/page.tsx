@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { ReportReviewForm } from '@/components/domain/engagement-forms'
 import { AreaPicker } from '@/components/shop/area-picker'
@@ -18,10 +18,10 @@ import { EmptyState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
 import { distance, opensAt, stars } from '@/lib/shop-text'
 import { siteUrl } from '@/lib/site'
-import { pageParam, vendorReviews } from '@/server/modules/engagement/queries'
+import { pageParam } from '@/server/modules/engagement/queries'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { currentArea } from '@/server/modules/location/areas'
-import { followState, getShop, listAreas, savedIds } from '@/server/modules/shop/queries'
+import { follows, getShop, listAreas, savedIds, shopReviews } from '@/server/modules/shop/queries'
 import type { ProductCard, ShopPage } from '@/server/modules/shop/types'
 import { hoursByDay, WEEKDAYS } from '@/server/modules/vendors-and-catalogue/hours'
 
@@ -110,8 +110,8 @@ export default async function ShopPageView({ params, searchParams }: Props) {
   const { shop, products, hours } = page
   const [saved, follow, reviews, who] = await Promise.all([
     savedIds(),
-    followState(shop.id),
-    vendorReviews(slug, rpage),
+    follows(shop.id),
+    shopReviews(slug, rpage),
     loadPrincipal(),
   ])
   const parts = sections(products)
@@ -162,11 +162,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             )}
           </div>
           <div className="flex gap-2">
-            <FollowButton
-              vendor={shop.id}
-              shop={shop.name}
-              following={follow?.following ?? false}
-            />
+            <FollowButton vendor={shop.id} shop={shop.name} following={follow} />
             <ShareButton url={url} title={shop.name} text={`${shop.name} on Creed`} look="plain" />
           </div>
         </div>
@@ -192,11 +188,15 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             </li>
           )}
           <li className="flex items-center gap-2.5">
-            <Icon name={shop.door ? 'pen' : 'clock'} size={22} className="shrink-0 text-leaf-600" />
-            {shop.door
-              ? 'You can pay when it arrives'
-              : `Ready in about ${shop.prep_minutes} minutes`}
+            <Icon name="clock" size={22} className="shrink-0 text-leaf-600" />
+            Ready in about {shop.prep_minutes} minutes
           </li>
+          {shop.door && (
+            <li className="flex items-center gap-2.5">
+              <Icon name="pen" size={22} className="shrink-0 text-leaf-600" />
+              You can pay when it arrives
+            </li>
+          )}
         </ul>
 
         {(shop.away || (shop.food && !shop.open_now)) && (
@@ -246,7 +246,7 @@ export default async function ShopPageView({ params, searchParams }: Props) {
             </section>
           ))}
 
-          <div className="grid grid-cols-1 gap-12 md:grid-cols-[1.6fr_1fr]">
+          <div className="grid grid-cols-1 gap-12 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
             <section id="reviews" aria-labelledby="rev-h" className="scroll-mt-24">
               <SectionHead id="rev-h" title="What buyers say" />
               {!reviews || reviews.count === 0 ? (

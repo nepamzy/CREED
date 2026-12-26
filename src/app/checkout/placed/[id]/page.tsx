@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import Link from '@/components/ui/link'
+import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
 import { ActionForm } from '@/components/forms/action-form'
 import { AppOffer } from '@/components/shells/app-offer'
 import { Bill } from '@/components/shop/bill'
+import { CheckPayment, StillOnItsWay } from '@/components/shop/check-payment'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
 import { mockPaymentsAllowed, paystackConfig, paystackIsLive } from '@/lib/env'
@@ -12,7 +13,7 @@ import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { mockPayCheckoutAction } from '@/server/modules/cart-and-checkout/actions'
 import { pushConfig } from '@/server/modules/engagement/push'
-import { confirmPaymentAction, payCheckoutAction } from '@/server/modules/payments/actions'
+import { payCheckoutAction } from '@/server/modules/payments/actions'
 
 export const metadata: Metadata = { title: 'Order placed', robots: { index: false } }
 export const dynamic = 'force-dynamic'
@@ -27,6 +28,7 @@ type Placed = {
   pay_on_delivery: boolean
   is_food: boolean
   paid: boolean
+  fee_kobo: number
   door_charge_kobo: number
 }
 type Summary = {
@@ -40,15 +42,25 @@ type Summary = {
 const stateOf = (o: Placed) =>
   o.paid
     ? 'Paid'
-    : o.pay_on_delivery
-      ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
-      : o.status === 'PENDING_PAYMENT'
-        ? 'Waiting for your payment'
-        : 'Placed'
+    : o.pay_on_delivery && o.fee_kobo > 0 && o.fee_kobo < o.total_kobo
+      ? `Delivery fee ${formatNaira(o.fee_kobo)} when the rider has it, ${formatNaira(o.total_kobo - o.fee_kobo)} when it arrives`
+      : o.pay_on_delivery
+        ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
+        : o.status === 'PENDING_PAYMENT'
+          ? 'Waiting for your payment'
+          : o.status === 'CANCELLED'
+            ? 'Ended'
+            : 'Placed'
 
 /** Right after checkout: what was ordered, what is left to pay, and what happens next. */
-export default async function PlacedPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = (await params).id
+export default async function PlacedPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ paying?: string }>
+}) {
+  const [{ id }, { paying }] = await Promise.all([params, searchParams])
   if (!z.uuid().safeParse(id).success) notFound()
   const sb = await createSupabaseServerClient()
   const { data, error } = await sb.rpc('checkout_summary', { p_checkout: id })
@@ -56,6 +68,9 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
   if (error || !s || s.orders.length === 0) notFound()
   const one = s.orders.length === 1
   const owing = s.pay_now_count > 0
+  // nobody paid in time: each order has its own page, where late money can still be found
+  if (s.orders.every((o) => o.status === 'CANCELLED'))
+    redirect(one ? `/orders/${s.orders[0]!.id}` : '/orders')
   const delivered = s.orders.some((o) => o.fulfilment === 'delivery')
   const online = Boolean(paystackConfig())
   const steps = [
@@ -89,6 +104,7 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
 
       {owing && (
         <div className="mb-8">
+          {paying && <StillOnItsWay />}
           <Bill
             title={
               s.pay_now_count === 1 ? 'To pay now' : `To pay now, for ${s.pay_now_count} orders`
@@ -122,15 +138,7 @@ export default async function PlacedPage({ params }: { params: Promise<{ id: str
                 >
                   <input type="hidden" name="checkoutId" value={id} />
                 </ActionForm>
-                <ActionForm
-                  action={confirmPaymentAction}
-                  submitLabel="I have paid already"
-                  pendingLabel="Checking…"
-                  variant="secondary"
-                  size="lg"
-                >
-                  <input type="hidden" name="checkoutId" value={id} />
-                </ActionForm>
+                <CheckPayment checkoutId={id} />
               </>
             ) : mockPaymentsAllowed() ? (
               <ActionForm

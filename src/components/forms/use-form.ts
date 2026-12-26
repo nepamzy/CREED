@@ -1,7 +1,8 @@
 'use client'
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from 'react'
+import { useCodeAgain } from './code-again'
 
-type Answer = { ok?: boolean; field?: string }
+type Answer = { ok?: boolean; field?: string; again?: 'code' }
 
 let waiting = 0
 /**
@@ -49,10 +50,15 @@ export function useForm<S extends Answer>(
     if (state.ok && clear) form.reset()
     if (!state.ok && state.field) focusField(form, state.field)
   }, [state, clear])
+  const sent = useRef<FormData | null>(null)
+  const send = (fd: FormData) => {
+    sent.current = fd
+    startTransition(() => run(fd))
+  }
+  useCodeAgain(state, () => sent.current && send(sent.current))
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const fd = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter)
-    startTransition(() => run(fd))
+    send(new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter))
   }
   return { state, pending, form: { ref, action: run, onSubmit } }
 }

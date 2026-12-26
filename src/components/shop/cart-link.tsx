@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useEffect, useState } from 'react'
 import { Icon } from '@/components/ui/icons'
 import { CART_EVENT } from './events'

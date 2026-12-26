@@ -65,10 +65,20 @@ export async function removeCustomerRole(c: PoolClient, userId: string) {
   )
 }
 
+/** What a real sign-in carries: with an authenticator, also the time of its last code (`minutes` ago). */
+export const claimsOf = (who: NonNullable<Principal>, minutes = 0) => ({
+  sub: who.id,
+  role: 'authenticated',
+  aal: who.aal,
+  ...(who.aal === 'aal2' && {
+    amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - minutes * 60 }],
+  }),
+})
+
 /** Execute fn as the given principal (simulating a PostgREST request), then restore superuser. */
 export async function as<T>(c: PoolClient, who: Principal, fn: () => Promise<T>): Promise<T> {
   if (who) {
-    const claims = JSON.stringify({ sub: who.id, role: 'authenticated', aal: who.aal })
+    const claims = JSON.stringify(claimsOf(who))
     await c.query(
       `select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.sub', $2, true)`,
       [claims, who.id],
@@ -431,7 +441,8 @@ export async function svc<T>(c: PoolClient, fn: () => Promise<T>): Promise<T> {
   try {
     return await fn()
   } finally {
-    await c.query('reset role')
+    // after an error the transaction refuses everything; the error itself is what the test wants to see
+    await c.query('reset role').catch(() => undefined)
   }
 }
 

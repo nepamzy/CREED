@@ -9,9 +9,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { done, failed, gate, type ActionState } from '@/server/modules/shared/action-helpers'
-import { applyPaymentEvent } from './apply'
-import { verifyToCall } from './events'
-import { verifyTransaction } from './paystack'
+import { checkPayment } from './check'
 import { startCheckoutPayment, startOrderPayment } from './start'
 
 /** Starts a Paystack payment for an unpaid order. The amount is read from the database, not the form. */
@@ -57,50 +55,48 @@ export async function confirmPaymentAction(_p: ActionState, fd: FormData): Promi
     : await sb.from('orders').select('id').eq('checkout_id', checkoutId)
   const ids = (mine.data ?? []).map((o) => o.id as string)
   if (ids.length === 0) return failed('That order was not found.')
-  const svc = createSupabaseServiceClient()
-  const [{ data: txns }, { data: groups }] = await Promise.all([
-    svc
-      .from('payment_transactions')
-      .select('reference, status')
-      .in('order_id', ids)
-      .neq('status', 'succeeded')
-      .order('created_at', { ascending: false })
-      .limit(5),
-    svc
-      .from('payment_group_orders')
-      .select('payment_groups(reference, status)')
-      .in('order_id', ids)
-      .limit(10),
-  ])
-  const refs = new Set<string>()
-  for (const t of txns ?? []) refs.add(String(t.reference))
-  for (const g of (groups ?? []) as unknown as {
-    payment_groups: { reference: string; status: string } | null
-  }[])
-    if (g.payment_groups && g.payment_groups.status !== 'succeeded')
-      refs.add(g.payment_groups.reference)
-  if (refs.size === 0) {
-    revalidatePath('/orders')
-    return done('Your payment is already confirmed.')
+  // a checkout with several shops can be paid in parts: what is not settled counts first
+  const state = async () => {
+    const all = await Promise.all(ids.map((id) => sb.rpc('my_payment_state', { p_order: id })))
+    return NEWS.find((n) => all.some((r) => r.data === n)) ?? 'open'
   }
-  let paid = false
-  for (const reference of [...refs].slice(0, 5)) {
+  let now: PaymentState = await state()
+  let answered = true
+  if (now === 'open') {
+    // the newest tries first: whoever tried again paid with one of those
+    const { data } = await createSupabaseServiceClient()
+      .from('payment_groups')
+      .select('reference, payment_group_orders!inner(order_id)')
+      .in('payment_group_orders.order_id', ids)
+      .in('status', ['initialized', 'failed'])
+      .order('created_at', { ascending: false })
+      .limit(5)
     try {
-      const v = await verifyTransaction(reference)
-      const call = verifyToCall(reference, v)
-      if (call) {
-        const outcome = await applyPaymentEvent(call)
-        if (outcome === 'paid' || outcome === 'already_succeeded') paid = true
-      }
+      const answers = await Promise.all((data ?? []).map((g) => checkPayment(String(g.reference))))
+      answered = answers.every(Boolean)
     } catch (e) {
-      logger.error('payment confirm failed', { err: String(e) })
+      logger.error('payment check refused', { err: String(e) })
+      answered = false
     }
+    now = await state()
   }
   revalidatePath('/orders')
-  revalidatePath(`/orders/${ids[0]}`)
-  if (!paid)
+  for (const id of ids) revalidatePath(`/orders/${id}`)
+  if (now === 'paid') return done('Your payment is here. Thank you!')
+  if (now === 'open' && !answered)
     return failed(
-      'We have not received this payment yet. If you have just paid, wait a minute and press the button again.',
+      'Paystack is not answering. Please do not pay again. Try this button in a minute.',
     )
-  return done('Payment confirmed. Thank you!')
+  return failed(NOT_YET[now])
+}
+
+const NEWS = ['open', 'wrong_amount', 'too_late', 'never_started', 'paid'] as const
+type PaymentState = (typeof NEWS)[number]
+const NOT_YET: Record<Exclude<PaymentState, 'paid'>, string> = {
+  open: 'Paystack does not have your money yet. A bank transfer can take a few minutes. Please do not pay again: we keep asking Paystack, and you can press this button again.',
+  never_started: 'No payment was started for this order yet.',
+  too_late:
+    'Your money came after this order had ended. We have been told and will send it back to you.',
+  wrong_amount:
+    'Your money came, but the amount is not the one we asked for. We have been told and are looking at it.',
 }

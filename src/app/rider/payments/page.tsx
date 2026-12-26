@@ -34,18 +34,22 @@ export default async function RiderPayments() {
       <>
         <OpenFromAddress />
         <PageHeader title="My pay" />
-        <EmptyState
-          icon="store"
-          title={me.shop ? `${me.shop} pays you` : 'The shop you ride for pays you'}
-          action={
-            <ButtonLink href="/rider/history" variant="secondary">
-              See your deliveries
-            </ButtonLink>
-          }
-        >
-          You ride for one shop, so you agree your pay with them. History shows every delivery you
-          made, with the distance.
-        </EmptyState>
+        <div className="max-w-xl space-y-5">
+          <p className="text-lg">
+            When {me.shop ?? 'your shop'} chooses you for its delivery money, the delivery fee from
+            a customer’s online payment goes to the account below. Anything else you agree with the
+            shop.
+          </p>
+          <BankCard
+            account={bank}
+            banks={banks}
+            lookup={lookupRiderBankAction}
+            save={saveRiderBankAction}
+          />
+          <ButtonLink href="/rider/history" variant="secondary">
+            See your deliveries
+          </ButtonLink>
+        </div>
       </>
     )
   return (

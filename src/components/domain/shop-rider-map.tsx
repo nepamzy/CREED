@@ -1,6 +1,8 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
+import { TripAhead, useTrip } from './trip-ahead'
 
 export type RiderMap =
   | { active: false }
@@ -25,43 +27,37 @@ export function ShopRiderMap({
   mapKey?: string | null
 }) {
   const [m, setM] = useState<RiderMap | null>(first)
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/vendor/orders/${orderId}/rider-map`, { cache: 'no-store' })
-        if (!r.ok || stop) return
-        const now = (await r.json()) as RiderMap
-        setM((last) =>
-          now.active && !now.rider && last?.active && last.rider
-            ? { ...last, rider: { ...last.rider, stale: true } }
-            : now,
-        )
-      } catch {
-        /* the next poll tries again */
-      }
-    }
-    void load()
-    const id = setInterval(load, 8_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [orderId])
+  const trip = useTrip()
+  usePoll(async () => {
+    const now = await trip.read<RiderMap>(`/api/vendor/orders/${orderId}/rider-map`)
+    setM((last) =>
+      now.active && !now.rider && last?.active && last.rider
+        ? { ...last, rider: { ...last.rider, stale: true } }
+        : now,
+    )
+  }, 8)
 
   if (!m || !m.active || !m.rider) return null
   const who = m.rider_name ?? 'The rider'
   const pins: MapPin[] = []
   if (m.shop) pins.push({ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: 'Your shop' })
   pins.push({ id: 'rider', lat: m.rider.lat, lng: m.rider.lng, label: who })
+  const way = trip.ready && m.shop ? trip.ahead(m.rider, m.shop) : null
   return (
     <div className="space-y-1.5">
-      <LiveMap pins={pins} mapKey={mapKey} label={`Map with ${who} and your shop`} height={220} />
+      <LiveMap
+        lines={way?.lines}
+        pins={pins}
+        mapKey={mapKey}
+        label={`Map with ${who} and your shop`}
+        size="small"
+      />
       <p className="text-sm text-muted">
         {m.rider.stale
           ? `${who} was here ${Math.max(1, Math.round(m.rider.age_seconds / 60))} min ago.`
           : `${who} is on the way to you.`}
       </p>
+      {way && <TripAhead way={way} vehicle={trip.vehicle} />}
     </div>
   )
 }

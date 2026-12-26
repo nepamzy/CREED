@@ -1,7 +1,12 @@
 import {
+  address,
+  asPerson,
   askAccount,
+  confirmWith,
   draw,
+  enter,
   expect,
+  mailAbout,
   mailed,
   mailedCode,
   one,
@@ -10,8 +15,10 @@ import {
   person,
   q,
   rider,
+  said,
   shop,
   statusOf,
+  sure,
   tag,
   test,
 } from './kit'
@@ -60,15 +67,36 @@ test('a forgotten password: a code by e-mail, a new password, signed in', async 
   await p.locator('main button[type=submit]').click()
   await expect(p).not.toHaveURL(/password/)
   const again = await open(null, { start: '/login' })
-  const enter = async (password: string) => {
-    await again.getByLabel('Email').fill(who.email)
-    await again.getByLabel('Password', { exact: true }).fill(password)
-    await again.locator('main button[type=submit]').click()
-  }
-  await enter(PASSWORD)
+  await enter(again, who.email, PASSWORD)
   await expect(again.getByRole('alert').first()).toBeVisible()
-  await enter('kubewa-7-Pots')
+  await enter(again, who.email, 'kubewa-7-Pots')
   await expect(again).not.toHaveURL(/login/)
+})
+
+test('a forgotten password: the button in the e-mail works once, and everybody else is out', async ({
+  open,
+}) => {
+  const who = await person('Maryam Lawal')
+  const lost = await open(who, { start: '/account' })
+  const p = await open(null, { start: '/forgot-password' })
+  await p.getByLabel('Email').fill(who.email)
+  await p.getByRole('button', { name: 'Send me the email' }).click()
+  const { link } = await mailAbout(who.email, /reset code/, '/auth/reset')
+  // the key is not in the address of the page, and a password everybody knows is not taken
+  await p.goto(link)
+  await expect(p).toHaveURL(/\/reset-password$/)
+  await expect(p.locator('main')).toContainText(who.email)
+  await p.getByLabel('New password').fill('password1')
+  await p.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(p.locator('form [role=alert]:visible').first()).toBeVisible()
+  await p.getByLabel('New password').fill('kubewa-7-Pots')
+  await p.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(p).not.toHaveURL(/password/)
+  await lost.goto('/account')
+  await expect(lost).toHaveURL(/\/login/)
+  // whoever finds the e-mail later cannot use it
+  const late = await open(null, { start: link })
+  await expect(late.getByLabel('Code from the email')).toBeVisible()
 })
 
 test('a new address, a new signature, and an answer in the questions', async ({ open }) => {
@@ -125,8 +153,10 @@ test('no street name: the address gets a pin where the person stands', async ({ 
     .click()
   const form = p.locator('form').filter({ has: p.getByLabel('Street, house number or building') })
   await form.getByLabel('Area').selectOption({ label: 'Kawo' })
-  await form.getByLabel('Street, house number or building').fill('Behind the big mosque')
+  // one tap writes the street of where they stand
   await form.getByRole('button', { name: 'I am there now' }).click()
+  await expect(form.getByLabel('Street, house number or building')).toHaveValue('7 Stand-in Close')
+  await form.getByLabel('Street, house number or building').fill('Behind the big mosque')
   await expect(form.getByRole('button', { name: 'Remove the pin' })).toBeVisible()
   await form.getByRole('button', { name: 'Save address' }).click()
   await expect(p.locator('main')).toContainText('Pinned on the map')
@@ -141,19 +171,9 @@ test('no street name: the address gets a pin where the person stands', async ({ 
   expect(Math.abs(Number(kept.lng) - at.lng)).toBeLessThan(0.0005)
 })
 
-const linkFor = async (email: string) => {
-  let link = ''
-  await expect(async () => {
-    link =
-      /https?:\/\/[^\s"'<>\\]+\/auth\/confirm[^\s"'<>\\]*/
-        .exec(await mailed(email))?.[0]
-        ?.replaceAll('&amp;', '&') ?? ''
-    expect(link).not.toBe('')
-  }).toPass({ timeout: 20_000 })
-  return link
-}
+const linkFor = async (email: string) => (await mailAbout(email, /./, '/auth/confirm')).link
 
-test('the link in the e-mail opens the account here, and only confirms it on another phone', async ({
+test('the link in the e-mail opens the account here, and asks for the password once more on another phone', async ({
   open,
 }) => {
   const p = await open(null, { start: '/signup' })
@@ -166,14 +186,21 @@ test('the link in the e-mail opens the account here, and only confirms it on ano
   const email = await askAccount(mine, 'Safiya Ali', 'Open my account')
   const link = await linkFor(email)
   const other = await open(null, { start: link })
-  await expect(other).toHaveURL(/\/login\?confirmed=1/)
-  await expect(other.locator('main')).toContainText(/confirmed/i)
+  await expect(other).toHaveURL(/\/reset-password$/)
+  await expect(other.locator('main')).toContainText('Your email is confirmed')
+  // whoever opened the account may not be who reads the e-mail, so nobody is in yet
+  const page = await other.context().newPage()
+  await page.goto('/account')
+  await expect(page).toHaveURL(/\/login/)
+  await other.getByLabel('Password', { exact: true }).fill('kubewa-7-Pots')
+  await other.getByRole('button', { name: 'Save and sign in' }).click()
+  await expect(other).not.toHaveURL(/password|login/)
   await other.goto('/account')
-  await expect(other).toHaveURL(/\/login/)
-  await other.getByLabel('Email').fill(email)
-  await other.getByLabel('Password', { exact: true }).fill(PASSWORD)
-  await other.locator('main button[type=submit]').click()
-  await expect(other).not.toHaveURL(/login/)
+  await expect(other.locator('main')).toContainText('Safiya')
+  // the password from before opens nothing any more
+  await mine.goto('/login')
+  await enter(mine, email, PASSWORD)
+  await expect(mine.getByText('Email or password is incorrect.')).toBeVisible()
   // the link works once
   const third = await open(null, { start: link })
   await expect(third).toHaveURL(/\/login\?error=1/)
@@ -185,18 +212,11 @@ test('signing in before the e-mail was confirmed asks for the code', async ({ op
   await mailedCode(email)
   await new Promise((r) => setTimeout(r, 1500)) // the mail service sends one e-mail a second to an address
   const p = await open(null, { start: '/login' })
-  await p.getByLabel('Email').fill(email)
-  await p.getByLabel('Password', { exact: true }).fill(PASSWORD)
   const before = await mailed(email)
-  await p.locator('main button[type=submit]').click()
+  await enter(p, email, PASSWORD)
   await expect(p.getByTestId('email-code')).toBeVisible()
   await expect.poll(() => mailed(email)).not.toBe(before)
-  await p
-    .locator('input[name=code]')
-    .first()
-    .fill(await mailedCode(email))
-  const go = p.getByRole('button', { name: 'Confirm and continue' })
-  if (await go.isEnabled().catch(() => false)) await go.click().catch(() => {})
+  await confirmWith(p, await mailedCode(email))
   await expect(p).not.toHaveURL(/login/)
   await p.goto('/account')
   await expect(p.locator('main')).toContainText('Khadija')
@@ -224,4 +244,78 @@ test('an order keeps its item after the shop has taken it off the shelf', async 
   await expect(p.getByText('Nothing from this order can be bought right now.')).toBeVisible()
   const v = await open(null, { start: `/products/${s.items[0]!.id}` })
   await expect(v.getByRole('button', { name: 'Add to cart' })).toHaveCount(0)
+})
+
+test('a customer saves an item, follows the shop, changes the cart and chooses what Creed may send', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Head tie', 1_500]] })
+  const who = await person('Aisha Bello')
+  await address(who)
+  const p = await open(who, { start: `/products/${s.items[0]!.id}` })
+  const count = async (table: string, column = 'user_id') =>
+    (await one(`select count(*)::int n from public.${table} where ${column}=$1`, [who.id])).n
+  await p.getByRole('button', { name: 'Save Head tie' }).first().click()
+  await expect.poll(() => count('wishlist_items')).toBe(1)
+  await p.goto('/account/wishlist')
+  await expect(p.locator('main')).toContainText('Head tie')
+  await p.goto(`/vendors/${s.slug}`)
+  await p.getByRole('button', { name: /^Follow/ }).click()
+  await expect(p.getByRole('button', { name: /Following/ })).toBeVisible()
+  await expect.poll(() => count('shop_follows')).toBe(1)
+
+  await asPerson(who.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [
+    s.items[0]!.id,
+  ])
+  await p.goto('/cart')
+  const many = p.getByRole('group', { name: 'How many: Head tie' })
+  await many.getByRole('button', { name: 'One more' }).click()
+  await expect(p.locator('main')).toContainText('₦3,000')
+  await many.getByRole('button', { name: 'One less' }).click()
+  await expect(p.locator('main')).not.toContainText('₦3,000')
+  await many.getByRole('button', { name: 'Remove' }).click()
+  await expect(p.getByText('Nothing in here yet')).toBeVisible()
+  await expect(many).toHaveCount(0)
+
+  await p.goto('/account/addresses')
+  await sure(p, 'Remove', 'Remove')
+  await expect(said(p)).toContainText('Address removed.')
+  await expect(p.locator('main')).not.toContainText('Sardauna Crescent')
+
+  await p.goto('/notifications')
+  await p.getByLabel('Email me when something happens with my orders').uncheck()
+  const form = p.locator('form').filter({ hasText: 'Email me when something happens' })
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(form.getByRole('status')).toBeVisible()
+  await p.reload()
+  await expect(p.getByLabel('Email me when something happens with my orders')).not.toBeChecked()
+})
+
+test('whoever has an account can ask for a shop, or join one as its rider, without opening another one', async ({
+  open,
+}) => {
+  const [seller, bike] = [await person('Zainab Umar'), await person('Sani Audu')]
+  const name = `Umar Fabrics ${tag()}`
+  const p = await open(seller, { start: '/apply' })
+  await p.getByLabel('Name of your shop').fill(name)
+  await p
+    .getByRole('checkbox', { name: /Atamfa/ })
+    .first()
+    .check()
+  await p.locator('textarea[name=description]').fill('Ankara and lace by the yard, for ten years.')
+  await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
+  await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
+  await p.locator('input[name=accept]').check()
+  await p.locator('main form button[type=submit]').last().click()
+  await expect
+    .poll(
+      async () =>
+        (await one(`select status from public.vendor_applications where business_name=$1`, [name]))
+          ?.status,
+    )
+    .toBe('pending')
+
+  const r = await open(bike, { start: '/rider-apply' })
+  await expect(r.getByRole('heading', { name: 'Ride for a shop' })).toBeVisible()
+  await expect(r.locator('input[name=shopCode]')).toBeVisible()
 })

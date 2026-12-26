@@ -69,9 +69,10 @@ const PUBLIC_READS = [
 ]
 // Checked one level deeper: the function it hands over to refuses strangers.
 const CHECKED_INSIDE = ['boost_prepare']
-// Usable before the second step on purpose. The sign-in flow needs to know who somebody is (my_roles, my_vendor); hearts and
-// "following" are drawn on public pages; the pickup spots of an area are no secret.
-const AAL1_READS = ['list_area_spots', 'my_roles', 'my_vendor', 'shop_follow_state', 'wishlist_ids']
+// Usable before the second step on purpose. The sign-in flow needs to know who somebody is (who_am_i says only the roles until then,
+// my_vendor); the pickup spots of an area are no secret.
+const AAL1_READS = ['list_area_spots', 'my_vendor']
+const HALF_OPEN = ['pulse', 'who_am_i'] // look at the second step themselves and answer less without it
 
 describe('catalogue-wide authorisation regression', () => {
   it('every callable function checks the caller, except the shop window', async () => {
@@ -103,8 +104,7 @@ describe('catalogue-wide authorisation regression', () => {
               and p.prokind = 'f' order by 1`,
         )
       ).rows.map((r) => r.proname as string)
-      // shop_follow_state answers "no" to a visitor, so shop pages need no second question
-      expect([...new Set(anon)]).toEqual([...PUBLIC_READS, 'shop_follow_state'].sort())
+      expect([...new Set(anon)]).toEqual([...PUBLIC_READS].sort())
     })
   })
 
@@ -115,7 +115,9 @@ describe('catalogue-wide authorisation regression', () => {
       for (const f of await callable(c)) if (await succeedsWithNulls(c, AAL1(u), f)) ok.push(f.name)
       expect([...new Set(ok)].sort()).toEqual(
         // price_guest_cart wants a list, so it refuses "nothing"
-        [...PUBLIC_READS, ...AAL1_READS].filter((x) => x !== 'price_guest_cart').sort(),
+        [...PUBLIC_READS, ...AAL1_READS, ...HALF_OPEN]
+          .filter((x) => x !== 'price_guest_cart')
+          .sort(),
       )
     })
   })
@@ -132,6 +134,7 @@ describe('catalogue-wide authorisation regression', () => {
           "browse_products",
           "browse_vendors",
           "buy_again",
+          "cart_count",
           "cart_merge",
           "checkout_preview",
           "checkout_summary",
@@ -149,25 +152,26 @@ describe('catalogue-wide authorisation regression', () => {
           "list_my_notifications",
           "list_returns",
           "my_data_requests",
+          "my_devices",
           "my_followed_shops",
           "my_rewards",
-          "my_roles",
+          "my_team_invites",
           "my_vendor",
           "notification_mark_read",
           "order_destination",
           "order_payment_view",
           "product_cards",
+          "pulse",
           "referral_check",
-          "report_window_end",
           "rider_customer_contact",
           "search_suggest",
           "set_offers_preference",
-          "shop_follow_state",
           "shop_item",
+          "sign_out_others",
           "sitemap_entries",
           "vendor_pending_rider_pickups",
           "vendor_rider_map",
-          "wishlist_ids",
+          "who_am_i",
           "wishlist_list",
         ]
       `)
@@ -247,21 +251,22 @@ describe('boundedness: list functions that aggregate rows without a LIMIT are pi
     admin_list_categories: 'small admin-managed reference table',
     admin_staff: 'the people who work for Creed',
     browse_products: 'windowed: at most 60 rows per call',
-    browse_vendors: 'windowed by row_number: at most 60 rows per call',
+    browse_vendors: 'windowed: at most 60 rows per call',
     checkout_preview: 'one basket (at most 100 pieces, 50 lines)',
     checkout_summary: 'the orders of one checkout',
     create_orders: 'one basket',
     get_case: 'one report',
+    home_feed: 'fixed rows of at most 24 cards each',
     list_area_spots: 'the pickup spots of one area, managed by Creed',
     list_areas: 'small admin-managed reference table',
     list_my_cases:
       'own cases only; creation is rate limited (20/h) and capped per day by the database',
     my_assignments: 'a rider holds at most five active deliveries',
-    my_followed_shops: 'shops one person follows',
+    my_devices: 'at most twenty phones and computers per account (device_add)',
     my_order_item_balances: 'items of one order',
     my_order_refunds: 'refunds of one order (capped by the refundable balance)',
     price_guest_cart: 'cut to 50 lines first',
-    product_cards: 'cut to 60 ids first',
+    product_cards: 'at most 24 ids, more are refused',
     shop_item: 'one item',
     shop_team: 'the people of one shop (capped by vendor_add_staff)',
     staff_case_bundle: 'one report',
@@ -269,7 +274,6 @@ describe('boundedness: list functions that aggregate rows without a LIMIT are pi
     vendor_pending_rider_pickups: 'bounded by riders x five active deliveries for one shop',
     vendor_rider_codes_active: 'at most five open codes per shop',
     vendor_rider_locations: 'at most twenty riders per shop',
-    wishlist_list: 'at most 100 saved items per person (enforced by the toggle function)',
   }
   it('every callable function that builds a JSON list has a LIMIT or is pinned with a reason', async () => {
     await withTx(async (c) => {
@@ -277,7 +281,7 @@ describe('boundedness: list functions that aggregate rows without a LIMIT are pi
         await c.query(
           `select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
-              and p.prosrc ~ 'jsonb_agg|json_agg' and p.prosrc !~* '[^a-z_]limit[^a-z_]' order by 1`,
+              and p.prosrc ~ 'jsonb_agg|json_agg|card_list|shop_cards' and p.prosrc !~* '[^a-z_]limit[^a-z_]' order by 1`,
         )
       ).rows.map((r) => r.proname as string)
       expect(rows).toEqual(Object.keys(UNBOUNDED_BY_DESIGN).sort())

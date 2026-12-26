@@ -103,7 +103,7 @@ describe('sub-account verification alert', () => {
       { type: 'subaccount_created', shopName: 'Nick\n\"s Kitchen' },
       'https://x.test/',
     )
-    expect(m.subject).toBe('[Creed] Verify a new shop sub-account in Paystack')
+    expect(m.subject).toBe('[Creed] Verify a new sub-account in Paystack')
     expect(m.text).toContain('Nick \"s Kitchen')
     expect(m.text).toMatch(/Verify Subaccounts/)
     expect(m.text).toContain('Open: https://dashboard.paystack.com/v2/subaccounts')

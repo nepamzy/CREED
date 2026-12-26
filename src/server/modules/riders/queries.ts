@@ -67,6 +67,8 @@ export type Assignment = {
   pay_kobo: number | null
   pieces: number
   pay_on_delivery: boolean
+  /** the delivery fee is not in: the trip is locked and the database gives no place of the customer */
+  fee_due: boolean
   street: string | null
   landmark: string | null
   spot: string | null
@@ -188,6 +190,7 @@ export type RiderBank = {
   bank_name?: string
   account_name?: string
   account_masked?: string
+  ready_at?: string | null
 }
 export async function getMyBank(): Promise<RiderBank> {
   const sb = await createSupabaseServerClient()

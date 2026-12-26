@@ -55,4 +55,18 @@ begin
   delete from public.job_runs where finished_at < now() - interval '30 days';
   delete from cron.job_run_details where end_time < now() - interval '3 days';
   delete from app_private.rate_limits where over_at < now();
+  delete from app_private.visit_counts where day < current_date - 400;
+  delete from app_private.search_counts where day < current_date - 400;
+  delete from app_private.guard_signals where at < now() - interval '8 days';
+  delete from app_private.guard_blocks where until < now() - interval '30 days';
+  delete from app_private.guard_incidents where last_at < now() - case when status = 'handled' then interval '180 days' when level = 'note' then interval '60 days' else interval '10 years' end;
+  delete from app_private.sign_in_codes where expires_at < now() - interval '1 day';
+  delete from public.password_reset_codes where coalesce(link_until, expires_at) < now() - interval '1 day';
+  delete from app_private.known_devices where last_at < now() - interval '400 days';
+  delete from app_private.team_invites where created_at < now() - interval '14 days';
+  delete from app_private.account_locks where until < now() - interval '1 day';
+  -- nobody needs last week's news on the phone today, and nobody scrolls back half a year
+  update public.notifications set waiting = false where waiting and created_at < now() - interval '3 days';
+  delete from public.notification_dispatch where claimed_at < now() - interval '60 days';
+  delete from public.notifications where created_at < now() - interval '180 days';
 end $$;

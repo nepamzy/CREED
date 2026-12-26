@@ -10,9 +10,10 @@ import {
   failure,
   giveRole,
   pool,
+  svc,
   withTx,
 } from './helpers'
-import { completeDelivery, isoTx, journeyToArrival, proofBegin, rider } from './rider-helpers'
+import { SIGN, customerCode, isoTx, journeyToArrival, rider, signAtDoor } from './rider-helpers'
 import { callFails, callJson, orderStatusOf, paidOrder, sendBack, staff } from './refund-helpers'
 
 afterAll(async () => {
@@ -407,8 +408,7 @@ describe('support cases: scoped, audited, never automatic', () => {
   it('the evidence bundle is neutral: staff only, audited, no coordinates, no signature image, no secrets', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token)
+      await signAtDoor(c, x.r.id, x.order)
       const k = await openCase(c, x.cust, x.order, 'not_received')
       const sup = await staff(c, 'support_agent')
       const fin = await staff(c, 'finance_admin')
@@ -520,8 +520,7 @@ describe('support cases: scoped, audited, never automatic', () => {
   it('a case never edits the original delivery proof', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-      await completeDelivery(c, AAL2(x.cust), x.order, token, PNG())
+      await signAtDoor(c, x.r.id, x.order)
       const snap = async () =>
         (await c.query(`select * from public.handover_evidence where order_id=$1`, [x.order]))
           .rows[0]
@@ -549,10 +548,10 @@ describe('support cases: scoped, audited, never automatic', () => {
 })
 
 describe('supervised delivery exceptions (support only; never marks anything delivered)', () => {
-  it('releases the parcel in hand, kills the confirmation session, frees the slot and opens a case', async () => {
+  it('releases the parcel in hand, kills an open code, frees the slot and opens a case', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
+      const { token } = await customerCode(c, x.cust, x.order)
       const sup = await staff(c, 'support_agent')
       const fin = await staff(c, 'finance_admin')
       for (const who of [AAL2(x.cust), AAL2(x.owner), rider(x.r.id), AAL2(fin), AAL1(sup)]) {
@@ -604,14 +603,13 @@ describe('supervised delivery exceptions (support only; never marks anything del
           )
         ).rows[0].n,
       ).toBe(0)
-      // the customer's old confirmation can no longer complete anything
-      const e = await callFails(
-        c,
-        AAL2(x.cust),
-        `select public.complete_delivery($1,$2,'Ada Test',$3)`,
-        [x.order, token, PNG()],
+      // neither the customer's open code nor a signature can complete anything any more
+      const scan = `select public.rider_qr_scan($1,$2)`
+      expect((await callFails(c, rider(x.r.id), scan, [x.order, token])).message).toMatch(
+        /invalid_transition/,
       )
-      expect(e.message).toMatch(/invalid_transition/)
+      const sign = [x.r.id, x.order, 'Ada Test', PNG(), PNG()]
+      expect((await svc(c, () => failure(c, SIGN, sign))).message).toMatch(/invalid_transition/)
       // the case is under review and assigned to the support agent; a second call reuses it
       const again = await callFails(
         c,

@@ -5,6 +5,7 @@ import { notifyApplicationReceived } from '@/server/modules/engagement/dispatch'
 import { redirect } from 'next/navigation'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { saveProfileDetails } from '@/server/modules/identity-and-access/identity'
+import { signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { parseContact } from '@/server/modules/identity-and-access/signup-details'
 import {
@@ -46,6 +47,6 @@ export async function submitApplicationAction(_p: ActionState, fd: FormData): Pr
   })
   if (error) return dbFailed(error, 'We could not open your shop. Please try again.')
   notifyAdmin({ type: 'vendor_application', businessName: s.shop.businessName })
-  notifyApplicationReceived((await sb.auth.getUser()).data.user?.email, 'vendor')
+  notifyApplicationReceived(await signedInEmail(), 'vendor')
   redirect('/shop-applied')
 }

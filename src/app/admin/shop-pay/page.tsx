@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { PaidBefore, PayList, type PayRow } from '@/components/admin/pay-list'
+import { PaidBefore, PayList, PayoutsStopped, type PayRow } from '@/components/admin/pay-list'
 import { Alert } from '@/components/ui/alert'
 import { PageHeader } from '@/components/ui/card'
 import { Figures } from '@/components/ui/figures'
@@ -36,6 +36,9 @@ export default async function ShopPayPage({
     balance_kobo: s.balance_kobo,
     facts: `${s.orders} finished ${s.orders === 1 ? 'order' : 'orders'}`,
     last_paid_at: s.last_paid_at,
+    readyAt: s.ready_at,
+    held_kobo: s.held_kobo ?? 0,
+    held_why: s.held_why,
     bank: s.bank_name
       ? {
           name: s.bank_name,
@@ -51,6 +54,7 @@ export default async function ShopPayPage({
         title="Pay shops"
         subtitle="What each shop has earned from finished orders, after Creed’s commission."
       />
+      {data.stopped && <PayoutsStopped />}
       {split && (
         <Alert tone="info" title="Paystack pays the shops now" className="mb-6">
           What you see here is only what Paystack did not send, for example orders from before.
@@ -84,7 +88,7 @@ export default async function ShopPayPage({
           />
         )}
         {rows.length > 0 ? (
-          <PayList rows={rows} kind="shop" />
+          <PayList rows={rows} kind="shop" stopped={data.stopped} />
         ) : q ? (
           <EmptyState title={`Nobody called “${q}” is waiting`} icon="search">
             Check the name. A shop that has all its money is not on this list.

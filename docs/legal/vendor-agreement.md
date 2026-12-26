@@ -1,10 +1,10 @@
 # Shop agreement
 
-Last updated: 23 December 2026
+Last updated: 24 December 2026
 Status: draft
 In short: Opening is free. You sell what you say you sell, answer orders in time and pack them well. Creed keeps 5% of what your items sell for and pays you the rest.
 
-This is an agreement between [full legal name and registration number of the company that runs Creed] ("Creed") and the person or business that opens a shop ("you").
+This is an agreement between NOBS Agent [registration number, once the company is registered] ("Creed") and the person or business that opens a shop ("you").
 
 ## 1. Opening a shop
 
@@ -36,9 +36,9 @@ This is an agreement between [full legal name and registration number of the com
 
 ## 4. Delivery
 
-4.1 You choose for your shop: Creed riders, your own riders, collection at the shop, or a mix.
+4.1 You deliver your own orders, with your own rider or in person. You may also let customers collect at the shop.
 
-4.2 If you use your own riders, you set the delivery price and you are responsible for them.
+4.2 You set the delivery fee and you are responsible for your riders. If you choose a rider to receive the fee and that rider has a bank account in the app, the fee of an order paid online is sent straight to them.
 
 4.3 If you offer free delivery, its cost comes out of your earnings for that order.
 

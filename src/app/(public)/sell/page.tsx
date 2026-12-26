@@ -72,8 +72,8 @@ export default async function SellPage({ searchParams }: Props) {
           facts={[
             {
               icon: 'bike',
-              name: 'Riders who collect from you',
-              text: 'A Creed rider picks each order up at your shop. If you have your own riders, use them and keep the delivery fee.',
+              name: 'You deliver your way',
+              text: 'Use your own rider, or take orders to customers yourself. You set the delivery fee.',
             },
             {
               icon: 'pen',
@@ -116,7 +116,7 @@ export default async function SellPage({ searchParams }: Props) {
             },
             {
               name: 'Orders come in',
-              text: 'You get a message, accept the order and prepare it. A rider collects it.',
+              text: 'You get a message, accept the order, pack it and deliver it.',
             },
           ]}
         >
@@ -181,11 +181,11 @@ export default async function SellPage({ searchParams }: Props) {
               ),
             },
             {
-              q: 'I have no rider. Can I still sell?',
+              q: 'Do I need a rider?',
               a: (
                 <p>
-                  Yes. Choose Creed riders and a rider comes to your shop when an order is ready.
-                  The customer pays for the trip, not you.
+                  Your shop delivers its own orders. Send your rider, or take them yourself. The
+                  customer pays your delivery fee with the order.
                 </p>
               ),
             },
@@ -193,10 +193,9 @@ export default async function SellPage({ searchParams }: Props) {
               q: 'When does the customer pay?',
               a: (
                 <p>
-                  Most orders are paid online before you prepare them.
                   {f?.door
-                    ? ` Customers can also pay at the door for orders up to ${formatNaira(f.door_max_kobo)}, except food.`
-                    : ''}
+                    ? `Orders up to ${formatNaira(f.door_max_kobo)} are placed without money: on a delivery the customer pays the fee when the rider has the parcel, and for the goods when they reach them. Larger orders are paid first.`
+                    : 'Orders are paid online before you prepare them.'}
                 </p>
               ),
             },

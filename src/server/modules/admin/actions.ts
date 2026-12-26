@@ -1,10 +1,11 @@
 'use server'
 
-import { refresh, updateTag } from 'next/cache'
+import { refresh } from 'next/cache'
 import { z } from 'zod'
 import { formatNaira } from '@/lib/money'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { forget } from '@/server/kept'
 import { notifyApplicationDecision } from '@/server/modules/engagement/dispatch'
 import type { AccessRequirement, AppRole } from '@/server/modules/identity-and-access/policy'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
@@ -18,7 +19,7 @@ import {
   text,
   type ActionState,
 } from '@/server/modules/shared/action-helpers'
-import { CATALOGUE_TAG, FACTS_TAG } from '@/server/modules/shop/queries'
+import { CATALOGUE_TAG, FACTS_TAG, PAGES_TAG } from '@/server/modules/shop/queries'
 import { MOST_LINES, readAreaList, readSpotList } from './area-list'
 
 const uuid = z.uuid()
@@ -28,9 +29,7 @@ const STAFF_ROLES: AppRole[] = ['support_agent', 'finance_admin', 'platform_admi
 
 /** Customers see a change at once: the shop front reads again, and so does this page. */
 function shown() {
-  updateTag(CATALOGUE_TAG)
-  updateTag(FACTS_TAG)
-  updateTag('areas')
+  forget(CATALOGUE_TAG, PAGES_TAG, FACTS_TAG, 'areas')
   refresh()
 }
 

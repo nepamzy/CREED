@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { OtpCode } from '@/components/ui/otp-code'
 import { Card } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { askForCode } from '@/components/forms/code-again'
 import {
   removeFactorAction,
   startEnrollmentAction,
@@ -27,6 +28,7 @@ export function EnrollFlow({ kind, next }: { kind: 'primary' | 'backup'; next: s
       const r = await startEnrollmentAction(kind)
       if (r.ok) setSetup({ factorId: r.factorId, qr: r.qr, secret: r.secret })
       else setError(r.error)
+      if (!r.ok && r.again) askForCode(begin)
     })
   const confirm = (formData: FormData) =>
     start(async () => {
@@ -189,6 +191,7 @@ export function FactorList({
       const r = await removeFactorAction(id)
       setMsg({ ok: r.ok, text: r.ok ? 'Authenticator removed.' : (r.error ?? 'Could not remove.') })
       if (r.ok) router.refresh()
+      if (r.again) askForCode(() => remove(id))
     })
   return (
     <div className="space-y-3">
@@ -204,7 +207,7 @@ export function FactorList({
       <ul className="space-y-2">
         {factors.map((f) => (
           <li key={f.id}>
-            <Card className="flex flex-wrap items-center justify-between gap-3 p-3 sm:p-3">
+            <Card className="flex flex-wrap items-center justify-between gap-3 p-3! sm:p-3!">
               <div>
                 <p className="font-semibold">{f.name}</p>
                 <p className="text-sm text-muted">Added {lagosDate(f.createdAt)}</p>

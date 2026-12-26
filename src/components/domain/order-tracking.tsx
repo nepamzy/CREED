@@ -1,9 +1,10 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { formWaits } from '@/components/forms/use-form'
-import { Icon } from '@/components/ui/icons'
+import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
+import { TripAhead, useTrip } from './trip-ahead'
 
 type Tracking =
   | {
@@ -27,7 +28,6 @@ type Tracking =
         approximate: boolean
       }
       arrival_detected: boolean
-      estimate?: { distance: string; eta: string; note: string } | null
     }
 
 const WHY: Record<string, string> = {
@@ -54,29 +54,19 @@ export function OrderTracking({
 }) {
   const router = useRouter()
   const [t, setT] = useState<Tracking | null>(null)
+  const trip = useTrip()
   const [err, setErr] = useState(false)
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/orders/${orderId}/tracking`, { cache: 'no-store' })
-        if (!r.ok) throw new Error(String(r.status))
-        const next = (await r.json()) as Tracking
-        if (stop) return
-        setT(next)
-        setErr(false)
-        if (next.tracking && next.arrival_detected && !arrived && !formWaits()) router.refresh()
-      } catch {
-        if (!stop) setErr(true)
-      }
+  usePoll(async () => {
+    try {
+      const next = await trip.read<Tracking>(`/api/orders/${orderId}/tracking`)
+      setT(next)
+      setErr(false)
+      if (next.tracking && next.arrival_detected && !arrived && !formWaits()) router.refresh()
+    } catch (e) {
+      setErr(true)
+      throw e
     }
-    void load()
-    const id = setInterval(load, 10_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [orderId, arrived, router])
+  }, 10)
 
   const pins: MapPin[] = []
   if (t?.tracking)
@@ -98,13 +88,19 @@ export function OrderTracking({
       radiusM: to.approximate ? 700 : undefined,
     })
 
+  const way =
+    t?.tracking && !t.arrival_detected && to?.lat != null && to.lng != null
+      ? trip.ahead(t.rider, { lat: to.lat, lng: to.lng })
+      : null
+
   return (
     <div className="space-y-3">
       {pins.length > 0 && (
         <LiveMap
           pins={pins}
+          lines={way?.lines}
           mapKey={mapKey}
-          height={320}
+          size="tall"
           label="Live map with your rider and your address"
         />
       )}
@@ -119,13 +115,7 @@ export function OrderTracking({
           <p className="text-lg font-bold text-leaf-600">Your rider is at your address.</p>
         ) : (
           <>
-            {t.estimate && (
-              <p className="flex items-center gap-2 text-lg font-bold">
-                <Icon name="bike" size={24} className="shrink-0 text-leaf-600" />
-                {t.estimate.distance}, {t.estimate.eta}
-              </p>
-            )}
-            {t.estimate?.note && <p className="text-sm text-muted">{t.estimate.note}</p>}
+            {way && <TripAhead way={way} vehicle={trip.vehicle} />}
             {t.rider.stale && (
               <p className="mt-1 text-sm font-semibold text-warning-700">
                 Last seen {ago(t.rider.age_seconds)} ago. The network may be weak where they are.

@@ -171,11 +171,13 @@ describe('job log and health', () => {
       }
       expect(h.jobs.map((j) => j.job)).toEqual([
         'expire-orders',
+        'check-payments',
         'dispatch-notifications',
         'settle-refunds',
         'birthdays',
         'cart-reminders',
         'purge-location',
+        'guard',
       ])
       expect(Object.keys(h.messages).sort()).toEqual(['emailed', 'failed', 'pushed', 'waiting'])
       for (const who of [support, finance])

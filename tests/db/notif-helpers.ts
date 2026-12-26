@@ -44,4 +44,4 @@ export const asService = <T>(c: PoolClient, sql: string, params: unknown[] = [])
 
 /** Never in a message: codes, tokens, places on the map, phone numbers and long numbers (only the order number may show). */
 export const FORBIDDEN_IN_NOTIFICATION =
-  /NGN|\bkobo\b|token|pickup code|signature|latitude|longitude|\blat\b|\blng\b|password|secret|(?<!CRD-)\b\d{5,}/i
+  /\bNGN\b|\bkobo\b|token|pickup code|signature|latitude|longitude|\blat\b|\blng\b|password|secret|(?<!CRD-)\b\d{5,}/i

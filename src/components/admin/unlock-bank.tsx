@@ -8,6 +8,7 @@ export function UnlockVendorBankForm({ vendorId }: { vendorId: string }) {
   return (
     <ActionForm
       action={unlockVendorBankAction}
+      announce
       submitLabel="Clear the bank account"
       pendingLabel="Clearing…"
       variant="secondary"

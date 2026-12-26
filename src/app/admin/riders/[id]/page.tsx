@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Changes } from '@/components/admin/changes'
 import { Facts } from '@/components/admin/facts'
+import { HoldMoney } from '@/components/admin/guard-desk'
 import { CorrectPayForm } from '@/components/admin/pay-forms'
 import { RiderPool, RiderStatus } from '@/components/admin/people-forms'
 import { Badge } from '@/components/ui/badge'
@@ -146,6 +147,16 @@ export default async function RiderPage({ params }: { params: Promise<{ id: stri
                     value="A bonus, or a mistake put right"
                   >
                     <CorrectPayForm id={r.id} />
+                  </SettingRow>
+                )}
+                {r.pay && (
+                  <SettingRow
+                    id="hold"
+                    icon="shield"
+                    title="Hold back their money"
+                    value="When something about their deliveries looks wrong"
+                  >
+                    <HoldMoney riderId={r.id} />
                   </SettingRow>
                 )}
                 {admin && (

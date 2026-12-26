@@ -51,6 +51,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/delivery-points', label: 'Pickup spots', icon: 'target', group: 'Shop front' },
   { href: '/admin/products', label: 'Items', icon: 'package', group: 'Shop front' },
   { href: '/admin/categories', label: 'Categories', icon: 'tag', group: 'Shop front' },
+  { href: '/admin/security', label: 'Guard', icon: 'shield', group: 'System' },
   { href: '/admin/settings', label: 'Settings', icon: 'sliders', group: 'System' },
   {
     href: '/admin/delivery-locations',
@@ -67,6 +68,6 @@ export const ADMIN_NAV: NavItem[] = [
     group: 'System',
   },
   { href: '/account', label: 'My account', icon: 'user', group: 'Account' },
-  { href: '/account/security', label: 'Security', icon: 'shield', group: 'Account' },
+  { href: '/account/security', label: 'Security', icon: 'lock', group: 'Account' },
   { href: '/notifications', label: 'Notifications', icon: 'bell', group: 'Account' },
 ]

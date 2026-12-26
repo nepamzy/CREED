@@ -1,6 +1,15 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { AAL2, as, createUser, giveRole, mkDeliveryPoint, pool, PRIV_DENIED } from './helpers'
-import { accept, callFails, callJson, deliveryOrder, isoTx, mkRider, rider } from './rider-helpers'
+import {
+  accept,
+  callFails,
+  callJson,
+  collect,
+  deliveryOrder,
+  isoTx,
+  mkRider,
+  rider,
+} from './rider-helpers'
 
 afterAll(async () => {
   await pool.end()
@@ -8,22 +17,6 @@ afterAll(async () => {
 
 const share = (c: Parameters<typeof callJson>[0], who: string, order: string) =>
   callJson(c, AAL2(who), `select public.customer_post_location($1, 0.0103, 0.01, 12) r`, [order])
-
-/** The shop hands the parcel over: from here on the rider carries it. */
-async function collect(
-  c: Parameters<typeof callJson>[0],
-  o: { owner: string; order: string },
-  rid: string,
-  assignment: string,
-) {
-  const t = await callJson(c, rider(rid), `select public.rider_issue_handover_token($1) r`, [
-    assignment,
-  ])
-  await callJson(c, AAL2(o.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-    o.order,
-    t.token,
-  ])
-}
 
 describe('live map in both directions', () => {
   it('the customer shares only on their own order, only while the rider carries it, and the rider sees it', async () => {
@@ -34,7 +27,7 @@ describe('live map in both directions', () => {
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
       expect((await share(c, o.cust, o.order)).reason).toBe('no_active_delivery') // still on the way to the shop
-      await collect(c, o, r.id, a.assignment_id)
+      await collect(c, o.owner, r.id, o.order)
       expect((await share(c, o.cust, o.order)).accepted).toBe(true)
 
       const map = await callJson(c, rider(r.id), `select public.rider_job_map($1) r`, [
@@ -75,7 +68,7 @@ describe('live map in both directions', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
-      await collect(c, o, r.id, a.assignment_id)
+      await collect(c, o.owner, r.id, o.order)
       expect((await share(c, o.cust, o.order)).accepted).toBe(true)
       // the delivery is stopped by a person of the support team: the parcel is not with this rider any more
       const support = await createUser(c, 'support')
@@ -102,7 +95,7 @@ describe('live map in both directions', () => {
       const o = await deliveryOrder(c)
       const r = await mkRider(c)
       const a = await accept(c, r.id, o.order)
-      await collect(c, o, r.id, a.assignment_id)
+      await collect(c, o.owner, r.id, o.order)
       expect(
         (
           await callJson(

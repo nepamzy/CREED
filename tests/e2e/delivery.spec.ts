@@ -1,4 +1,18 @@
-import { draw, expect, one, order, person, rider, shop, statusOf, test, toTheDoor } from './kit'
+import {
+  asPerson,
+  draw,
+  expect,
+  looksRight,
+  one,
+  order,
+  person,
+  q,
+  rider,
+  shop,
+  statusOf,
+  test,
+  toTheDoor,
+} from './kit'
 
 const KADUNA = { lat: 10.5231, lng: 7.4403 }
 
@@ -37,10 +51,22 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await expect.poll(() => statusOf(o.id)).toBe('PICKED_UP_BY_RIDER')
 
   const job = bike.locator(`#order-${o.id}`)
-  await job.getByRole('button', { name: 'Start the trip' }).click()
-  await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
+  // the trip is locked until the delivery fee is in
+  await expect(job.getByRole('button', { name: 'Start the trip' })).toBeDisabled()
+  await expect(job).toContainText('Call them to pay the delivery fee')
   await p.reload()
-  await expect(p.locator('main')).toContainText('Musa')
+  await p.getByRole('button', { name: /^Pay/ }).first().click()
+  await p.waitForURL(/:3002\//)
+  await p.getByRole('button', { name: 'Simulate successful payment' }).click()
+  await p.waitForURL(/:3000\/orders/)
+  await job.getByRole('button', { name: 'Start the trip' }).click({ timeout: 30_000 })
+  await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
+  // the customer knows who to expect, but not the whole name
+  await p.reload()
+  const who = p.locator('#tracking')
+  await expect(who).toContainText('Musa on a motorcycle')
+  await expect(who).toContainText('KAD 12 AB')
+  await expect(who).not.toContainText('Danjuma')
   await job.getByRole('button', { name: 'I am there' }).click()
 
   // nothing changes hands before it is paid
@@ -176,4 +202,139 @@ test('a shop that has run out says no: the customer is told and the money goes b
         (await one(`select count(*)::int n from public.refunds where order_id=$1`, [o.id])).n,
     )
     .toBe(1)
+})
+
+test('the road on the map: times on foot, by bike and by car, and a line that gets shorter as the rider comes closer', async ({
+  open,
+}) => {
+  const [s, buyer, carrier] = [await shop(), await person('Hauwa Musa'), await rider()]
+  const o = await order(buyer, s)
+  await toTheDoor(o, s, carrier, { arrived: false })
+  await q(
+    `update public.order_destinations set lat=10.52, lng=7.44, kind='pin' where order_id=$1`,
+    [o.id],
+  )
+  const moveTo = async (lat: number, lng: number) => {
+    await q(
+      `update public.rider_location_current set received_at = now() - interval '1 minute' where rider_id=$1`,
+      [carrier.id],
+    )
+    await asPerson(carrier.id, `select public.rider_post_location($1,$2,10,now())`, [lat, lng])
+  }
+  await moveTo(10.48, 7.42)
+
+  const p = await open(buyer, { start: `/orders/${o.id}` })
+  const map = p.getByRole('region', { name: /^Live map/ })
+  const line = map.locator('path.creed-way-way.creed-way-core')
+  await expect(line).toBeVisible()
+  await expect(map.locator('path.creed-way-other.creed-way-core')).toBeVisible()
+  await expect(p.getByText('6.4 km to go')).toBeVisible()
+  for (const how of ['On foot', 'By bike', 'By car'])
+    await expect(p.getByRole('listitem').filter({ hasText: how })).toContainText(/\d+ (min|h)/)
+  await expect(p.getByText(/^Another way, the white line/)).toBeVisible()
+  await looksRight(p, 'the road to the customer')
+
+  const long = () => line.evaluate((e) => (e as SVGPathElement).getTotalLength())
+  const before = await long()
+  // nobody touches the page: the rider drives on, past the corner where the other way would have turned off
+  await moveTo(10.51, 7.42)
+  await expect(p.getByText('6.4 km to go')).toBeHidden({ timeout: 25_000 })
+  await expect(map.locator('path.creed-way-other')).toHaveCount(0)
+  expect(await long()).toBeLessThan(before * 0.7)
+  const asked = `select asks from app_private.trip_ways where order_id=$1`
+  expect(await one(asked, [o.id])).toEqual({ asks: 1 })
+
+  // the rider sees the same road
+  const bike = await open(carrier, { start: '/rider' })
+  await expect(bike.locator('path.creed-way-way.creed-way-core')).toBeVisible()
+  await expect(bike.getByText(/ to go, about /)).toBeVisible()
+  await looksRight(bike, 'the road for the rider')
+})
+
+test('a shop’s own rider: the fee is paid on the way and ticked, the goods at the door', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Wall clock', 9_000]] })
+  await q(`update public.vendors set delivery_by='shop', delivery_fee_kobo=70000 where id=$1`, [
+    s.id,
+  ])
+  const [buyer, carrier] = [await person('Hauwa Musa'), await rider()]
+  await q(
+    `insert into public.vendor_riders (vendor_id, name, phone, email, rider_user_id, claimed_at)
+     values ($1,'Musa Danjuma','08031234567',$2,$3, now())`,
+    [s.id, carrier.email, carrier.id],
+  )
+  // nothing is paid when the order is placed
+  const o = await order(buyer, s, { door: true })
+  // the rider has the parcel and has not set off
+  await toTheDoor(o, s, carrier, { collected: true })
+
+  const [bike, p] = await Promise.all([
+    open(carrier, { start: '/rider', at: KADUNA }),
+    open(buyer, { start: `/orders/${o.id}` }),
+  ])
+  const job = bike.locator(`#order-${o.id}`)
+  const ticks = job.getByRole('list', { name: 'Payments' }).getByRole('listitem')
+  await expect(ticks.first()).toContainText('Not paid yet')
+  await expect(job.getByRole('button', { name: 'Show me the way' })).toHaveCount(0)
+  await expect(job.getByRole('link', { name: /^Call Hauwa/ })).toBeVisible()
+
+  const pay = async () => {
+    await p.getByRole('button', { name: /^Pay/ }).first().click()
+    await p.waitForURL(/:3002\//)
+    await p.getByRole('button', { name: 'Simulate successful payment' }).click()
+    await p.waitForURL(/:3000\/orders/)
+  }
+  await expect(p.locator('#pay')).toContainText('Pay the delivery fee of ₦700')
+  await pay()
+  // the rider sees the tick come by itself
+  await expect(ticks.first()).toHaveText(/Delivery fee ₦700\s*Paid/, { timeout: 30_000 })
+  await expect(ticks.nth(1)).toContainText('Not paid yet')
+  await expect(p.locator('#pay')).toHaveCount(0)
+
+  // the tick opens the trip
+  await job.getByRole('button', { name: 'Start the trip' }).click()
+  await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
+  await job.getByRole('button', { name: 'I am there' }).click()
+  await expect(job.locator('canvas:visible')).toHaveCount(0)
+  await p.reload()
+  await expect(p.locator('#pay')).toContainText('₦9,000')
+  await pay()
+  await expect(job.locator('canvas:visible').first()).toBeVisible({ timeout: 30_000 })
+  await expect(ticks.nth(1)).toHaveText(/The goods ₦9,000\s*Paid/)
+})
+
+test('a shop that brings it itself calls for the delivery fee before it leaves', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Wall clock', 9_000]] })
+  await q(`update public.vendors set delivery_by='shop', delivery_fee_kobo=70000 where id=$1`, [
+    s.id,
+  ])
+  const buyer = await person('Hauwa Musa')
+  const o = await order(buyer, s, { door: true })
+  const [seller, p] = await Promise.all([
+    open(s.owner, { start: '/vendor/orders' }),
+    open(buyer, { start: `/orders/${o.id}` }),
+  ])
+  const card = seller.getByRole('article', { name: `Order ${o.number}` })
+  await expect(card).toContainText('once the delivery fee is paid')
+  await card.getByRole('button', { name: 'Accept' }).click()
+  await card.getByRole('button', { name: 'It is packed' }).click()
+  await card.getByRole('button', { name: /deliver/i }).click()
+  await expect.poll(() => statusOf(o.id)).toBe('PICKUP_AWAITING_HANDOVER')
+
+  await seller.goto('/vendor/handover')
+  const job = seller.locator(`#order-${o.id}`)
+  await expect(job).toContainText('Do not leave yet')
+  await expect(job.getByRole('link', { name: /^Call Hauwa/ })).toBeVisible()
+
+  await p.reload()
+  await p.getByRole('button', { name: /^Pay/ }).first().click()
+  await p.waitForURL(/:3002\//)
+  await p.getByRole('button', { name: 'Simulate successful payment' }).click()
+  await p.waitForURL(/:3000\/orders/)
+  // the tick comes by itself, and with it the address
+  await expect(job).toContainText('Take it to Hauwa', { timeout: 30_000 })
+  await expect(job).not.toContainText('Do not leave yet')
 })

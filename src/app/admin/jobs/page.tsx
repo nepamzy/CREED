@@ -16,6 +16,10 @@ const JOB: Record<string, { name: string; text: string }> = {
     name: 'Drop orders that nobody paid',
     text: 'The items go back on the shelf.',
   },
+  'check-payments': {
+    name: 'Ask Paystack about payments',
+    text: 'Finds money that arrived when nobody was looking.',
+  },
   'dispatch-notifications': {
     name: 'Send messages',
     text: 'Most go out at once. This sends what was left over.',
@@ -31,6 +35,10 @@ const JOB: Record<string, { name: string; text: string }> = {
   'cart-reminders': {
     name: 'Remind people of their cart',
     text: 'Only if you switched that on.',
+  },
+  guard: {
+    name: 'Check the house',
+    text: 'The guard looks every five minutes and checks everything at night.',
   },
   'purge-location': {
     name: 'Delete old routes of riders',

@@ -1,6 +1,7 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Icon } from '@/components/ui/icons'
+import { usePoll } from '@/lib/pulse'
 import { LiveMap } from './live-map'
 
 type PickupMap =
@@ -15,23 +16,11 @@ type PickupMap =
 /** For a customer collecting their own order: a map with the shop's position (the shop's phone shares it automatically). */
 export function PickupShopMap({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
   const [m, setM] = useState<PickupMap | null>(null)
-  useEffect(() => {
-    let stop = false
-    const load = async () => {
-      try {
-        const r = await fetch(`/api/orders/${orderId}/pickup-map`, { cache: 'no-store' })
-        if (r.ok && !stop) setM((await r.json()) as PickupMap)
-      } catch {
-        /* the next poll tries again */
-      }
-    }
-    void load()
-    const id = setInterval(load, 20_000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [orderId])
+  usePoll(async () => {
+    const r = await fetch(`/api/orders/${orderId}/pickup-map`, { cache: 'no-store' })
+    if (!r.ok) throw new Error(String(r.status))
+    setM((await r.json()) as PickupMap)
+  }, 20)
 
   if (!m || !m.active) return null
   return (
@@ -41,7 +30,7 @@ export function PickupShopMap({ orderId, mapKey }: { orderId: string; mapKey?: s
           pins={[{ id: 'shop', lat: m.shop.lat, lng: m.shop.lng, label: m.shop_name }]}
           mapKey={mapKey}
           label={`Map showing ${m.shop_name}`}
-          height={260}
+          size="medium"
         />
       )}
       <p>

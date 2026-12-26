@@ -14,6 +14,7 @@ export function PinPicker({
   title,
   hint,
   mapKey,
+  onFound,
 }: {
   saved: Point | null
   /** where the map opens when there is no pin yet; without it the map button waits */
@@ -23,6 +24,8 @@ export function PinPicker({
   title: string
   hint: string
   mapKey?: string | null
+  /** told where the person stands, to fill in the rest of the address */
+  onFound?: (at: Point) => void
 }) {
   const [pin, setPin] = useState(saved)
   const [open, setOpen] = useState(false)
@@ -38,7 +41,9 @@ export function PinPicker({
     navigator.geolocation?.getCurrentPosition(
       ({ coords }) => {
         setNote('')
-        show({ lat: coords.latitude, lng: coords.longitude })
+        const at = { lat: coords.latitude, lng: coords.longitude }
+        show(at)
+        onFound?.(at)
       },
       () => setNote(`We could not find you. You can still move the map to ${place}.`),
       { enableHighAccuracy: true, timeout: 12_000 },

@@ -130,6 +130,8 @@ describe('what a visitor sees', () => {
         'distance_m',
         'food',
         'free_over_kobo',
+        'from',
+        'halves',
         'id',
         'name',
         'needs_choice',
@@ -144,7 +146,7 @@ describe('what a visitor sees', () => {
         'shop_area',
         'shop_slug',
         'sold',
-        'stock_left', // only a number when a handful are left, so a shop's stock is not on show
+        'stock_left',
         'too_far',
         'unit',
       ])
@@ -368,8 +370,6 @@ describe('everything else stays shut', () => {
         'customer_addresses',
         'approved_delivery_points',
         'platform_settings',
-        'search_log',
-        'analytics_events',
       ])
         expect((await as(c, null, () => failure(c, `select * from public.${t}`))).code, t).toBe(
           PRIV_DENIED,
@@ -380,7 +380,10 @@ describe('everything else stays shut', () => {
         `public.checkout_preview('{}'::jsonb)`,
         `public.create_orders('{}'::jsonb, null, 'long-enough-key')`,
         `public.list_area_spots(gen_random_uuid())`,
-        'public.wishlist_ids()',
+        'public.who_am_i()',
+        `public.pulse('order', gen_random_uuid())`,
+        `public.count_visit('visit', 'direct', 'ios')`,
+        `public.search_note('zobo', 1)`,
         'public.admin_today()',
       ])
         expect((await as(c, null, () => failure(c, `select ${fn}`))).code, fn).toBe(PRIV_DENIED)

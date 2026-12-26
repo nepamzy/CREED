@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { HelpBody, HelpHero, HelpRows, StillStuck } from '@/components/shells/help-page'
 import { Slip, SlipLine, SlipLines, SlipTotal } from '@/components/shop/slip'
 import { formatNaira } from '@/lib/money'
@@ -55,7 +55,7 @@ export default async function Payments() {
               : [
                   {
                     name: 'Pay when you receive it',
-                    text: `For orders up to ${formatNaira(f?.door_max_kobo ?? 5_000_000)}. The rider arrives, you look at what you bought, then you pay on your own phone with card or transfer. Food is always paid first, because it is cooked for you.`,
+                    text: `For orders up to ${formatNaira(f?.door_max_kobo ?? 5_000_000)}. You order without paying. On a delivery you pay the delivery fee when the rider has your order (the rider sets off once it is in), and for your things when they reach you, on your own phone with card or transfer.`,
                   },
                 ]),
           ]}

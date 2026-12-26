@@ -157,6 +157,11 @@ export type UserDetail = {
   last_sign_in_at: string | null
   email_confirmed: boolean
   suspended: boolean
+  lock: { reason: string; at: string; until: string | null; by_guard: boolean } | null
+  /** where the account was opened, the latest first */
+  devices: { name: string; first_at: string; last_at: string }[]
+  /** accounts that seem to belong to the same person */
+  other_accounts: { id: string; name: string | null; email: string; locked: boolean }[]
   has_authenticator: boolean
   roles: string[]
   orders_as_customer: number
@@ -410,7 +415,9 @@ export const getStaffOrder = (id: string) =>
   isId(id) ? rpc<StaffOrder>('admin_order', { p_order: id }) : null
 
 // ------------------------------------------------------------------ money that goes out
-export type ShopPay = {
+/** Why not all of it can be paid now. */
+type PayBrakes = { ready_at: string | null; held_kobo: number | null; held_why: string | null }
+export type ShopPay = PayBrakes & {
   vendor_id: string
   name: string
   balance_kobo: number
@@ -425,7 +432,7 @@ export type ShopPay = {
   account_last4: string | null
   account_name: string | null
 }
-export type RiderPay = {
+export type RiderPay = PayBrakes & {
   rider_id: string
   name: string
   phone: string | null
@@ -455,6 +462,8 @@ type Waiting<T> = {
   found: number
   /** how many wait altogether */
   waiting: number
+  /** somebody pulled the emergency brake on the Guard page */
+  stopped: boolean
   to_pay_kobo: number
   paid_kobo: number
 }

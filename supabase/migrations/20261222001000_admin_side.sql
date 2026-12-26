@@ -67,12 +67,14 @@ end $$;
 create function public.staff_refund(p_order uuid, p_items jsonb, p_amount_kobo bigint, p_carried_by text, p_reason text, p_key text, p_mode text, p_case uuid default null) returns jsonb
 language plpgsql security definer set search_path to '' as $$
 declare v_actor uuid := app_private.require_finance(); o public.orders%rowtype; r public.refunds%rowtype; c public.support_cases%rowtype;
-        v_left bigint; v_id uuid; v_amount bigint; v_txn uuid; v_ref text; v_reason text := btrim(coalesce(p_reason, '')); v_decision text;
+        v_left bigint; v_id uuid; v_amount bigint; v_txn uuid; v_ref text; v_reason text := btrim(coalesce(p_reason, '')); v_decision text; v_times int; v_today bigint;
 begin
   if p_mode is null or p_mode not in ('paystack_test', 'paystack_live') then raise exception 'provider_not_enabled' using errcode = '42501'; end if;
   if p_carried_by is null or p_carried_by not in ('shop', 'creed') then raise exception 'invalid_choice' using errcode = '22023'; end if;
   if char_length(v_reason) not between 5 and 300 then raise exception 'a reason is required' using errcode = '22023'; end if;
   if p_key is null or char_length(p_key) not between 8 and 80 then raise exception 'invalid_key' using errcode = '22023'; end if;
+  perform app_private.require_fresh_code();
+  if app_private.guard_on('refunds') then raise exception 'refunds_stopped' using errcode = '22023'; end if;
   perform app_private.lock_order_row(p_order);
   select * into o from public.orders where id = p_order;
   if not found then raise exception 'unknown order' using errcode = 'P0002'; end if;
@@ -96,6 +98,11 @@ begin
     v_id := (app_private.create_refund(p_order, v_actor, 'staff', p_items, v_reason, p_key, p_case) ->> 'id')::uuid;
   end if;
   select amount_kobo into v_amount from public.refunds where id = v_id;
+  -- One person can send only so much money back in a day. Somebody who got hold of a team account cannot empty Creed with it.
+  perform pg_advisory_xact_lock(hashtextextended('staff-refunds:' || v_actor::text, 0));
+  select count(*), coalesce(sum(x.amount_kobo), 0) into v_times, v_today from public.refunds x where x.executed_by = v_actor and x.executed_at > now() - interval '24 hours' and x.status <> 'failed';
+  if v_today + v_amount > app_private.setting_int('staff_refund_day_kobo', 50000000)
+     or (select count(*) from public.refunds x where x.executed_by = v_actor and x.executed_at > now() - interval '1 hour') >= 20 then raise exception 'refund_day_limit' using errcode = '22023'; end if;
   -- the payment it goes back to: one that still holds enough (a customer may have paid twice by mistake)
   select t.id, t.reference into v_txn, v_ref from public.payment_transactions t
    where t.order_id = p_order and t.status = 'succeeded'
@@ -103,6 +110,7 @@ begin
                                      and x.status in ('requested', 'under_review', 'approved', 'processing', 'succeeded', 'reconciliation_required')), 0) >= v_amount
    order by t.succeeded_at desc nulls last limit 1;
   if v_txn is null then raise exception 'refund_in_two_parts' using errcode = '22023'; end if;
+  perform app_private.test_seam('refund_after_payment_check');
   update public.refunds set status = 'approved', transaction_id = v_txn, carried_by = p_carried_by, decided_by = v_actor, decided_at = now(), decision_reason = v_reason where id = v_id;
   update public.refunds set status = 'processing', provider_mode = p_mode, executed_by = v_actor, executed_at = now() where id = v_id returning * into r;
   perform app_private.refund_log(v_id, v_actor, 'staff_started', 'requested', 'processing', v_reason);
@@ -175,6 +183,7 @@ language plpgsql security definer set search_path to '' as $$
 declare v_o public.orders%rowtype; v_r public.refunds%rowtype; v_actor uuid; v_balance bigint; v_txn uuid; v_ref text; v_by text; v_why text;
 begin
   if p_mode not in ('paystack_test', 'paystack_live') then raise exception 'invalid mode' using errcode = '22023'; end if;
+  if app_private.guard_on('refunds') then return null; end if; -- it goes out as soon as the owner lifts the stop
   perform app_private.lock_order_row(p_order);
   select * into v_o from public.orders where id = p_order;
   v_by := app_private.stopped_by(p_order);
@@ -203,14 +212,16 @@ begin
 end $$;
 
 create or replace function public.refund_auto_missing(p_limit integer default 20) returns jsonb
-language sql security definer set search_path to '' as $$
-  select coalesce(jsonb_agg(x.id), '[]'::jsonb) from (
+language plpgsql security definer set search_path to '' as $$
+begin
+  if app_private.guard_on('refunds') then return '[]'::jsonb; end if; -- the owner has stopped all refunds for now
+  return (select coalesce(jsonb_agg(x.id), '[]'::jsonb) from (
     select o.id from public.orders o
      where o.status = 'CANCELLED' and app_private.stopped_by(o.id) is not null
        and app_private.order_received(o.id) - app_private.refund_active_total(o.id) > 0
        and not exists (select 1 from public.refunds r where r.order_id = o.id and r.source = 'auto')
-     order by o.updated_at limit least(greatest(coalesce(p_limit, 20), 1), 50)) x
-$$;
+     order by o.updated_at limit least(greatest(coalesce(p_limit, 20), 1), 50)) x);
+end $$;
 
 -- Money that is still on its way: what staff sent is only looked at again, never asked for a second time. A few at a time in no fixed
 -- order, so that some that wait for weeks do not hold up the others.
@@ -509,7 +520,12 @@ declare v_actor uuid := app_private.require_staff(array['platform_admin']::publi
 begin
   select jsonb_build_object('id', u.id, 'email', u.email, 'display_name', pr.display_name, 'full_name', d.full_name, 'phone_cipher', d.phone_cipher, 'created_at', u.created_at,
            'last_sign_in_at', u.last_sign_in_at, 'email_confirmed', u.email_confirmed_at is not null,
-           'suspended', (u.banned_until is not null and u.banned_until > now()),
+           'suspended', app_private.account_locked(u.id) or (u.banned_until is not null and u.banned_until > now()),
+           'lock', (select jsonb_build_object('reason', l.reason, 'at', l.locked_at, 'until', l.until, 'by_guard', l.locked_by is null) from app_private.account_locks l where l.user_id = u.id and (l.until is null or l.until > now())),
+           'devices', coalesce((select jsonb_agg(jsonb_build_object('name', k.name, 'first_at', k.first_at, 'last_at', k.last_at) order by k.last_at desc)
+                                  from (select x.name, x.first_at, x.last_at from app_private.known_devices x where x.user_id = u.id order by x.last_at desc limit 6) k), '[]'::jsonb),
+           'other_accounts', coalesce((select jsonb_agg(jsonb_build_object('id', k.id, 'name', k.name, 'email', k.email, 'locked', app_private.account_locked(k.id)) order by k.created_at)
+                                  from (select x.id, x.email, x.created_at, (select p.display_name from public.profiles p where p.id = x.id) as name from auth.users x where x.id in (select app_private.other_selves(u.id)) order by x.created_at limit 10) k), '[]'::jsonb),
            'has_authenticator', exists (select 1 from auth.mfa_factors f where f.user_id = u.id and f.status = 'verified'),
            'roles', coalesce((select jsonb_agg(ra.role::text order by ra.role::text) from public.role_assignments ra where ra.user_id = u.id and ra.status = 'active'), '[]'::jsonb),
            'orders_as_customer', (select count(*) from public.orders o where o.customer_id = u.id and o.status not in ('PENDING_PAYMENT', 'CANCELLED')),

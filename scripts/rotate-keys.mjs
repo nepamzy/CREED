@@ -8,6 +8,7 @@ import { currentKeyId, decrypt, encrypt, keyIdOf } from './lib/bank-crypto.mjs'
 
 const dry = process.argv.includes('--dry-run')
 const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  global: { headers: { 'x-creed-door': process.env.SUPABASE_DOOR_KEY ?? '' } },
   auth: { persistSession: false, autoRefreshToken: false },
 })
 const current = currentKeyId() // stops here when the keys are missing or wrong

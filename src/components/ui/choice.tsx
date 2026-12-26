@@ -2,7 +2,7 @@ import type { InputHTMLAttributes, ReactNode } from 'react'
 import { cn } from './cn'
 
 const ring =
-  'has-focus-visible:outline has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600'
+  'has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600'
 const cover = 'absolute inset-0 z-10 m-0 size-full cursor-pointer opacity-0'
 
 /** A choice as a round chip. Pass `type="checkbox"` or `type="radio"`; the whole chip can be tapped. */

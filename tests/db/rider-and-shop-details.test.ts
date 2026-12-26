@@ -180,20 +180,32 @@ describe('the shop', () => {
       const SAVE = `select public.vendor_save_bank($1,$2,$3,$4,$5,$6) r`
       const one = [v.id, '057', 'Zenith Bank', cipher('B'), '6789', 'Ada Stores']
       await refused(c, [AAL2(helper), AAL2(other), AAL1(owner), null], SAVE, one)
-      expect(await callJson(c, AAL2(owner), SAVE, one)).toEqual({ saved: true, replaced: false })
+      // the first account is paid at once
+      expect(await callJson(c, AAL2(owner), SAVE, one)).toMatchObject({
+        saved: true,
+        replaced: false,
+        ready_at: null,
+      })
       const SUB = `select public.payout_set_subaccount($1,$2) r`
       await refused(c, [AAL2(owner), null], SUB, [v.id, 'ACCT_test123'])
       await svc(c, () => c.query(SUB, [v.id, 'ACCT_test123']))
-      expect(
-        await callJson(c, AAL2(owner), SAVE, [
-          v.id,
-          '50211',
-          'Kuda',
-          cipher('C'),
-          '4321',
-          'Ada Stores',
-        ]),
-      ).toEqual({ saved: true, replaced: true, old_subaccount: 'ACCT_test123' })
+      const changed = (await callJson(c, AAL2(owner), SAVE, [
+        v.id,
+        '50211',
+        'Kuda',
+        cipher('C'),
+        '4321',
+        'Ada Stores',
+      ])) as { ready_at: string }
+      expect(changed).toMatchObject({
+        saved: true,
+        replaced: true,
+        old_subaccount: 'ACCT_test123',
+      })
+      // a changed one only after the waiting time, which is the time to notice a thief
+      const hours = (new Date(changed.ready_at).getTime() - Date.now()) / 3_600_000
+      expect(hours).toBeGreaterThan(47.9)
+      expect(hours).toBeLessThanOrEqual(48.1)
       expect(
         (
           await c.query(
@@ -203,9 +215,10 @@ describe('the shop', () => {
         ).rows[0].paystack_subaccount_code,
       ).toBeNull()
       const MINE = `select public.my_vendor_bank($1) r`
-      const mine = await callJson(c, AAL2(helper), MINE, [v.id])
+      const mine = await callJson(c, AAL2(owner), MINE, [v.id])
       expect(mine).toMatchObject({ set: true, bank_name: 'Kuda', account_masked: '******4321' })
       expect(JSON.stringify(mine)).not.toContain('v1.k1')
+      expect(await callJson(c, AAL2(helper), MINE, [v.id])).toEqual({ set: true })
       await refused(c, [AAL2(other), null], MINE, [v.id])
       const log = await c.query(
         `select action, details from public.audit_events where entity_id=$1 and action like 'vendor.bank%' order by id`,

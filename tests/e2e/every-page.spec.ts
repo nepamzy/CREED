@@ -1,7 +1,7 @@
 import { execSync } from 'node:child_process'
 import type { Page } from '@playwright/test'
 import { ADMIN_NAV, RIDER_NAV, VENDOR_NAV } from '../../src/components/shells/nav-config'
-import { expect, looksRight, test, town } from './kit'
+import { expect, looksRight, q, test, town } from './kit'
 
 type Town = Awaited<ReturnType<typeof town>>
 type Stop = string | [string, number]
@@ -94,12 +94,17 @@ for (const [name, { who, stops }] of Object.entries(WALKS))
 test('a link to a part of a page finds that part', async ({ open }) => {
   const t = await town()
   const links = execSync(
-    `grep -rhoE "/[a-z/-]+#[a-z_-]+" src --include=*.ts --include=*.tsx | sort -u`,
+    `grep -rhoE "/[a-z/-]+#[a-z_-]+" src --include=*.ts --include=*.tsx --exclude=*.test.ts | sort -u`,
   )
     .toString()
     .split('\n')
     .filter(Boolean)
   expect(links.length).toBeGreaterThan(15)
+  // some parts are only there when there is something in them
+  await q(
+    `insert into app_private.money_holds (vendor_id, amount_kobo, reason) values ($1, 1000, 'Waiting for a call')`,
+    [t.s.id],
+  )
   const people = { admin: t.boss, vendor: t.s.owner, rider: t.bike, visitor: null }
   const whose = (link: string) => {
     const area = link.split('/')[1]!

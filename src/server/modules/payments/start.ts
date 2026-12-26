@@ -7,8 +7,9 @@ import { siteUrl } from '@/lib/site'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
+import { signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
-import { initializeTransaction } from './paystack'
+import { KeyRefused, initializeTransaction } from './paystack'
 import { buildSplit, describeSplit } from './split'
 import { ensureSubaccounts } from './subaccounts'
 
@@ -42,7 +43,8 @@ async function startPayment(prep: Prep, email: string): Promise<string> {
   try {
     init = await initializeTransaction({ ...base, split })
   } catch (e) {
-    if (!split) throw e
+    // a key that is gone is not the split's fault, and the second try would fail as well
+    if (!split || (e instanceof KeyRefused && e.status === 401)) throw e
     const sent = describeSplit(split, base.amountKobo)
     logger.error('paystack refused the shop split; paying without it', { err: String(e), sent })
     notifyAdmin({ type: 'split_refused', reason: String(e) })
@@ -63,10 +65,10 @@ async function startPayment(prep: Prep, email: string): Promise<string> {
 
 async function open(prep: Prep): Promise<PayStart> {
   if (belowMinimum(Number(prep.amount_kobo))) return { error: MIN_ORDER_MESSAGE }
-  const { data } = await (await createSupabaseServerClient()).auth.getUser()
-  if (!data.user?.email) return { error: 'Please sign in again.' }
+  const email = await signedInEmail()
+  if (!email) return { error: 'Please sign in again.' }
   try {
-    return { url: await startPayment(prep, data.user.email) }
+    return { url: await startPayment(prep, email) }
   } catch (e) {
     logger.error('paystack initialize failed', { err: String(e) })
     return { error: UNREACHABLE }

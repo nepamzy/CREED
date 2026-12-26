@@ -23,6 +23,11 @@ describe('the cart of a visitor', () => {
     expect(decodeBag(encodeBag(lines))).toEqual(lines)
     expect(encodeBag(lines)).toMatch(/^[A-Za-z0-9_.~-]+$/)
   })
+  it('counts a thing bought by the half as one', () => {
+    const lines: BagLine[] = [{ ...line(1, 3), halves: true }, line(2, 2)]
+    expect(decodeBag(encodeBag(lines))).toEqual(lines)
+    expect(bagCount(lines)).toBe(3)
+  })
   it('drops anything that is not a line', () => {
     expect(decodeBag(undefined)).toEqual([])
     expect(decodeBag('rubbish')).toEqual([])

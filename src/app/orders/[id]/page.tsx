@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
@@ -10,11 +10,13 @@ import { ReviewForm } from '@/components/domain/engagement-forms'
 import { HandoverChoice } from '@/components/domain/handover-choice'
 import { ORDER_STATES } from '@/components/domain/order-status'
 import { OrderTracking } from '@/components/domain/order-tracking'
+import { WhoBringsIt } from '@/components/domain/who-brings-it'
 import { PickupShopMap } from '@/components/domain/pickup-shop-map'
 import { QrImage } from '@/components/domain/qr-image'
 import { PICKUP_ORDER_QR_PREFIX } from '@/components/domain/qr-scan-button'
 import { ActionForm } from '@/components/forms/action-form'
 import { Bill } from '@/components/shop/bill'
+import { CheckPayment, StillOnItsWay } from '@/components/shop/check-payment'
 import { OrderTrail } from '@/components/shop/order-trail'
 import { ProductImage } from '@/components/shop/photo'
 import { ShareLocation } from '@/components/shop/share-location'
@@ -33,14 +35,15 @@ import {
   mockPayAction,
   orderAgainAction,
 } from '@/server/modules/cart-and-checkout/actions'
-import { myOrderReview } from '@/server/modules/engagement/queries'
+import { myOrderReview, pageStamp } from '@/server/modules/engagement/queries'
 import {
   getDestination,
   getOrder,
+  getOrderRider,
   getPickupCode,
   shopSlugs,
 } from '@/server/modules/orders-and-state-machine/queries'
-import { confirmPaymentAction, payWithPaystackAction } from '@/server/modules/payments/actions'
+import { payWithPaystackAction } from '@/server/modules/payments/actions'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 import { productCards } from '@/server/modules/shop/queries'
 import { getMyOrderRefunds } from '@/server/modules/support/queries'
@@ -49,6 +52,7 @@ export const metadata: Metadata = { title: 'Your order' }
 
 const ENDED = ['COMPLETED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED', 'PARTIALLY_REFUNDED']
 const RIDING = ['PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED']
+const WITH_RIDER = ['RIDER_ASSIGNED', ...RIDING, 'AWAITING_RECIPIENT_PROOF']
 const ARRIVED = ['ARRIVAL_DETECTED', 'AWAITING_RECIPIENT_PROOF']
 const BEFORE_HANDOVER = [
   'PAID',
@@ -99,15 +103,7 @@ function PayButtons({ orderId, sum }: { orderId: string; sum: number }) {
         >
           {hidden}
         </ActionForm>
-        <ActionForm
-          action={confirmPaymentAction}
-          submitLabel="I have paid already"
-          pendingLabel="Checking…"
-          variant="secondary"
-          size="lg"
-        >
-          {hidden}
-        </ActionForm>
+        <CheckPayment orderId={orderId} />
       </div>
     )
   if (mockPaymentsAllowed())
@@ -137,13 +133,20 @@ const Code = ({ code }: { code: string }) => (
   </p>
 )
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
-  const id = (await params).id
-  const found = await getOrder(id)
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ paying?: string }>
+}) {
+  const [{ id }, { paying }] = await Promise.all([params, searchParams])
+  // asked first, so that a change while the page is being drawn is not missed
+  const [stamp, found] = await Promise.all([pageStamp('order', id), getOrder(id)])
   if (!found) notFound()
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
-  const [view, to, slugs, cards, pickup, review, money] = await Promise.all([
+  const [view, to, slugs, cards, pickup, review, money, rider, tried] = await Promise.all([
     createSupabaseServerClient().then((sb) => sb.rpc('order_payment_view', { p_order: order.id })),
     delivery ? getDestination(order.id) : null,
     shopSlugs([order.vendor_id]),
@@ -151,6 +154,12 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     order.status === 'PICKUP_AWAITING_HANDOVER' ? getPickupCode(order.id) : null,
     ['COMPLETED', 'PARTIALLY_REFUNDED'].includes(order.status) ? myOrderReview(order.id) : null,
     getMyOrderRefunds(order.id),
+    delivery && WITH_RIDER.includes(order.status) ? getOrderRider(order.id) : null,
+    order.status === 'CANCELLED'
+      ? createSupabaseServerClient()
+          .then((sb) => sb.rpc('my_payment_state', { p_order: order.id }))
+          .then((r) => r.data as string | null)
+      : null,
   ])
   const pay = view.data as PaymentView
   const charge = pay?.charge_kobo ?? 0
@@ -160,6 +169,9 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   // an order that is paid when it is received: is it paid yet, and is this the moment to pay?
   const owes = pay?.pay_at_door === true && !paid && !ended
   const payNow = unpaid || (owes && pay?.can_pay_now === true)
+  const dueKobo = unpaid || !pay ? order.total_kobo : pay.amount_kobo
+  // the first of the two payments: only the delivery fee can be paid now
+  const feeDue = owes && pay !== null && !pay.fee_paid && pay.amount_kobo < pay.total_kobo
   const stage = orderStage({ status: order.status, fulfilment: order.fulfilment, owes, paid })
   const arrived = delivery && ARRIVED.includes(order.status)
   const collecting = order.status === 'PICKUP_AWAITING_HANDOVER'
@@ -187,7 +199,14 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div>
-      {!ended && <AutoRefresh everySeconds={arrived || collecting ? 5 : 15} />}
+      {!ended && (
+        <AutoRefresh
+          page="order"
+          id={order.id}
+          stamp={stamp}
+          everySeconds={arrived || collecting ? 5 : 15}
+        />
+      )}
       <Link
         href="/orders"
         className="touch-target -ml-2 inline-flex items-center gap-1 rounded-xl px-2 font-bold text-brand-700 hover:bg-brand-50"
@@ -202,7 +221,10 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         <h1 className="max-w-3xl text-[1.85rem] font-bold leading-[1.1] sm:text-[2.6rem]">
           {stage.title}
         </h1>
-        <p className="mt-2 max-w-2xl text-lg text-muted">{stage.text}</p>
+        <p className="mt-2 max-w-2xl text-lg text-muted">
+          {/* "You were not charged" is only true when nobody went to Paystack for it */}
+          {tried === 'open' ? 'The time to pay was over.' : stage.text}
+        </p>
       </header>
       {stage.mood !== 'off' && (
         <OrderTrail stage={stage} fulfilment={order.fulfilment} className="mt-7 max-w-2xl" />
@@ -244,8 +266,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </p>
           ))}
 
+          {/* the order ended, and the money may have come too late or may still come */}
+          {tried === 'open' && (
+            <Panel id="paid-after-all" title="Did you pay for this order?">
+              <p className="mb-4 text-muted">
+                We did not see your money before the time was over. If it left your account, ask
+                here and we look at once.
+              </p>
+              <CheckPayment orderId={order.id} />
+            </Panel>
+          )}
+          {tried === 'too_late' && !declined && back.length === 0 && (
+            <p className="rounded-[1.35rem] bg-warning-50 px-5 py-4 text-warning-700">
+              <b>Your money came after this order had ended.</b> We have been told and will send it
+              back to you.
+            </p>
+          )}
+
           {payNow && (
-            <Panel id="pay" title={unpaid ? 'Pay for your order' : 'Pay, then sign'} loud>
+            <Panel
+              id="pay"
+              title={
+                unpaid ? 'Pay for your order' : feeDue ? 'Pay the delivery fee' : 'Pay, then sign'
+              }
+              loud
+            >
+              {paying && <StillOnItsWay />}
               <p className="mb-4 text-muted">
                 {unpaid ? (
                   <>
@@ -255,14 +301,23 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                     You pay {formatNaira(order.total_kobo)} plus the payment charge of{' '}
                     {formatNaira(charge)}.
                   </>
+                ) : feeDue ? (
+                  <>
+                    {order.status === 'PICKUP_AWAITING_HANDOVER'
+                      ? 'The shop is bringing your order.'
+                      : 'Your delivery is with the rider.'}{' '}
+                    Pay the delivery fee of {formatNaira(dueKobo)} plus the payment charge of{' '}
+                    {formatNaira(charge)} now: your things set off once it is in. You pay for them
+                    when they reach you.
+                  </>
                 ) : (
                   <>
-                    Check your things first. Then pay {formatNaira(order.total_kobo)} plus the
-                    payment charge of {formatNaira(charge)}, here on your phone.
+                    Check your things first. Then pay {formatNaira(dueKobo)} plus the payment charge
+                    of {formatNaira(charge)}, here on your phone.
                   </>
                 )}
               </p>
-              <PayButtons orderId={order.id} sum={order.total_kobo + charge} />
+              <PayButtons orderId={order.id} sum={dueKobo + charge} />
               {unpaid && (pay?.unpaid_siblings ?? 0) > 1 && pay?.checkout_id && (
                 <p className="mt-4">
                   You have {pay.unpaid_siblings} orders to pay.{' '}
@@ -296,6 +351,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
               <p className="mb-4 text-muted">
                 Open the parcel first. When you confirm, the delivery is over.
               </p>
+              {rider && (
+                <div className="mb-4">
+                  <WhoBringsIt rider={rider} orderId={order.id} />
+                </div>
+              )}
               <HandoverChoice
                 sign={
                   <p>
@@ -319,10 +379,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
           )}
 
           {collecting && !payNow && (
-            <Panel id="pickup" title="Collect it with your code" loud>
+            <Panel
+              id="pickup"
+              title={delivery ? 'Take it with your code' : 'Collect it with your code'}
+              loud
+            >
               {pickup && (
                 <div className="mb-4">
-                  <p className="text-muted">Give this code to the shop</p>
+                  <p className="text-muted">
+                    {delivery ? 'Show this code when it gets to you' : 'Give this code to the shop'}
+                  </p>
                   <Code code={pickup.code} />
                 </div>
               )}
@@ -354,11 +420,16 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             </Panel>
           )}
 
-          {delivery && RIDING.includes(order.status) && (
+          {delivery && (rider || RIDING.includes(order.status)) && (
             <Panel id="tracking" title="Your rider">
-              <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
-              <div className="mt-4">
-                <ShareLocation orderId={order.id} />
+              <div className="space-y-4">
+                {rider && (!arrived || payNow) && <WhoBringsIt rider={rider} orderId={order.id} />}
+                {RIDING.includes(order.status) && (
+                  <>
+                    <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
+                    <ShareLocation orderId={order.id} />
+                  </>
+                )}
               </div>
             </Panel>
           )}
@@ -475,10 +546,8 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
                   {to?.receiver_name && (
                     <span className="block text-muted">For {to.receiver_name}</span>
                   )}
-                  {order.rider_note && (
-                    <span className="block text-muted">
-                      Note for the rider: “{order.rider_note}”
-                    </span>
+                  {to?.note && (
+                    <span className="block text-muted">Note for the rider: “{to.note}”</span>
                   )}
                 </dd>
               </div>

@@ -1,3 +1,6 @@
+import { amount } from './amount'
+import { NO_CONTACTS, NOT_CREED } from './contact-in-text'
+
 /** Maps database function errors to short, plain-language messages. Never leaks SQL text. */
 export type DbError =
   { message?: string; details?: string | null; code?: string } | null | undefined
@@ -5,6 +8,29 @@ export type DbError =
 const MESSAGES: Record<string, string> = {
   'authentication required': 'Please sign in to continue.',
   'MFA (aal2) required': 'Please confirm your authenticator code to continue.',
+  code_again: 'Type a fresh code from your authenticator app to go on.',
+  account_locked: 'This account is locked. Write to us under Help.',
+  contact_in: NO_CONTACTS,
+  name_like_creed: NOT_CREED,
+  slow_down: 'Please wait a minute before you try that again.',
+  payouts_stopped:
+    'Payouts are stopped at the moment. An administrator can start them again on the Guard page.',
+  refunds_stopped:
+    'Refunds are stopped at the moment. An administrator can start them again on the Guard page.',
+  money_held:
+    'Part of this money is held back. Look at why on the Guard page, or pay less than the free part.',
+  bank_too_new:
+    'The bank account was changed a short while ago. Wait until the time shown next to it, and call them first if anything looks odd.',
+  refund_day_limit:
+    'You have reached the most one person can send back in a day. Ask an administrator, or go on tomorrow.',
+  invite_gone: 'That invitation is no longer there.',
+  one_shop_only:
+    'This account already works for a shop, rides, or belongs to Creed’s team, so it cannot join another shop.',
+  incident_gone: 'Somebody has dealt with this already. Reload the page.',
+  block_gone: 'That block has ended already.',
+  hold_gone: 'That money is free already.',
+  stop_gone: 'That is running already.',
+  'unknown account': 'That account was not found.',
   forbidden: 'You are not allowed to do this.',
   'unknown product':
     'This item is no longer on your menu. Go back to the catalogue and open it again.',
@@ -25,6 +51,8 @@ const MESSAGES: Record<string, string> = {
   cart_empty: 'Your cart is empty.',
   invalid_fulfilment: 'Choose pickup or delivery.',
   order_not_payable: 'This order can no longer be paid.',
+  fee_not_paid:
+    'The customer has not paid the delivery fee yet. Call them, then wait for the tick.',
   payment_due:
     'The customer has not paid yet. Ask them to pay in the app, wait until it shows Paid, then try again.',
   pay_on_delivery_off: 'Paying when you receive the order is switched off right now.',
@@ -99,6 +127,7 @@ const MESSAGES: Record<string, string> = {
   invalid_name: 'Enter a name.',
   invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
   invalid_image: 'That picture could not be used. Try another one.',
+  invalid_kinds: 'Check the kinds: each one needs a name of its own and a price.',
   invalid_slot: 'You can add four extra photos.',
   invalid_delivery_fee: 'Enter a delivery fee you can charge.',
   invalid_free_delivery: 'Check the amount for free delivery.',
@@ -184,7 +213,7 @@ const CHECKOUT_PROBLEMS: Record<string, string | ((p: CheckoutProblem) => string
   unavailable: (p) => `${named(p)} is no longer available. Remove it to continue.`,
   out_of_stock: (p) =>
     p.left
-      ? `Only ${p.left} left of ${named(p)}.`
+      ? `Only ${amount(p.left)} left of ${named(p)}.`
       : `${named(p)} is sold out. Remove it to continue.`,
   invalid_quantity: (p) => `Change how many you want of ${named(p)}.`,
   invalid_option: (p) => `A choice for ${named(p)} has changed. Remove it and add it again.`,

@@ -1,7 +1,16 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import type { PoolClient } from 'pg'
-import { AAL2, PNG, failure, pool, as } from './helpers'
-import { completeDelivery, isoTx, journeyToArrival, orderStatus, proofBegin } from './rider-helpers'
+import { AAL2, PNG, as, failure, pool, svc } from './helpers'
+import {
+  SIGN,
+  customerCode,
+  isoTx,
+  journeyToArrival,
+  orderStatus,
+  rider,
+  riderScans,
+  signAtDoor,
+} from './rider-helpers'
 import { SEND_BACK, paidOrder, sendBackArgs, staff } from './refund-helpers'
 import { act, countRows, paidPickup } from './notif-helpers'
 
@@ -38,6 +47,11 @@ const snapshot = async (c: PoolClient, order: string) => ({
     `select count(*) n from public.delivery_proof_sessions where order_id=$1 and used_at is not null`,
     [order],
   ),
+  codesUsed: await countRows(
+    c,
+    `select count(*) n from public.delivery_qr_codes where order_id=$1 and used_at is not null`,
+    [order],
+  ),
   notes: await countRows(
     c,
     `select count(*) n from public.notifications n join public.orders o on o.customer_id = n.user_id where o.id=$1`,
@@ -46,28 +60,27 @@ const snapshot = async (c: PoolClient, order: string) => ({
 })
 
 describe('failure injection: a database error part-way through leaves no partial state', () => {
-  it('complete_delivery: a failure when the evidence row is written rolls back the status step, the session, and the notices', async () => {
+  it('the end of a delivery: a failure when the evidence row is written rolls back the status step, the code, the session and the notices', async () => {
     await isoTx(async (c) => {
       const x = await journeyToArrival(c)
-      const { token } = await proofBegin(c, AAL2(x.cust), x.order)
+      const { token } = await customerCode(c, x.cust, x.order)
       const before = await snapshot(c, x.order)
-      expect(before.status).toBe('AWAITING_RECIPIENT_PROOF')
+      expect(before).toMatchObject({ status: 'ARRIVAL_DETECTED', evidence: 0, codesUsed: 0 })
 
       await failInsertsInto(c, 'handover_evidence')
-      const e = await as(c, AAL2(x.cust), () =>
-        failure(c, `select public.complete_delivery($1,$2,'Ada Test',$3,'drawn')`, [
-          x.order,
-          token,
-          PNG(),
-        ]),
+      const signed = await svc(c, () =>
+        failure(c, SIGN, [x.r.id, x.order, 'Ada Test', PNG(), PNG()]),
       )
-      expect(e.message).toMatch(/injected failure/)
+      const scanned = await as(c, rider(x.r.id), () =>
+        failure(c, `select public.rider_qr_scan($1,$2)`, [x.order, token]),
+      )
+      for (const e of [signed, scanned]) expect(e.message).toMatch(/injected failure/)
       expect(await snapshot(c, x.order)).toEqual(before) // nothing half-done
 
-      // and once the fault is gone the same token still completes: the failed attempt consumed nothing
+      // and once the fault is gone the same code still completes: the failed attempts consumed nothing
       await c.query(`drop trigger injected_failure on public.handover_evidence`)
-      const ok = await completeDelivery(c, AAL2(x.cust), x.order, token)
-      expect(ok).toEqual({ ok: true })
+      expect(await riderScans(c, x.r.id, x.order, token)).toEqual({ ok: true })
+      expect(await signAtDoor(c, x.r.id, x.order)).toMatchObject({ reason: 'already_completed' })
     })
   })
 

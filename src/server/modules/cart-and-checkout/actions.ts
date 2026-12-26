@@ -33,8 +33,8 @@ export type AddResult = { ok: true; count: number } | { ok: false; error: string
 const no = (error: string): AddResult => ({ ok: false, error })
 
 async function countInCart(): Promise<number> {
-  const { data } = await (await createSupabaseServerClient()).from('cart_items').select('quantity')
-  return (data ?? []).reduce((n, r) => n + Number(r.quantity), 0)
+  const { data } = await (await createSupabaseServerClient()).rpc('cart_count')
+  return Number(data ?? 0)
 }
 
 /** Puts an item in the cart and says how many pieces are in it now. Works before signing in: that cart lives in a cookie. */
@@ -83,8 +83,11 @@ export async function addToCartAction(input: {
   if (error || !priced || priced.empty) return no('That item is not available right now.')
   const problem = priced.groups[0]?.problems[0]
   if (problem) return no(describeProblem(problem))
-  await writeBag(change.lines)
-  return { ok: true, count: bagCount(change.lines) }
+  const lines = priced.groups[0]?.lines[0]?.halves
+    ? change.lines.map((l) => (l === mine ? { ...l, halves: true as const } : l))
+    : change.lines
+  await writeBag(lines)
+  return { ok: true, count: bagCount(lines) }
 }
 
 /** Changes how many of a line are wanted; 0 removes it. `line` is the cart line's id, or a visitor line's key. */

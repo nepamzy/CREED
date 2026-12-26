@@ -19,11 +19,5 @@ export default async function StaffLoginPage({
   const next = safeNextPath((await searchParams).next)
   const who = await loadPrincipal()
   if (who.authenticated && who.aal === 'aal2') redirect(next === '/' ? '/admin' : next)
-  return (
-    <>
-      <h1 className="text-2xl font-bold sm:text-3xl">Administrator sign-in</h1>
-      <p className="mb-6 mt-2 text-muted">You will be asked for your authenticator code next.</p>
-      <SignInForm next={next} staff />
-    </>
-  )
+  return <SignInForm next={next} staff />
 }

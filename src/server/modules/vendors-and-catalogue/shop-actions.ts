@@ -92,15 +92,13 @@ export async function savePlaceAction(_p: ActionState, fd: FormData): Promise<Ac
 export async function saveDeliveryAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const me = await myShop('owner')
   if ('state' in me) return me.state
-  const by = text(fd, 'deliveryBy', 10)
-  if (by !== 'creed' && by !== 'shop')
-    return failed('Choose who takes your orders to customers.', 'deliveryBy')
+  const by = 'shop'
   const money = (key: string) => {
     const typed = text(fd, key, 20)
     return typed === '' ? null : nairaToKobo(typed)
   }
-  const fee = by === 'shop' ? money('fee') : null
-  if (by === 'shop' && fee === null)
+  const fee = money('fee')
+  if (fee === null)
     return failed('Enter your delivery fee in naira. Write 0 if delivery is free.', 'fee')
   const free = money('freeOver')
   if (text(fd, 'freeOver', 20) !== '' && (free === null || free < 100_000))
@@ -215,10 +213,10 @@ export async function addStaffAction(_p: ActionState, fd: FormData): Promise<Act
   const { error } = await (
     await createSupabaseServerClient()
   ).rpc('vendor_add_staff', { p_vendor: me.shop.id, p_email: email.data })
-  if (error) return dbFailed(error, 'We could not add them. Try again.')
+  if (error) return dbFailed(error, 'We could not ask them. Try again.')
   refresh()
   // the same answer whether or not the person has an account, so this cannot be used to look people up
-  return done('If they have a Creed account, they can now work in your shop.')
+  return done('If they have a Creed account, they get a message and can say yes under Account.')
 }
 
 export async function removeStaffAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -263,6 +261,20 @@ export async function removeVendorRiderAction(_p: ActionState, fd: FormData): Pr
   if (error) return dbFailed(error, 'We could not remove them. Try again.')
   refresh()
   return done('Removed. They no longer deliver for you.')
+}
+
+/** Which rider receives the delivery money when a customer pays. */
+export async function setDeliveryRiderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const me = await myShop('owner')
+  if ('state' in me) return me.state
+  const rider = text(fd, 'riderId', 40)
+  if (rider && !uuid.safeParse(rider).success) return failed('That rider was not found.')
+  const { error } = await (
+    await createSupabaseServerClient()
+  ).rpc('vendor_set_delivery_rider', { p_vendor: me.shop.id, p_rider: rider || null })
+  if (error) return dbFailed(error, 'We could not save that. Try again.')
+  refresh()
+  return done('Saved.')
 }
 
 /** Which of the shop's riders takes an order. Nobody chosen means any of them can. */

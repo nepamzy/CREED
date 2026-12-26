@@ -15,11 +15,12 @@ alter table public.orders
 comment on column public.orders.creed_delivery_kobo is 'The part of creed_discount_kobo that paid for delivery. gift_kobo is the part that was a welcome gift.';
 alter table public.order_items add column regular_price_kobo bigint check (regular_price_kobo is null or regular_price_kobo >= base_price_kobo);
 
--- a customer or a shop reads an order's own numbers; what Creed and the rider earn from it is not shown to them
+-- a customer or a shop reads an order's own numbers; what Creed and the rider earn from it is not shown to them, and the note for the rider comes with
+-- the address (order_destination), to those who may see that
 revoke select on public.orders from anon, authenticated;
 grant select (id, order_number, customer_id, vendor_id, vendor_name, fulfilment, delivery_point_label, area_id, pickup_location_snapshot, prep_minutes_snapshot, status,
   items_total_kobo, delivery_fee_kobo, platform_fee_kobo, discount_kobo, creed_discount_kobo, creed_delivery_kobo, gift_kobo, credit_kobo, promo_code, total_kobo,
-  expires_at, payment_timing, checkout_id, rider_note, assigned_rider_id, delivery_by, distance_m, created_at, updated_at) on public.orders to authenticated;
+  expires_at, payment_timing, checkout_id, assigned_rider_id, delivery_by, distance_m, created_at, updated_at) on public.orders to authenticated;
 
 -- ------------------------------------------------------------------ opening times
 create function app_private.vendor_opens_at(p_vendor uuid, p_from timestamptz default now()) returns timestamptz language sql stable security definer set search_path to '' as $$
@@ -332,7 +333,7 @@ do $$ declare d text; begin
   d := replace(d, 'then greatest((o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo) - app_private.round_bps(o.items_total_kobo - o.discount_kobo + o.delivery_fee_kobo, v_bps), 0)',
                   'then least(coalesce(o.vendor_due_kobo, 0), o.total_kobo)');
   d := replace(d, 'v_split boolean; v_bps bigint; v_shares jsonb;', 'v_split boolean; v_shares jsonb;');
-  d := replace(d, '  v_bps := app_private.setting_int(''vendor_commission_bps'', 450);
+  d := replace(d, '  v_bps := app_private.setting_int(''vendor_commission_bps'', 500);
 ', '');
   d := replace(d, '  -- When "pay each shop through its own Paystack sub-account" is on, each order that has a shop sub-account carries the shop''s
   -- share: the product value after any discount, less Creed''s commission (the same sum the settlement uses).

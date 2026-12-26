@@ -1,7 +1,6 @@
 'use client'
 import { AreaSelect } from '@/components/domain/area-select'
 import { CategoryPicker, type ShopCategory } from '@/components/domain/category-picker'
-import { ChoiceCard, ChoiceGroup } from '@/components/ui/choice'
 import { Input, Textarea } from '@/components/ui/fields'
 import type { Area } from '@/server/modules/shop/types'
 import type { ShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
@@ -14,7 +13,6 @@ export const SHOP_FIELDS = [
   'description',
   'areaId',
   'pickup',
-  'deliveryBy',
 ]
 
 /** Everything a shop tells us about itself. The same boxes stand on the sign-up page and on the application page. */
@@ -77,30 +75,10 @@ export function ShopFields({
         hint="Street, number and something a rider can see, like a bank or a filling station."
         error={at('pickup')}
       />
-      <ChoiceGroup
-        field="deliveryBy"
-        legend="Who takes your orders to customers?"
-        error={at('deliveryBy')}
-      >
-        <div className="space-y-2.5">
-          <ChoiceCard
-            name="deliveryBy"
-            value="creed"
-            title="Creed riders"
-            defaultChecked={start?.deliveryBy === 'creed'}
-          >
-            A rider collects from your shop. The customer pays for the trip by distance.
-          </ChoiceCard>
-          <ChoiceCard
-            name="deliveryBy"
-            value="shop"
-            title="My own riders"
-            defaultChecked={start?.deliveryBy === 'shop'}
-          >
-            Your people deliver. You set the delivery fee and it is paid to you.
-          </ChoiceCard>
-        </div>
-      </ChoiceGroup>
+      <p className="rounded-2xl bg-cuke-100 px-4 py-3">
+        <strong>You deliver your own orders.</strong> Use your own rider, or take them to the
+        customer yourself. You set the delivery fee.
+      </p>
     </>
   )
 }

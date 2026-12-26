@@ -180,6 +180,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
   { prefix: '/admin/areas', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/settings', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/jobs', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  { prefix: '/admin/security', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   {
     prefix: '/admin/audit',
     requirement: { roles: ['platform_admin', 'support_agent'], aal: 'aal2' },
@@ -219,29 +220,16 @@ export function policyFor(pathname: string): RoutePolicy | null {
   return hits.reduce((a, b) => (b.prefix.length > a.prefix.length ? b : a))
 }
 
-/** Only same-site relative paths are accepted as post-login redirect targets. */
+const HERE = 'https://creed.invalid'
+/** Browsers drop tabs and line breaks inside an address and read a backslash as a slash. */
+const ODD = /[\\\u0000-\u001f\u007f]/
+/** Only pages of this site are accepted as the place to go after signing in. */
 export function safeNextPath(next: string | null | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/'
-  if (/^\/(login|signup|staff-login|auth)(\/|$)/.test(next)) return '/'
-  return next
-}
-
-export type SignUpOutcome = 'signed_in' | 'check_email' | 'weak_password' | 'exists' | 'unavailable'
-
-/**
- * What a sign-up attempt means for the person. When the project requires e-mail confirmation the provider returns no
- * session (and hides whether the address is taken), so the person is told to check their e-mail. When confirmation is
- * switched off in the provider settings it returns a session at once: the person is signed in and may confirm later
- * or never, and an address that is already taken is reported plainly because it cannot be hidden any more.
- */
-export function signUpOutcome(r: {
-  error?: { code?: string; status?: number } | null
-  hasSession: boolean
-}): SignUpOutcome {
-  const e = r.error
-  if (e?.code === 'weak_password') return 'weak_password'
-  if (e?.code === 'user_already_exists' || e?.code === 'email_exists') return 'exists'
-  if (e && (!e.status || e.status >= 500)) return 'unavailable'
-  if (e) return 'check_email'
-  return r.hasSession ? 'signed_in' : 'check_email'
+  if (!next || next.length > 2000 || !next.startsWith('/') || ODD.test(next)) return '/'
+  // read it the way a browser does: "/.//evil.test" and "/x/..//evil.test" are other sites in disguise
+  const url = new URL(next, HERE)
+  const path = url.pathname + url.search + url.hash
+  if (url.origin !== HERE || path.startsWith('//')) return '/'
+  if (/^\/(login|signup|staff-login|auth)(\/|$)/.test(url.pathname)) return '/'
+  return path
 }

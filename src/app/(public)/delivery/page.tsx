@@ -1,15 +1,13 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { HelpBody, HelpHero, HelpRows, HelpSteps, StillStuck } from '@/components/shells/help-page'
-import { DeliveryBill } from '@/components/shop/trip-bill'
 import { ButtonLink } from '@/components/ui/button'
-import { formatNaira } from '@/lib/money'
 import { facts, listAreas } from '@/server/modules/shop/queries'
 
 export const metadata: Metadata = {
   title: 'Delivery in Kaduna: prices and places',
   description:
-    'What delivery costs in Kaduna, where Creed riders go, and how your order gets from the shop to your door.',
+    'How delivery works in Kaduna: each shop brings its own orders and sets its own fee.',
   alternates: { canonical: '/delivery' },
 }
 
@@ -23,21 +21,9 @@ export default async function Delivery() {
         title="From any shop in Kaduna to your door."
         lead={
           <p>
-            You see the price before you pay. A rider collects from the shop, you follow them on the
-            map, and nothing counts as delivered until you sign.
+            Each shop delivers its own orders and sets its own fee. You see it before you pay, and
+            nothing counts as delivered until you sign or show your code.
           </p>
-        }
-        bill={
-          f &&
-          areas.length > 1 && (
-            <DeliveryBill
-              areas={areas}
-              from="city-centre"
-              to="sabon-tasha"
-              prices={f}
-              maxKm={f.delivery_max_km}
-            />
-          )
         }
       >
         <ButtonLink href="/products" variant="primary" size="lg">
@@ -61,13 +47,13 @@ export default async function Delivery() {
             },
             {
               icon: 'bike',
-              name: 'A rider brings it',
-              text: 'You see who is coming and where they are on the map, from the shop to your street.',
+              name: 'The shop brings it',
+              text: 'The shop sends its rider, or somebody from the shop comes. Keep your phone near you.',
             },
             {
               icon: 'pen',
-              name: 'You sign for it',
-              text: 'Open it, look, then sign on the rider’s phone or let the rider scan your code.',
+              name: 'You confirm it',
+              text: 'Open it, look, then sign or show your code.',
             },
           ]}
         />
@@ -78,10 +64,6 @@ export default async function Delivery() {
             {
               name: 'Collect it yourself',
               text: 'Many shops let you come for your order, and then there is no delivery to pay. When it is ready you get a code. Show it at the shop.',
-            },
-            {
-              name: 'The shop’s own rider',
-              text: 'Some shops bring their orders themselves, at their own price. You see that price on the shop’s page and at checkout.',
             },
             {
               name: 'Free delivery',
@@ -99,10 +81,10 @@ export default async function Delivery() {
             },
             {
               name: 'You are not at home',
-              text: 'The rider calls you. Somebody else can take the order: tap “Show my code” on your order page and send them a picture of it for the rider to scan.',
+              text: 'Whoever brings it calls you. Somebody else can take the order: send them your code from the order page.',
             },
             {
-              name: 'What the rider sees',
+              name: 'What the shop and rider see',
               text: 'Your name, your number and the place, and only until the delivery is over.',
             },
             {
@@ -146,13 +128,6 @@ export default async function Delivery() {
                 </div>
               ))}
             </div>
-            {f && (
-              <p className="mt-6 text-sm text-muted">
-                Creed riders: {formatNaira(f.delivery_base_kobo)} for the first {f.delivery_base_km}{' '}
-                km, then {formatNaira(f.delivery_per_km_kobo)} for each km more, rounded up to the
-                next ₦50.
-              </p>
-            )}
           </section>
         )}
         <StillStuck />

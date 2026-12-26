@@ -7,18 +7,28 @@
 
 alter table public.notifications add column by_email boolean not null default false;
 comment on column public.notifications.by_email is 'also goes out by email, unless the person switched emails off';
+-- What still has to be sent. The sender looks only at these, however many old messages there are. News about shops and prices goes last:
+-- when a shop tells thousands of followers about a deal, "your rider is at the door" must not wait behind them.
+alter table public.notifications add column waiting boolean not null default true;
+alter table public.notifications add column turn smallint generated always as (case kind when 'safety' then 0 when 'offer' then 2 else 1 end) stored;
+comment on column public.notifications.waiting is 'nobody has taken it to send it yet';
+create index notifications_waiting_idx on public.notifications (turn, created_at) where waiting;
 alter table public.notification_preferences alter column email_enabled set default true;
 
 -- ---------------------------------------------------------------------------------------------------------------------------
 -- Writing a message
 -- ---------------------------------------------------------------------------------------------------------------------------
+/* A message is better cut off than not sent. */
+create function app_private.short(p_text text, p_most integer) returns text language sql immutable set search_path to '' as $$
+  select case when char_length(p_text) > p_most then rtrim(left(p_text, p_most - 1)) || '…' else p_text end
+$$;
 drop function app_private.notify(uuid, text, text, text, text, text);
 create function app_private.notify(p_user uuid, p_kind text, p_title text, p_body text, p_link text, p_key text, p_mail boolean default null)
 returns void language plpgsql security definer set search_path to '' as $$
 begin
   begin
     insert into public.notifications (user_id, kind, title, body, link, event_key, by_email)
-      values (p_user, p_kind, p_title, p_body, p_link, p_key, coalesce(p_mail, p_kind in ('refund', 'return', 'case')))
+      values (p_user, p_kind, app_private.short(p_title, 80), app_private.short(p_body, 200), p_link, p_key, coalesce(p_mail, p_kind in ('refund', 'return', 'case', 'safety')))
       on conflict (user_id, event_key) do nothing;
   exception when others then
     -- the business event must succeed even if its message cannot be written; the failure stays visible
@@ -54,7 +64,7 @@ returns void language plpgsql security definer set search_path to '' as $$
 declare r record;
 begin
   for r in select distinct user_id from public.role_assignments where status = 'active' and role = any (p_roles) limit 500 loop
-    perform app_private.notify(r.user_id, 'admin', p_title, p_body, p_link, p_key, p_key like 'refund:%');
+    perform app_private.notify(r.user_id, case when p_key like 'guard:%' then 'safety' else 'admin' end, p_title, p_body, p_link, p_key, p_key like 'refund:%' or p_key like 'guard:%');
   end loop;
 exception when others then
   insert into public.notification_errors (event_key, error) values (left(p_key, 120), left(sqlerrm, 300));
@@ -262,16 +272,18 @@ create or replace function public.dispatch_claim(p_limit integer default 20)
 returns jsonb language plpgsql security definer set search_path to '' as $$
 declare v_limit int := least(greatest(coalesce(p_limit, 20), 1), 50); v_out jsonb;
 begin
-  with cand as (
-    select n.id, n.by_email and coalesce((select p.email_enabled from public.notification_preferences p where p.user_id = n.user_id), true) as mail
-      from public.notifications n
-     where n.created_at > now() - interval '3 days'
-       and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)
-     order by n.created_at
-     limit v_limit),
+  -- "skip locked": two senders at the same moment each get their own messages, and neither waits for the other
+  with next as materialized (
+    select n.id from public.notifications n
+     where n.waiting and n.created_at > now() - interval '3 days'
+     order by n.turn, n.created_at limit v_limit for update skip locked),
+  taken as (
+    update public.notifications n set waiting = false from next where n.id = next.id returning n.id, n.user_id, n.kind, n.by_email),
   fresh as (
     insert into public.notification_dispatch (notification_id, email_status)
-      select id, case when mail then 'pending' else 'skipped' end from cand
+      -- an email about somebody's safety cannot be switched off
+      select t.id, case when t.by_email and (t.kind = 'safety' or coalesce((select p.email_enabled from public.notification_preferences p where p.user_id = t.user_id), true)) then 'pending' else 'skipped' end
+        from taken t
       on conflict (notification_id) do nothing
       returning notification_id, attempts, email_status, push_status),
   stuck as (
@@ -290,7 +302,7 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object(
            'id', n.id, 'user_id', n.user_id, 'kind', n.kind, 'title', n.title, 'body', n.body, 'link', n.link,
            'attempts', p.attempts, 'email_status', p.email_status, 'push_status', p.push_status
-         ) order by n.created_at), '[]'::jsonb)
+         ) order by n.turn, n.created_at), '[]'::jsonb)
     into v_out
     from picked p
     join public.notifications n on n.id = p.notification_id;
@@ -324,7 +336,7 @@ drop table public.notification_deliveries, public.notification_requeues, public.
 create or replace function app_private.job_expectations()
 returns table (job text, max_age_minutes integer) language sql immutable set search_path to '' as $$
   select * from (values ('expire-orders', 1560), ('dispatch-notifications', 1560), ('settle-refunds', 1560),
-                        ('birthdays', 1560), ('cart-reminders', 1560), ('purge-location', 1560)) as v(job, max_age_minutes)
+                        ('birthdays', 1560), ('cart-reminders', 1560), ('purge-location', 1560), ('guard', 1560)) as v(job, max_age_minutes)
 $$;
 
 create or replace function app_private.job_problems()
@@ -352,8 +364,7 @@ returns jsonb language sql stable set search_path to '' as $$
              where 'failed' in (d.email_status, d.push_status) and d.claimed_at > now() - interval '7 days') f where n > 0
     union all
     select jsonb_build_object('job', 'dispatch-notifications', 'kind', 'messages_waiting', 'count', n)
-      from (select count(*) n from public.notifications m where m.created_at between now() - interval '3 days' and now() - interval '26 hours'
-               and not exists (select 1 from public.notification_dispatch d where d.notification_id = m.id)) w where n > 0
+      from (select count(*) n from public.notifications m where m.waiting and m.created_at between now() - interval '3 days' and now() - interval '26 hours') w where n > 0
     union all
     select jsonb_build_object('job', 'dispatch-notifications', 'kind', 'write_errors', 'count', n)
       from (select count(*) n from public.notification_errors where created_at > now() - interval '24 hours') d where n > 0
@@ -372,8 +383,8 @@ begin
         'last_run_ok', (select r.ok from public.job_runs r where r.job = j.job order by r.finished_at desc, r.id desc limit 1)) order by j.n), '[]'::jsonb)
       from (select e.job, row_number() over () n from app_private.job_expectations() e) j),
     'messages', jsonb_build_object(
-        'waiting', (select count(*) from public.notifications n where n.created_at > now() - interval '3 days'
-                     and not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id and d.done_at is not null)),
+        'waiting', (select count(*) from public.notifications n where n.waiting and n.created_at > now() - interval '3 days')
+                   + (select count(*) from public.notification_dispatch d where d.done_at is null and d.claimed_at > now() - interval '3 days'),
         'emailed', (select count(*) from public.notification_dispatch where email_status = 'sent' and claimed_at > now() - interval '30 days'),
         'pushed', (select count(*) from public.notification_dispatch where push_status = 'sent' and claimed_at > now() - interval '30 days'),
         'failed', (select count(*) from public.notification_dispatch where 'failed' in (email_status, push_status) and claimed_at > now() - interval '7 days')),

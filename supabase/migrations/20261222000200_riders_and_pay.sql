@@ -151,7 +151,7 @@ begin
     or (o.delivery_by = 'shop' and exists (select 1 from public.vendor_staff vs where vs.vendor_id = o.vendor_id and vs.user_id = v_actor)
         and o.status not in ('PENDING_PAYMENT', 'CANCELLED', 'COMPLETED', 'REFUNDED'));
   if not v_phone and not app_private.has_any_role(array['platform_admin', 'support_agent']::public.app_role[]) then return null; end if;
-  return jsonb_build_object('area', d.area, 'zone', d.zone, 'street', d.street, 'landmark', d.landmark, 'spot', d.spot, 'instructions', d.instructions,
+  return jsonb_build_object('area', d.area, 'zone', d.zone, 'street', d.street, 'landmark', d.landmark, 'spot', d.spot, 'instructions', d.instructions, 'note', o.rider_note,
     'receiver_name', d.receiver_name, 'receiver_phone_cipher', case when v_phone then d.receiver_phone_cipher end,
     'lat', d.lat, 'lng', d.lng, 'kind', d.kind);
 end $$;
@@ -251,8 +251,9 @@ begin
     select jsonb_build_object(
       'to_pay_kobo', (select coalesce(sum(b.balance_kobo), 0) from b where b.balance_kobo > 0), 'waiting', (select count(*) from b where b.balance_kobo > 0),
       'paid_kobo', (select coalesce(sum(b.paid_kobo), 0) from b), 'deliveries', (select coalesce(sum(b.deliveries), 0) from b),
-      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size,
+      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size, 'stopped', app_private.guard_on('payouts'),
       'rows', coalesce((select jsonb_agg(to_jsonb(s) || jsonb_build_object('bank_name', a.bank_name, 'account_cipher', a.account_cipher, 'account_last4', a.account_last4, 'account_name', a.account_name)
+                                           || app_private.pay_brakes(null, s.rider_id, s.balance_kobo, a.ready_at)
                                          order by s.balance_kobo desc, s.name, s.rider_id)
                           from shown s left join public.rider_bank_accounts a on a.rider_id = s.rider_id), '[]'::jsonb)));
 end $$;
@@ -265,6 +266,7 @@ begin
   v_bal := app_private.rider_balance(p_rider);
   if p_amount_kobo is null or p_amount_kobo <= 0 or p_amount_kobo > v_bal then raise exception 'amount_over_balance' using errcode = '22023'; end if;
   if p_rider = v_actor then raise exception 'cannot pay yourself' using errcode = '42501'; end if;
+  perform app_private.may_be_paid(null, p_rider, p_amount_kobo, v_bal);
   insert into public.rider_payments (rider_id, amount_kobo, note, paid_by) values (p_rider, p_amount_kobo, nullif(btrim(coalesce(p_note, '')), ''), v_actor) returning id into v_id;
   perform app_private.audit_write(v_actor, 'rider.paid', 'rider', p_rider::text, jsonb_build_object('payment', v_id, 'amount_kobo', p_amount_kobo));
   perform app_private.notify(p_rider, 'order', 'You have been paid', 'Creed sent you ' || app_private.naira(p_amount_kobo) || '.', '/rider/payments', 'riderpay:' || v_id::text);
@@ -279,6 +281,7 @@ begin
   if p_note is null or char_length(btrim(p_note)) not between 5 and 200 then raise exception 'a reason is required' using errcode = '22023'; end if;
   if p_rider = v_actor then raise exception 'cannot pay yourself' using errcode = '42501'; end if;
   if not exists (select 1 from public.rider_profiles where user_id = p_rider) then raise exception 'unknown rider' using errcode = 'P0002'; end if;
+  perform app_private.require_fresh_code();
   insert into public.rider_earnings (rider_id, kind, amount_kobo, note, created_by)
     values (p_rider, case when p_amount_kobo > 0 then 'bonus' else 'correction' end, p_amount_kobo, btrim(p_note), v_actor);
   perform app_private.audit_write(v_actor, 'rider.pay_adjusted', 'rider', p_rider::text, jsonb_build_object('amount_kobo', p_amount_kobo, 'note', btrim(p_note)));
@@ -347,8 +350,9 @@ begin
     select jsonb_build_object(
       'to_pay_kobo', (select coalesce(sum(b.balance_kobo), 0) from b where b.balance_kobo > 0), 'waiting', (select count(*) from b where b.balance_kobo > 0),
       'paid_kobo', (select coalesce(sum(b.paid_kobo + b.sent_kobo), 0) from b), 'kept_kobo', (select coalesce(sum(b.commission_kobo), 0) from b),
-      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size,
+      'found', (select count(*) from owed), 'more', (select count(*) from owed) > v_off + v_size, 'stopped', app_private.guard_on('payouts'),
       'rows', coalesce((select jsonb_agg(to_jsonb(s) || jsonb_build_object('bank_name', a.bank_name, 'account_cipher', a.account_cipher, 'account_last4', a.account_last4, 'account_name', a.account_name)
+                                           || app_private.pay_brakes(s.vendor_id, null, s.balance_kobo, a.ready_at)
                                          order by s.balance_kobo desc, s.name, s.vendor_id)
                           from shown s left join public.vendor_bank_accounts a on a.vendor_id = s.vendor_id), '[]'::jsonb),
       'behind', coalesce((select jsonb_agg(jsonb_build_object('vendor_id', t.vendor_id, 'name', t.name, 'balance_kobo', t.balance_kobo) order by t.balance_kobo)
@@ -364,6 +368,7 @@ begin
   v_bal := app_private.shop_balance(p_vendor);
   if p_amount_kobo is null or p_amount_kobo <= 0 or p_amount_kobo > v_bal then raise exception 'amount_over_balance' using errcode = '22023'; end if;
   if exists (select 1 from public.vendor_staff vs where vs.vendor_id = p_vendor and vs.user_id = v_actor) then raise exception 'cannot pay yourself' using errcode = '42501'; end if;
+  perform app_private.may_be_paid(p_vendor, null, p_amount_kobo, v_bal);
   insert into public.shop_payments (vendor_id, amount_kobo, note, paid_by) values (p_vendor, p_amount_kobo, nullif(btrim(coalesce(p_note, '')), ''), v_actor) returning id into v_id;
   perform app_private.audit_write(v_actor, 'vendor.paid', 'vendor', p_vendor::text, jsonb_build_object('payment', v_id, 'amount_kobo', p_amount_kobo));
   perform app_private.notify_vendor_members(p_vendor, 'You have been paid', 'Creed sent your shop ' || app_private.naira(p_amount_kobo) || '.', '/vendor/earnings', 'shoppay:' || v_id::text);

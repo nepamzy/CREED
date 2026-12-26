@@ -72,7 +72,7 @@ begin
                                   from public.order_items i join sold s on s.id = i.order_id group by i.product_id order by sum(i.line_total_kobo) desc limit 5) b), '[]'::jsonb),
       -- words at least three searches used and no shop had: an idea of what to stock
       'wanted', coalesce((select jsonb_agg(jsonb_build_object('words', w.words, 'times', w.n) order by w.n desc, w.words)
-                            from (select s.words, count(*) as n from public.search_log s where s.found = 0 and s.created_at > now() - interval '30 days' group by s.words having count(*) >= 3 order by count(*) desc, s.words limit 8) w), '[]'::jsonb)));
+                            from (select s.words, sum(s.times) as n from app_private.search_counts s where s.found = 0 and s.day > (now() at time zone 'Africa/Lagos')::date - 30 group by s.words having sum(s.times) >= 3 order by sum(s.times) desc, s.words limit 8) w), '[]'::jsonb)));
 end $$;
 
 -- The shop's orders as cards. 'open' lists every unfinished order, oldest first, so none can be lost; 'done' lists the rest, newest first.
@@ -184,7 +184,6 @@ begin
 end $$;
 
 create index if not exists orders_vendor_created_idx on public.orders (vendor_id, created_at desc);
-create index if not exists search_log_not_found_idx on public.search_log (created_at) where found = 0;
 
 grant execute on function public.shop_home(uuid) to authenticated;
 grant execute on function public.shop_orders(uuid, text, integer, text) to authenticated;

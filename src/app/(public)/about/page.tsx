@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { HelpBody, HelpHero, HelpRows } from '@/components/shells/help-page'
 import { SignedBill } from '@/components/shop/signed-bill'
 import { ButtonLink } from '@/components/ui/button'
@@ -112,7 +112,7 @@ export default async function About() {
             <ButtonLink
               href="/ride"
               size="lg"
-              className="bg-transparent inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10"
+              className="bg-transparent! inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10!"
             >
               Ride with Creed
             </ButtonLink>

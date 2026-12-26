@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { ProductImage } from '@/components/shop/photo'
 import { ButtonLink } from '@/components/ui/button'
@@ -8,9 +8,11 @@ import { Section } from '@/components/ui/section'
 import { ErrorState } from '@/components/ui/states'
 import { OpenSwitch } from '@/components/vendor/open-switch'
 import { TodayPanel } from '@/components/vendor/today-panel'
+import { amount } from '@/lib/amount'
 import { formatNaira } from '@/lib/money'
 import { opensAt, stars } from '@/lib/shop-text'
 import { lagosDay, since } from '@/lib/time'
+import { pageStamp } from '@/server/modules/engagement/queries'
 import { shopHome, type ShopHome } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 
@@ -185,7 +187,9 @@ const Things = ({
 
 export default async function ShopHomePage() {
   const vendor = await getMyVendor()
-  const h = vendor ? await shopHome(vendor.id) : null
+  const [stamp, h] = vendor
+    ? await Promise.all([pageStamp('shop', vendor.id), shopHome(vendor.id)])
+    : [null, null]
   if (!vendor || !h)
     return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
   const todo = waiting(h.todo)
@@ -193,7 +197,7 @@ export default async function ShopHomePage() {
   const live = h.shop.status === 'approved'
   return (
     <>
-      <AutoRefresh everySeconds={30} />
+      <AutoRefresh page="shop" id={vendor.id} stamp={stamp} everySeconds={30} />
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-extrabold [overflow-wrap:anywhere] sm:text-3xl">
@@ -276,7 +280,7 @@ export default async function ShopHomePage() {
             <Things
               rows={h.low.map((l) => ({
                 ...l,
-                text: l.left === 0 ? 'Sold out' : `Only ${l.left} left`,
+                text: l.left === 0 ? 'Sold out' : `Only ${amount(l.left)} left`,
               }))}
             />
           </Section>

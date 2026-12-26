@@ -20,6 +20,22 @@ describe('schema hygiene (asserted from the catalog)', () => {
       ).toBe(true)
     }
   })
+  it('no function changes or empties a whole table at once: through the API the database refuses that', async () => {
+    const r = await pool.query(`
+      select n.nspname || '.' || p.proname as fn, p.prosrc as src
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace join pg_language l on l.oid = p.prolang
+      where n.nspname in ('public','app_private','creed_door') and l.lanname in ('sql','plpgsql')`)
+    const whole: string[] = []
+    for (const { fn, src } of r.rows) {
+      const text = (src as string).replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''")
+      for (const command of text.toLowerCase().split(';'))
+        for (const m of command.matchAll(
+          /(?<!do )\b(update\s+(only\s+)?[\w.]+(\s+(as\s+)?\w+)?\s+set\b|delete\s+from\s+[\w.]+)/g,
+        ))
+          if (!/\bwhere\b/.test(command.slice(m.index))) whole.push(`${fn}: ${m[0]}`)
+    }
+    expect(whole).toEqual([])
+  })
   // The ONLY functions anonymous visitors may execute: the shop window (approved shops, active items, no personal data).
   // Adding to this list needs a conscious review; security-regression.test.ts says why each one is there.
   const ANON_ALLOWLIST = [
@@ -36,7 +52,6 @@ describe('schema hygiene (asserted from the catalog)', () => {
     'product_cards',
     'referral_check',
     'search_suggest',
-    'shop_follow_state',
     'sitemap_entries',
   ].map((name) => `public.${name}`)
   it('no function in public/app_private is executable by PUBLIC or anon, except the public read allowlist', async () => {
@@ -86,7 +101,7 @@ describe('schema hygiene (asserted from the catalog)', () => {
         exists (select 1 from pg_policy p where p.polrelid = c.oid and not p.polpermissive) as has_restrictive
       from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where c.relkind = 'r' and n.nspname = 'public' and
-        has_table_privilege('authenticated', c.oid, 'select')`)
+        has_any_column_privilege('authenticated', c.oid, 'select')`)
     expect(r.rowCount).toBeGreaterThan(5)
     for (const row of r.rows) expect(row.has_restrictive, row.relname).toBe(true)
   })

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { SignedBill } from '@/components/shop/signed-bill'
 import { Logo } from '@/components/ui/logo'
+import { BackBar } from './back-bar'
 
 /** The frame around signing in and opening an account: the form, and on wide screens the Creed promise beside it. */
 export function AuthFrame({ children }: { children: ReactNode }) {
@@ -18,6 +19,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       </aside>
       <main id="main" className="px-5 pb-16 pt-5 sm:px-10 lg:grid lg:content-center lg:py-12">
         <div className="mx-auto w-full max-w-[27rem]">
+          <BackBar className="mb-5" />
           <Logo className="mb-9 lg:hidden" />
           {children}
         </div>

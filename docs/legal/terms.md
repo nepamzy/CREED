@@ -4,11 +4,11 @@ Last updated: 23 December 2026
 Status: draft
 In short: Creed runs the marketplace, the shops sell. You see the whole price first, you sign when it arrives, and your money goes back if a shop cannot fill your order.
 
-These terms are an agreement between you and [full legal name and registration number of the company that runs Creed, and its address in Kaduna] ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
+These terms are an agreement between you and NOBS Agent [registration number, once the company is registered, and its address in Kaduna] ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
 
 ## 1. What Creed is
 
-1.1 Creed is an online marketplace for Kaduna. Independent shops sell on it. Independent riders deliver.
+1.1 Creed is an online marketplace for Kaduna. Independent shops sell on it and deliver their own orders, with their own riders or in person.
 
 1.2 When you buy, you buy from the shop named on the item. The shop is the seller. Creed runs the app, takes the payment, arranges the delivery and helps when something goes wrong.
 
@@ -42,7 +42,7 @@ These terms are an agreement between you and [full legal name and registration n
 
 ## 5. Paying
 
-5.1 You pay online through Paystack, or, where the app offers it, when the order is at your door. The limits for paying at the door are shown at checkout.
+5.1 You pay online through Paystack. Unless the order is very large, you pay when it reaches you: on a delivery, the delivery fee once the rider has your order and before they set off, and the rest when it is with you. The checkout shows when an order must be paid first.
 
 5.2 If you pay at the door, you pay in the app before the rider hands the order over. Riders do not take cash. If you often order this way and do not pay, we may switch it off for you.
 

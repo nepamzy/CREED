@@ -30,11 +30,13 @@ async function clean(c: PoolClient) {
 }
 const JOBS = [
   'expire-orders',
+  'check-payments',
   'dispatch-notifications',
   'settle-refunds',
   'birthdays',
   'cart-reminders',
   'purge-location',
+  'guard',
 ]
 const run = (c: PoolClient, job: string, ok: boolean, ageMin = 0) =>
   c.query(

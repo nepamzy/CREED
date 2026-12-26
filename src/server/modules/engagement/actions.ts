@@ -1,21 +1,22 @@
 'use server'
 
-import { refresh, revalidatePath, updateTag } from 'next/cache'
+import { refresh, revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { drainNotifications } from './dispatch'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
+import { forget, forgetNowAndThen } from '@/server/kept'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import type { AccessRequirement } from '@/server/modules/identity-and-access/policy'
-import { CATALOGUE_TAG, FACTS_TAG } from '@/server/modules/shop/queries'
+import { CATALOGUE_TAG, FACTS_TAG, PAGES_TAG } from '@/server/modules/shop/queries'
 import { SETTING_INFO, readSetting, showValue } from './settings-catalog'
 import { isAllowedPushEndpoint } from './push'
 import { notifyAdmin } from './admin-alerts'
 import { renderEmail } from './email-templates'
 import { mailConfig, sendMailDetailed } from './mail'
 import { crowdLimit, sha256Hex } from '@/server/modules/identity-and-access/security'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
+import { loadPrincipal, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import {
   dbFailed,
   done,
@@ -80,6 +81,7 @@ export async function createReviewAction(_p: ActionState, fd: FormData): Promise
     p_comment: text(fd, 'comment', 500) || null,
   })
   if (error) return dbFailed(error, 'Your review could not be saved.')
+  forgetNowAndThen(PAGES_TAG)
   revalidatePath(`/orders/${order}`)
   return done('Thank you. Your review is published and cannot be edited.')
 }
@@ -113,6 +115,7 @@ export async function moderateReportAction(_p: ActionState, fd: FormData): Promi
     p_reason: text(fd, 'reason', 500),
   })
   if (error) return dbFailed(error, 'Say why in a few more words.')
+  forget(PAGES_TAG)
   refresh()
   return done(
     text(fd, 'decision', 10) === 'hide'
@@ -132,6 +135,7 @@ export async function unhideReviewAction(_p: ActionState, fd: FormData): Promise
     p_reason: text(fd, 'reason', 500),
   })
   if (error) return dbFailed(error, 'Say why in a few more words.')
+  forget(PAGES_TAG)
   refresh()
   return done('Everybody can see the review again.')
 }
@@ -144,7 +148,7 @@ export async function sendMessageAgainAction(_p: ActionState, fd: FormData): Pro
   const sb = await createSupabaseServerClient()
   const { error } = await sb.rpc('admin_retry_message', { p_message: id })
   if (error) return dbFailed(error, 'It could not be sent again.')
-  await drainNotifications(20)
+  await drainNotifications(10)
   refresh()
   return done('We tried it again. If it is still in the list, it did not work.')
 }
@@ -171,8 +175,7 @@ export async function setSettingAction(_p: ActionState, fd: FormData): Promise<A
     return dbFailed(error, 'That is outside what is possible for this setting.')
   }
   // the shop front reads these from its memory: let it look again at once
-  updateTag(FACTS_TAG)
-  updateTag(CATALOGUE_TAG)
+  forget(FACTS_TAG, CATALOGUE_TAG, PAGES_TAG)
   refresh()
   return done(`${info.title}: ${showValue(info.kind, read.value)}`)
 }
@@ -398,9 +401,7 @@ export async function sendTestEmailAction(): Promise<ActionState> {
     return failed(
       'Email is not set up yet: BREVO_API_KEY or MAIL_FROM is missing in the hosting settings.',
     )
-  const sb = await createSupabaseServerClient()
-  const { data } = await sb.auth.getUser()
-  const to = data.user?.email
+  const to = await signedInEmail()
   if (!to) return failed('Your account has no email address.')
   const site = process.env.SITE_URL ?? 'http://localhost:3000'
   const out = await sendMailDetailed(

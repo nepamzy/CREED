@@ -1,5 +1,5 @@
 'use client'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useRef, useState, useTransition } from 'react'
 import { Icon } from '@/components/ui/icons'
 import { useToast } from '@/components/ui/toast'
@@ -49,7 +49,7 @@ export function CartRow({
         aria-hidden="true"
         className="block size-22 shrink-0 overflow-hidden rounded-2xl"
       >
-        <ProductImage id={line.product_id} photo={line.photo} sizes="88px" />
+        <ProductImage id={line.product_id} photo={line.photo} slot={line.photo_slot} sizes="88px" />
       </Link>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-3">
@@ -68,7 +68,9 @@ export function CartRow({
           <p className="mt-0.5 text-sm text-muted">{line.options.map((o) => o.name).join(', ')}</p>
         )}
         <p className="mt-0.5 text-sm text-muted">
-          {line.quantity > 1 && `${formatNaira(line.unit_price_kobo)} each. `}
+          {line.halves
+            ? `${formatNaira(line.unit_price_kobo)} ${line.unit ? `per ${line.unit}` : `for one`}. `
+            : line.quantity > 1 && `${formatNaira(line.unit_price_kobo)} each. `}
           {saved > 0 && (
             <span className="font-semibold text-leaf-600">You save {formatNaira(saved)}.</span>
           )}
@@ -82,7 +84,8 @@ export function CartRow({
           <Quantity
             value={quantity}
             min={0}
-            max={line.stock_left ?? 100}
+            max={line.stock_left === null ? 100 : line.stock_left * (line.halves ? 2 : 1)}
+            halves={line.halves}
             onChange={change}
             label={`How many: ${line.name}`}
             busy={busy}

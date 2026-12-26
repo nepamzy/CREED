@@ -1,5 +1,6 @@
 /** What a shop types about one item, checked before it reaches the database. Pure, so it can be tested. */
 import { nairaToKobo } from '@/server/modules/shared/money-input'
+import { COUNT, parseKinds, readCount, type KindRow } from './kinds'
 import { parseOptionGroups, type OptionGroupInput } from './options'
 
 export const CONDITIONS = ['new', 'used', 'refurbished'] as const
@@ -38,6 +39,11 @@ export type ItemDetails = {
   stock: number | null
   available: boolean
   groups: OptionGroupInput[]
+  kinds: KindRow[]
+  /** sold by the half: counts are in half pieces */
+  halves: boolean
+  /** the count was not touched, so what was sold while the form was open still counts */
+  keepStock: boolean
   bulk: BulkRow[]
 }
 type Refused = { ok: false; error: string; field?: string }
@@ -58,12 +64,21 @@ export function parseBulk(
   }
   if (!Array.isArray(raw)) return no('We could not read the prices for buying more.')
   const rows: BulkRow[] = []
-  for (const r of raw as { qty?: unknown; price?: unknown }[]) {
+  for (const r of raw as { qty?: unknown; price?: unknown; percent?: unknown }[]) {
     const qty = String(r.qty ?? '').trim()
-    const price = String(r.price ?? '').trim()
+    const percent = String(r.percent ?? '').trim()
+    const price = percent || String(r.price ?? '').trim()
     if (qty === '' && price === '') continue
     if (!/^\d{1,4}$/.test(qty) || Number(qty) < 2)
       return no('Buying more starts at 2 pieces. Enter how many.')
+    // with several kinds the shop gives a share: every kind goes down by it
+    if (r.percent !== undefined) {
+      if (!/^\d{1,2}$/.test(percent) || Number(percent) < 1 || Number(percent) > 90)
+        return no(`Enter how many percent off when someone buys ${qty}, from 1 to 90.`)
+      const off = Math.round((priceKobo * (100 - Number(percent))) / 100)
+      rows.push({ min_qty: Number(qty), unit_price_kobo: Math.max(1, off) })
+      continue
+    }
     const kobo = nairaToKobo(price)
     if (kobo === null || kobo < 1) return no(`Enter the price each when someone buys ${qty}.`)
     rows.push({ min_qty: Number(qty), unit_price_kobo: kobo })
@@ -91,17 +106,26 @@ export function parseItem(
   const no = (error: string, field: string): Refused => ({ ok: false, error, field })
   const name = read('name', 80).replace(/\s+/g, ' ')
   if (name.length < 2) return no('Give the item a name.', 'name')
-  const price = nairaToKobo(read('price', 20))
+  const halves = fd.get('halves') === 'on'
+  const kinds = parseKinds(read('kinds', 60_000), halves)
+  if ('error' in kinds) return no(kinds.error, 'kinds')
+  const many = kinds.rows.length > 0
+  const price = many
+    ? Math.min(...kinds.rows.map((k) => k.price_kobo))
+    : nairaToKobo(read('price', 20))
   if (price === null || price < 1) return no('Enter the price in naira, for example 1500.', 'price')
-  const stockText = read('stock', 8).replace(/[,\s]/g, '')
-  if (stockText !== '' && !/^\d{1,6}$/.test(stockText))
-    return no('Enter how many you have as a whole number, or leave it empty.', 'stock')
+  const stockText = many ? '' : read('stock', 10)
+  const stock = readCount(stockText, halves)
+  if (stock === undefined)
+    return no(`Enter how many you have ${COUNT[halves ? 1 : 0]}, or leave it empty.`, 'stock')
   const category = read('category', 40)
   if (category && !(UUID.test(category) && categories.some((c) => c.id === category)))
     return no('Choose a category from the list.', 'category')
   const condition = read('condition', 20)
   const groups = parseOptionGroups(read('options', 20_000))
   if ('error' in groups) return no(groups.error, 'options')
+  if (kinds.groups.length + groups.groups.length > 10)
+    return no('Use at most 10 choices and extras together.', 'options')
   const bulk = parseBulk(read('bulk', 2_000), price)
   if (!bulk.ok) return bulk
   return {
@@ -116,9 +140,12 @@ export function parseItem(
         : 'new',
       categoryId: category || null,
       priceKobo: price,
-      stock: stockText === '' ? null : Number(stockText),
+      stock,
       available: fd.get('available') === 'on',
-      groups: groups.groups,
+      groups: [...kinds.groups, ...groups.groups],
+      kinds: kinds.rows,
+      halves,
+      keepStock: fd.get('stockWas') !== null && read('stockWas', 10) === stockText,
       bulk: bulk.rows,
     },
   }

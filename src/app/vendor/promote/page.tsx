@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ActionButton } from '@/components/forms/action-button'
 import { photoUrl, ProductImage } from '@/components/shop/photo'
 import { Alert } from '@/components/ui/alert'
@@ -69,8 +69,9 @@ export default async function Promote({
         </Alert>
       )}
       {paid === '0' && (
-        <Alert tone="warning" title="The payment did not go through" className="mb-6">
-          Nothing was started. You can try again below.
+        <Alert tone="warning" title="We do not see your payment yet" className="mb-6">
+          If money left your account, do not pay again: it starts by itself as soon as Paystack
+          tells us. If you stopped the payment, you can try again below.
         </Alert>
       )}
       {vendor.status !== 'approved' && (

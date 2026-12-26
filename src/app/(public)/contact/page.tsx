@@ -1,13 +1,12 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { ContactForm } from '@/components/domain/contact-form'
 import { WhatsAppLink } from '@/components/domain/whatsapp'
 import { HelpBody, HelpHero } from '@/components/shells/help-page'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon } from '@/components/ui/icons'
 import { supportEmail } from '@/lib/contact'
-import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { signedInEmail } from '@/server/modules/identity-and-access/session'
+import { loadPrincipal, signedInEmail } from '@/server/modules/identity-and-access/guard'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 
 export const metadata: Metadata = {

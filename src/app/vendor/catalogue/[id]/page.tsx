@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
 import { ShareButton } from '@/components/shop/share-button'
 import { Alert } from '@/components/ui/alert'
@@ -100,6 +100,7 @@ export default async function EditItem({
                 key={deal?.ends_at ?? 'none'}
                 itemId={item.id}
                 priceKobo={item.price_kobo}
+                kinds={item.kinds.length > 0}
                 commissionBps={data.commissionBps}
                 deal={deal && { priceKobo: deal.price_kobo, ends: lagosDateTime(deal.ends_at) }}
               />
@@ -138,7 +139,7 @@ export default async function EditItem({
             confirmLabel="Remove it"
             danger
             variant="ghost"
-            className="text-danger-700"
+            className="text-danger-700!"
           />
         </aside>
       </div>

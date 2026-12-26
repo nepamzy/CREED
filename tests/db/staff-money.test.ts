@@ -22,12 +22,11 @@ import {
   accept,
   callFails,
   callJson,
-  completeDelivery,
+  signAtDoor,
   deliveryOrder,
   journeyToArrival,
   mkRider,
   orderStatus,
-  proofBegin,
   rider,
 } from './rider-helpers'
 import { letters } from '../random'
@@ -62,8 +61,7 @@ const num = async (c: PoolClient, sql: string, params: unknown[]) =>
 /** A delivery that has been signed for: the rider earned N400, the shop N1,500 less 4.5%. */
 async function delivered(c: PoolClient) {
   const x = await journeyToArrival(c)
-  const { token } = await proofBegin(c, AAL2(x.cust), x.order)
-  await completeDelivery(c, AAL2(x.cust), x.order, token)
+  await signAtDoor(c, x.r.id, x.order)
   return x
 }
 

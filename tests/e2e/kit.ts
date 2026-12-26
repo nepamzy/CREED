@@ -1,6 +1,7 @@
-import { createCipheriv, randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { createCipheriv, createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import AxeBuilder from '@axe-core/playwright'
 import {
   devices,
@@ -42,7 +43,12 @@ export async function asPerson(id: string, sql: string, args: unknown[] = []) {
   try {
     await c.query('begin')
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [
-      JSON.stringify({ sub: id, role: 'authenticated', aal: 'aal2' }),
+      JSON.stringify({
+        sub: id,
+        role: 'authenticated',
+        aal: 'aal2',
+        amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }],
+      }),
     ])
     await c.query('set local role authenticated')
     const r = await c.query(sql, args)
@@ -58,6 +64,7 @@ export async function asPerson(id: string, sql: string, args: unknown[] = []) {
 
 const api = (key: string) =>
   createClient(process.env.SUPABASE_URL!, key, {
+    global: { headers: { 'x-creed-door': process.env.SUPABASE_DOOR_KEY ?? '' } },
     auth: { persistSession: false, autoRefreshToken: false },
   })
 
@@ -214,18 +221,19 @@ export async function shop(
 }
 
 /** A rider Creed has accepted. */
-export async function rider(name = 'Musa Danjuma') {
+export async function rider(name = 'Musa Danjuma', o: { terms?: boolean } = {}) {
   const p = await person(name, { role: 'rider' })
   await q(
     `insert into public.rider_profiles (user_id, status, full_name, contact_phone, in_pool, vehicle_type, plate, area_id)
      values ($1,'approved',$2,'+2348031112233',true,'motorcycle','KAD 12 AB',$3)`,
     [p.id, name, await areaId('city-centre')],
   )
-  await q(
-    `insert into public.rider_terms_acknowledgements (user_id, version)
+  if (o.terms !== false)
+    await q(
+      `insert into public.rider_terms_acknowledgements (user_id, version)
      select $1, value #>> '{}' from public.platform_settings where key='rider_terms_current_version'`,
-    [p.id],
-  )
+      [p.id],
+    )
   return p
 }
 
@@ -272,16 +280,33 @@ export async function order(
   return { id: id as string, number: number as string }
 }
 /** Takes a paid order from the shelf to the customer's door, the way the three of them would. */
-export async function toTheDoor(o: { id: string }, s: Shop, carrier: Person) {
+export async function toTheDoor(
+  o: { id: string },
+  s: Shop,
+  carrier: Person,
+  { arrived = true, collected = false } = {},
+) {
   const as = (who: Person, call: string, ...args: unknown[]) =>
     asPerson(who.id, `select public.${call} r`, args)
   await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
   await as(carrier, 'rider_go_active()')
   const a = await as(carrier, 'rider_accept_order($1)', o.id)
-  const t = await as(carrier, 'rider_issue_handover_token($1)', a.assignment_id)
-  await as(s.owner, 'vendor_confirm_rider_pickup($1,$2)', o.id, t.token)
+  const { token } = await as(s.owner, 'vendor_issue_pickup_token($1)', o.id)
+  await as(carrier, 'rider_confirm_pickup($1)', token)
+  if (collected) return
+  // to be paid on arrival: the trip waits for the delivery fee
+  const [{ owed }] = await q(`select app_private.fee_owed($1) owed`, [o.id])
+  if (owed) {
+    const { customer_id } = await one(`select customer_id from public.orders where id=$1`, [o.id])
+    const pay = await asPerson(customer_id, `select public.payment_prepare($1) r`, [o.id])
+    await q(`select public.payment_apply_event($1,'charge.success',$2,$3,'NGN','{}'::jsonb)`, [
+      `e2e-${randomUUID()}`,
+      pay.reference,
+      pay.amount_kobo,
+    ])
+  }
   await as(carrier, 'rider_start_route($1)', a.assignment_id)
-  await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
+  if (arrived) await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
 }
 export const statusOf = async (id: string) =>
   (await one(`select status from public.orders where id=$1`, [id])).status as string
@@ -295,9 +320,30 @@ type Look = {
   start?: string
   /** the text of a QR code that the camera of this phone looks at */
   camera?: string
+  /** a phone this person has never signed in on */
+  strange?: boolean
 }
-/** A film of a QR code. Chromium plays it in place of a real camera. */
-function film(text: string, path: string) {
+/** Gives the phone its number and lets the account know it, as if the person had signed in on it before. */
+async function theirOwn(context: BrowserContext, baseURL: string, who: Person) {
+  const value = randomBytes(32).toString('base64url')
+  await context.addCookies([
+    {
+      name: '__Host-creed-device',
+      value,
+      domain: new URL(baseURL).hostname,
+      path: '/',
+      secure: true,
+      httpOnly: true,
+      sameSite: 'Lax',
+    },
+  ])
+  await q(
+    `insert into app_private.known_devices (user_id, device, name) values ($1,$2,'Chrome on Android')`,
+    [who.id, createHash('sha256').update(value).digest('hex')],
+  )
+}
+/** A film of a QR code. Chromium plays it in place of a real camera, and only when its path is plain letters. */
+function film(text: string, folder: string) {
   const { modules } = QRCode.create(text, { errorCorrectionLevel: 'M' })
   const side = 480
   const cell = Math.floor((side - 80) / modules.size)
@@ -308,7 +354,7 @@ function film(text: string, path: string) {
       if (modules.get(Math.floor(y / cell), Math.floor(x / cell)))
         light[(y + edge) * side + x + edge] = 16
   const frame = Buffer.concat([Buffer.from('FRAME\n'), light, Buffer.alloc((side * side) / 2, 128)])
-  mkdirSync(dirname(path), { recursive: true })
+  const path = join(folder, 'film.y4m')
   writeFileSync(
     path,
     Buffer.concat([
@@ -328,20 +374,23 @@ export const test = base.extend<{
   open: async ({ browser, playwright }, run, info) => {
     const contexts: BrowserContext[] = []
     const own: Browser[] = []
+    const films: string[] = []
     const pages: [string, Page][] = []
     const errors: string[] = []
     await run(async (who = null, look = {}) => {
-      if (look.camera)
+      if (look.camera) {
+        films.push(mkdtempSync(join(tmpdir(), 'creed-film-')))
         own.push(
           await playwright.chromium.launch({
             ...info.project.use.launchOptions,
             args: [
               '--use-fake-ui-for-media-stream',
               '--use-fake-device-for-media-stream',
-              `--use-file-for-fake-video-capture=${film(look.camera, info.outputPath('film.y4m'))}`,
+              `--use-file-for-fake-video-capture=${film(look.camera, films.at(-1)!)}`,
             ],
           }),
         )
+      }
       const context = await (look.camera ? own.at(-1)! : browser).newContext({
         baseURL: info.project.use.baseURL,
         ...(look.desk
@@ -368,7 +417,10 @@ export const test = base.extend<{
         if (m.type() === 'error' && !FOREIGN.test(from) && !/status of 4\d\d/.test(from))
           errors.push(`${label} on ${page.url()}: ${m.text()}`)
       })
-      if (who) await signIn(page, who)
+      if (who) {
+        if (!look.strange) await theirOwn(context, info.project.use.baseURL!, who)
+        await signIn(page, who)
+      }
       if (look.start) await page.goto(look.start)
       return page
     })
@@ -380,15 +432,21 @@ export const test = base.extend<{
       }
     await Promise.all(contexts.map((c) => c.close()))
     await Promise.all(own.map((b) => b.close()))
+    for (const f of films) rmSync(f, { recursive: true, force: true })
     expect(errors, 'errors in the browser').toEqual([])
   },
 })
 
+/** Types the two boxes of the sign-in page and sends them. */
+export async function enter(page: Page, email: string, password: string) {
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password', { exact: true }).fill(password)
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+}
+
 export async function signIn(page: Page, who: Person) {
   await page.goto('/login')
-  await page.getByLabel('Email').fill(who.email)
-  await page.getByLabel('Password').fill(PASSWORD)
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await enter(page, who.email, PASSWORD)
   await page.waitForURL((u) => !u.pathname.startsWith('/login'))
   if (who.secret) {
     await page.waitForURL(/\/mfa\/challenge/)
@@ -414,31 +472,54 @@ export async function draw(page: Page, where: Page | Locator = page) {
   await expect(kept).toHaveCount(before + 1)
 }
 
-/** The newest e-mail to this address, as text (the local mail catcher keeps everything). */
-export async function mailed(to: string) {
+type Mail = { subject: string; html: string; text: string; at: string }
+const mails = async (to: string): Promise<Mail[]> => {
   const sink = process.env.MAIL_SINK_URL ?? 'http://127.0.0.1:54326'
-  const r = await (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
-  return JSON.stringify((Array.isArray(r) ? r : r.messages).at(-1) ?? '')
+  return (await fetch(`${sink}/messages?to=${encodeURIComponent(to)}`)).json()
 }
+/** The newest e-mail to this address, as text (the local mail catcher keeps everything). */
+export const mailed = async (to: string) => JSON.stringify((await mails(to)).at(-1) ?? '')
+const codeIn = (mail: string) =>
+  /\b(\d{6,8})\b/.exec(mail.replace(/https?:[^\s"']+|#[0-9a-f]{6}|\d+px/gi, ''))?.[1] ?? ''
 /** The code in it. */
 export async function mailedCode(to: string) {
   let code = ''
   await expect(async () => {
-    const mail = await mailed(to)
-    code = /\b(\d{6,8})\b/.exec(mail.replace(/https?:[^\s"']+|#[0-9a-f]{6}|\d+px/gi, ''))?.[1] ?? ''
+    code = codeIn(await mailed(to))
     expect(code).not.toBe('')
   }).toPass({ timeout: 20_000 })
   return code
 }
+/** Waits until so many e-mails with this subject have come, and gives the newest: its text, its code, and its link to `path`. */
+export async function mailAbout(to: string, subject: RegExp, path = '/', count = 1) {
+  let mail: Mail | undefined
+  await expect(async () => {
+    const right = (await mails(to)).filter((m) => subject.test(m.subject))
+    expect(right.length, `e-mails about ${subject}`).toBeGreaterThanOrEqual(count)
+    mail = right.at(-1)
+  }).toPass({ timeout: 20_000 })
+  const { html, text } = mail!
+  const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replaceAll('&amp;', '&'))
+  return {
+    text,
+    code: codeIn(JSON.stringify({ html, text })),
+    link: links.find((l) => new URL(l).pathname.startsWith(path)) ?? '',
+  }
+}
 
 /** The part all three doors share: who you are, your birthday and a password. It ends where the code from the mail is asked. */
-export async function askAccount(page: Page, name: string, button: string) {
-  const email = `${name.split(' ')[0]!.toLowerCase()}-${tag()}${tag()}@example.test`
+export async function askAccount(
+  page: Page,
+  name: string,
+  button: string,
+  o: { email?: string; password?: string } = {},
+) {
+  const email = o.email ?? `${name.split(' ')[0]!.toLowerCase()}-${tag()}${tag()}@example.test`
   const box = (label: string) => page.getByLabel(label, { exact: true })
   await box('Your name').fill(name)
   await box('Phone number').fill(`0803 ${randomInt(100, 999)} ${randomInt(1000, 9999)}`)
   await box('Email').fill(email)
-  await page.locator('input[name=password]').fill(PASSWORD)
+  await page.locator('input[name=password]').fill(o.password ?? PASSWORD)
   await box('Day you were born').fill('14')
   await box('Month you were born').selectOption({ label: 'March' })
   await box('Year you were born').fill('1998')
@@ -451,15 +532,32 @@ export async function askAccount(page: Page, name: string, button: string) {
 /** The whole door, with the code from the mail. */
 export async function signUp(page: Page, name: string, button: string) {
   const email = await askAccount(page, name, button)
+  await confirmWith(page, await mailedCode(email))
+  return email
+}
+/** Types the code of a new account and waits until the page moves on. */
+export async function confirmWith(page: Page, code: string) {
   const from = page.url()
-  await page
-    .locator('input[name=code]')
-    .first()
-    .fill(await mailedCode(email))
+  await page.locator('input[name=code]').first().fill(code)
   const go = page.getByRole('button', { name: 'Confirm and continue' })
   if (await go.isEnabled().catch(() => false)) await go.click().catch(() => {})
   await page.waitForURL((u) => u.href !== from)
-  return email
+}
+
+/** Presses a button, says why in the window that opens, and presses the button there. */
+export async function sure(p: Page | Locator, open: string, yes: string, why?: string) {
+  await p.getByRole('button', { name: open, exact: true }).first().click()
+  const box = ('page' in p ? p.page() : p).locator('dialog[open]')
+  if (why) await box.getByRole('textbox').fill(why)
+  await box.getByRole('button', { name: yes, exact: true }).click()
+  await expect(box).toHaveCount(0)
+}
+/** Opens one line of a settings page (`<details id>`) and gives it back. */
+export async function part(p: Page, id: string) {
+  const row = p.locator(`details#${id}`)
+  await row.locator('summary').first().click()
+  await expect(row).toHaveAttribute('open')
+  return row
 }
 
 /** What the little note at the bottom of the screen says. */
@@ -467,10 +565,18 @@ export const said = (page: Page) => page.locator('div[role=status] div.on-dark p
 
 /** Readable for everybody (WCAG AA), and nothing sticks out of the side of the screen. */
 export async function looksRight(page: Page, label: string) {
+  // the lines that stay at the top and the bottom cover half of whatever lies under them just now; what counts is the page without them
+  const bar = (position: string) =>
+    page.evaluate((to) => {
+      for (const e of document.querySelectorAll<HTMLElement>('.buy-bar, header.sticky'))
+        e.style.position = to
+    }, position)
+  await bar('static')
   const found = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .exclude('.leaflet-container') // the map is somebody else's code and has a list beside it
     .analyze()
+  await bar('')
   expect
     .soft(
       found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`),

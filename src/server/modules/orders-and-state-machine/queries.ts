@@ -38,8 +38,6 @@ export type OrderRow = {
   expires_at: string | null
   payment_timing: 'now' | 'on_delivery'
   checkout_id: string | null
-  /** what the customer wants the rider to know */
-  rider_note: string | null
   /** the shop's own rider chosen for this delivery (empty: any of them may take it) */
   assigned_rider_id: string | null
   created_at: string
@@ -65,7 +63,7 @@ export type HistoryRow = {
 }
 
 const COLS =
-  'id, order_number, customer_id, vendor_id, vendor_name, fulfilment, delivery_by, delivery_point_label, area_id, distance_m, pickup_location_snapshot, prep_minutes_snapshot, status, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, discount_kobo, creed_discount_kobo, gift_kobo, credit_kobo, promo_code, total_kobo, expires_at, payment_timing, checkout_id, rider_note, assigned_rider_id, created_at'
+  'id, order_number, customer_id, vendor_id, vendor_name, fulfilment, delivery_by, delivery_point_label, area_id, distance_m, pickup_location_snapshot, prep_minutes_snapshot, status, items_total_kobo, delivery_fee_kobo, platform_fee_kobo, discount_kobo, creed_discount_kobo, gift_kobo, credit_kobo, promo_code, total_kobo, expires_at, payment_timing, checkout_id, assigned_rider_id, created_at'
 const ITEM_COLS =
   'id, order_id, product_id, product_name, quantity, regular_price_kobo, base_price_kobo, unit_price_kobo, line_total_kobo, options'
 
@@ -177,8 +175,12 @@ export type Destination = {
   landmark: string | null
   spot: string | null
   instructions: string | null
+  /** what the customer wrote for the rider */
+  note: string | null
   receiver_name: string | null
   receiver_phone: string | null
+  /** the delivery fee is not in: a shop that brings it is not told the place yet */
+  fee_due: boolean
   lat: number | null
   lng: number | null
   /** how exact the point on the map is: a pin, a known spot, or only the middle of the area */
@@ -203,6 +205,14 @@ export async function getDestination(orderId: string): Promise<Destination | nul
     receiver_phone = null
   }
   return { ...d, receiver_phone }
+}
+
+export type OrderRider = { name: string; vehicle: string | null; plate: string | null }
+
+/** Who carries the order right now: first name, vehicle and plate, for the customer only. */
+export async function getOrderRider(orderId: string) {
+  const sb = await createSupabaseServerClient()
+  return answer<OrderRider>(await sb.rpc('order_rider', { p_order: orderId }), 'order rider')
 }
 
 /** The public addresses of shops, to link to them from orders. Shops that are not open to the public are left out. */

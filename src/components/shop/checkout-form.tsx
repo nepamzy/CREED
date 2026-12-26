@@ -1,6 +1,6 @@
 'use client'
 import { inOneLine } from '@/lib/place-words'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
 import { SignaturePad } from '@/components/domain/signature-pad'
 import { Alert } from '@/components/ui/alert'
@@ -25,6 +25,7 @@ import type {
   Fulfilment,
 } from '@/server/modules/cart-and-checkout/types'
 import type { Address } from '@/server/modules/customer/addresses'
+import { pieces } from '@/lib/amount'
 import type { Area } from '@/server/modules/shop/types'
 import { AddressForm } from './address-form'
 import { Bill } from './bill'
@@ -60,7 +61,7 @@ function Choice({
   return (
     <label
       className={cn(
-        'flex min-h-16 cursor-pointer items-start gap-3 rounded-[1.1rem] px-4 py-3.5 has-focus-visible:outline has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
+        'flex min-h-16 cursor-pointer items-start gap-3 rounded-[1.1rem] px-4 py-3.5 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-600',
         on ? 'bg-brand-50 inset-ring-2 inset-ring-brand-700' : 'inset-ring-[1.5px] inset-ring-line',
         disabled && 'cursor-not-allowed opacity-60',
       )}
@@ -168,7 +169,7 @@ export function CheckoutForm({
   const wantsDelivery = Object.values(choices.fulfilment).includes('delivery')
   const needsAddress = wantsDelivery && !chosen
   const doorPossible = bill.door_enabled && bill.groups.some((g) => g.door_allowed)
-  const doorOn = choices.payAtDoor && doorPossible
+  const doorOn = choices.payAtDoor && doorPossible // no choice to make: whatever can wait, waits
   const someNow = bill.groups.some((g) => g.pay_timing === 'now')
   const blocked = bill.problems.length > 0
   const total = grandTotal(bill)
@@ -183,7 +184,7 @@ export function CheckoutForm({
         : null
 
   return (
-    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_24rem] lg:items-start">
+    <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
       <div className="space-y-7">
         {wantsDelivery && (
           <Block title="Deliver to">
@@ -297,12 +298,22 @@ export function CheckoutForm({
                       className="flex w-60 items-center gap-3 rounded-2xl bg-surface p-2"
                     >
                       <span className="block size-14 shrink-0 overflow-hidden rounded-xl">
-                        <ProductImage id={l.product_id} photo={l.photo} sizes="56px" />
+                        <ProductImage
+                          id={l.product_id}
+                          photo={l.photo}
+                          slot={l.photo_slot}
+                          sizes="56px"
+                        />
                       </span>
                       <span className="min-w-0 text-[0.95rem] leading-tight">
                         <span className="line-clamp-2 font-medium">{l.name}</span>
+                        {l.options.length > 0 && (
+                          <span className="line-clamp-1 text-sm text-muted">
+                            {l.options.map((o) => o.name).join(', ')}
+                          </span>
+                        )}
                         <span className="text-sm text-muted">
-                          {l.quantity} × {formatNaira(l.unit_price_kobo)}
+                          {pieces(l.quantity, l.halves)} × {formatNaira(l.unit_price_kobo)}
                         </span>
                       </span>
                     </li>
@@ -395,49 +406,42 @@ export function CheckoutForm({
           )}
 
           <Block title="How do you want to pay?">
-            {doorPossible ? (
-              <fieldset>
-                <legend className="sr-only">How do you want to pay?</legend>
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <Choice
-                    name="payment"
-                    value="door"
-                    on={doorOn}
-                    onPick={() => void change({ ...choices, payAtDoor: true })}
-                    title="When it arrives"
-                  >
-                    Check it, pay, then sign.
-                  </Choice>
-                  <Choice
-                    name="payment"
-                    value="now"
-                    on={!doorOn}
-                    onPick={() => void change({ ...choices, payAtDoor: false })}
-                    title="Now"
-                  >
-                    Card, bank transfer or USSD.
-                  </Choice>
+            {/* what can wait, waits: the server is told so, there is nothing to choose */}
+            {doorOn && <input type="hidden" name="payment" value="door" form="checkout" />}
+            {doorOn ? (
+              <div className="flex gap-3 rounded-[1.1rem] bg-surface px-4 py-3.5">
+                <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
+                <div>
+                  <b>Nothing to pay now.</b>
+                  {wantsDelivery ? (
+                    <p className="text-muted">
+                      You pay the delivery fee when the rider has your order, and for your things
+                      when they reach you. The rider leaves once the fee is paid. Both in the app,
+                      by card, bank transfer or USSD.
+                    </p>
+                  ) : (
+                    <p className="text-muted">
+                      You pay in the app when you collect it, by card, bank transfer or USSD.
+                    </p>
+                  )}
+                  {someNow && (
+                    <p className="mt-2 font-semibold">
+                      {bill.groups
+                        .filter((g) => g.pay_timing === 'now')
+                        .map((g) => g.vendor_name)
+                        .join(' and ')}{' '}
+                      must be paid now, because very large orders are paid first.
+                    </p>
+                  )}
                 </div>
-                {doorOn && someNow && (
-                  <p className="mt-3 text-muted">
-                    {bill.groups
-                      .filter((g) => g.pay_timing === 'now')
-                      .map((g) => g.vendor_name)
-                      .join(' and ')}{' '}
-                    must be paid now. Food is cooked after it is paid, and very large orders are
-                    paid first.
-                  </p>
-                )}
-              </fieldset>
+              </div>
             ) : (
               <p className="flex gap-3 rounded-[1.1rem] bg-surface px-4 py-3.5">
                 <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
                 <span>
                   <b>Pay now by card, bank transfer or USSD.</b>
                   <span className="block text-muted">
-                    {bill.groups.every((g) => g.is_food)
-                      ? 'Food is cooked after it is paid. If the shop cannot make it, your money goes back.'
-                      : 'If the shop cannot fill your order, your money goes back.'}
+                    If the shop cannot fill your order, your money goes back.
                   </span>
                 </span>
               </p>
@@ -445,7 +449,6 @@ export function CheckoutForm({
             {payNow && !canPayOnline && (
               <Alert tone="warning" className="mt-3" plain>
                 Online payment is not open yet.
-                {doorPossible && ' Choose to pay when it arrives.'}
               </Alert>
             )}
           </Block>

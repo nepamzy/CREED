@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
+import Link from '@/components/ui/link'
 import { AreaPicker } from '@/components/shop/area-picker'
 import { Chip, Chips, FilterButton, FilterForm, SortSelect } from '@/components/shop/filters'
 import { ProductGrid } from '@/components/shop/product-tile'
@@ -61,8 +61,7 @@ export default async function ProductsPage({ searchParams }: Props) {
           : null,
       ])
     : [null, null]
-  if (searching && page && f.page === 1)
-    noteSearch(f.q, page.close ? 0 : page.items.length, area?.id ?? null)
+  if (searching && page && f.page === 1) noteSearch(f.q, page.close ? 0 : page.items.length)
 
   const chips = categories
     .filter((c) => c.products > 0 || c.slug === f.category)
@@ -103,7 +102,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-[15rem_1fr]">
+      <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-[15rem_minmax(0,1fr)]">
         <aside aria-label="Filters" className="hidden lg:block">
           <FilterForm key={JSON.stringify(f)} f={f} />
         </aside>
@@ -179,7 +178,7 @@ export default async function ProductsPage({ searchParams }: Props) {
                   Nothing matches “{f.q}” exactly. These are close.
                 </p>
               )}
-              <ProductGrid items={page.items} saved={saved} eager={4} className="xl:grid-cols-4" />
+              <ProductGrid items={page.items} saved={saved} eager={4} className="xl:grid-cols-4!" />
               <Pager
                 basePath="/products"
                 page={f.page}

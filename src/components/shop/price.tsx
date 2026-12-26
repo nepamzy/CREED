@@ -6,12 +6,15 @@ export function Price({
   kobo,
   was,
   unit,
+  from,
   size = 'md',
   className,
 }: {
   kobo: number
   was?: number | null
   unit?: string | null
+  /** the cheapest of several kinds */
+  from?: boolean
   size?: 'sm' | 'md' | 'xl'
   className?: string
 }) {
@@ -28,6 +31,13 @@ export function Price({
               : 'text-base',
         )}
       >
+        {from && (
+          <span
+            className={cn('font-sans font-medium tracking-normal', big ? 'text-lg' : 'text-sm')}
+          >
+            from{' '}
+          </span>
+        )}
         {formatNaira(kobo)}
       </span>
       {was && was > kobo ? (

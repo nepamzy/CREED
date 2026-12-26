@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
-import Form from 'next/form'
-import Link from 'next/link'
+import Link, { Form } from '@/components/ui/link'
 import { ProductImage } from '@/components/shop/photo'
 import { Alert } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -12,6 +11,7 @@ import { Icon } from '@/components/ui/icons'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { ItemSwitch } from '@/components/vendor/item-switch'
+import { amount } from '@/lib/amount'
 import { formatNaira } from '@/lib/money'
 import { endsIn, percentOff } from '@/lib/shop-text'
 import {
@@ -35,9 +35,10 @@ function Row({ i }: { i: ShopItemRow }) {
   const deal = i.deal_kobo !== null && i.deal_ends_at !== null
   const gone = i.stock === 0
   const facts = [
+    i.kinds > 0 && `${i.kinds} kinds`,
     i.sold > 0 && `${i.sold} sold`,
     i.saved > 0 && `${i.saved} saved it`,
-    i.stock !== null && i.stock > 0 && `${i.stock} left`,
+    i.stock !== null && i.stock > 0 && `${amount(i.stock)} left`,
   ].filter(Boolean)
   return (
     <li className="relative flex items-center gap-3.5 border-line px-3.5 py-3 not-first:border-t sm:px-4">
@@ -54,6 +55,7 @@ function Row({ i }: { i: ShopItemRow }) {
           {i.name}
         </Link>
         <p className="flex flex-wrap items-baseline gap-x-2">
+          {i.from && <span className="text-sm">from</span>}
           <span className="display nums font-bold">{formatNaira(i.deal_kobo ?? i.price_kobo)}</span>
           {deal && (
             <>

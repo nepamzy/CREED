@@ -7,7 +7,9 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { ensureSubaccounts } from '@/server/modules/payments/subaccounts'
 import {
+  bankSaved,
   lookUpAccount,
+  passwordAgain,
   readBankForm,
   type BankLookup,
 } from '@/server/modules/payments/bank-account'
@@ -43,9 +45,13 @@ export async function saveVendorBankAction(_p: ActionState, fd: FormData): Promi
   if (!me || me.staff_role !== 'owner') return failed('Only the shop owner can do this.')
   if (!(await rateLimit(`vbank-save:${g.who.userId}`, 3600, 10)))
     return failed('Too many tries. Please try again later.')
+  const sb = await createSupabaseServerClient()
+  const { data: now, error: unread } = await sb.rpc('my_vendor_bank', { p_vendor: me.id })
+  if (unread) return dbFailed(unread, 'The account could not be saved. Please try again.')
+  const wrong = (now as { set?: boolean } | null)?.set && (await passwordAgain(fd, g.who.userId!))
+  if (wrong) return wrong
   const f = await readBankForm(fd)
   if (!f.ok) return f.state
-  const sb = await createSupabaseServerClient()
   const { data: saved, error } = await sb.rpc('vendor_save_bank', {
     p_vendor: me.id,
     p_bank_code: f.bank.code,
@@ -58,9 +64,9 @@ export async function saveVendorBankAction(_p: ActionState, fd: FormData): Promi
     return dbFailed(error, 'The account could not be saved. Please try again.')
   }
   // the shop now has somewhere to be paid: its splits go to the new account
-  const old = (saved ?? {}) as { old_subaccount?: string | null }
+  const old = (saved ?? {}) as { old_subaccount?: string | null; ready_at?: string | null }
   after(async () => {
-    // a changed account: the former one is removed from Paystack, then the new one is set up
+    // a changed account: the former one is removed from Paystack; the new one is set up once its waiting time is over
     if (old.old_subaccount)
       await deactivateSubaccount(old.old_subaccount).catch((e) =>
         logger.error('old sub-account not switched off', { err: String(e) }),
@@ -68,7 +74,7 @@ export async function saveVendorBankAction(_p: ActionState, fd: FormData): Promi
     await ensureSubaccounts([me.id])
   })
   revalidatePath('/vendor/earnings')
-  return done('Saved. We pay you into this account.')
+  return done(bankSaved(old.ready_at))
 }
 
 export async function unlockVendorBankAction(_p: ActionState, fd: FormData): Promise<ActionState> {

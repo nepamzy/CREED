@@ -1,19 +1,22 @@
 import 'server-only'
+import { randomBytes } from 'node:crypto'
+import { after } from 'next/server'
 import { serverEnv } from '@/lib/env'
 import { logger } from '@/lib/logger'
-import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { pourBagIntoCart } from '@/server/modules/cart-and-checkout/merge'
 import { notifyAdmin } from '@/server/modules/engagement/admin-alerts'
 import { notifyWelcome } from '@/server/modules/engagement/dispatch'
-import { confirmEmail } from '@/server/modules/engagement/email-templates'
-import { mailConfig, sendMailDetailed } from '@/server/modules/engagement/mail'
+import { alreadyHereEmail, confirmEmail } from '@/server/modules/engagement/email-templates'
+import { mailConfig, sendMail, sendMailDetailed } from '@/server/modules/engagement/mail'
 import { startRiderFromSignup } from '@/server/modules/riders/rider-from-signup'
 import { startShopFromSignup } from '@/server/modules/vendors-and-catalogue/shop-from-signup'
+import { whereFrom } from './device'
+import { accountOf, accountOpened, takeOver } from './doors'
 import { saveProfileDetails } from './identity'
 import { rememberJoiner } from './joiner'
-import { signUpOutcome } from './policy'
-import { crowdLimit, rateLimit, sha256Hex } from './security'
+import { crowdLimit, rateLimit, sha256Hex, undoCrowd } from './security'
+import { atLeast } from './slowly'
 
 export type AuthUser = {
   id: string
@@ -33,90 +36,157 @@ export type NewAccount = {
   next: string
 }
 export type Opened =
+  /** `userId` is null when the address had an account already. The person is not told so on the screen; the email tells them. */
   | { state: 'check_email'; userId: string | null }
-  | { state: 'signed_in'; user: AuthUser }
   | { state: 'refused'; error: string; field?: string }
 
-const TOO_MANY = 'Too many attempts. Please wait a few minutes and try again.'
+const TOO_MANY = 'Too many tries. Wait a few minutes, then try again.'
+const NOT_NOW = 'We could not open your account right now. Please try again.'
+/** What an earlier sign-up with the same address may have left behind. */
+const NOTHING = { intended_role: null, shop: null, rider: null, ref: null }
 
-/** Opens an account and sends the confirmation code. The caller has already checked every answer. */
+const site = () => serverEnv().SITE_URL
+const linkFor = (token: string) =>
+  `${site()}/auth/confirm?token_hash=${encodeURIComponent(token)}&type=signup`
+
+/**
+ * Opens an account and sends the confirmation code. The caller has already checked every answer.
+ *
+ * The screen says the same whether the address is new or has an account, and takes as long, so nobody finds out here who is a customer.
+ */
 export async function openAccount(a: NewAccount): Promise<Opened> {
+  const started = Date.now()
+  const mark = sha256Hex(a.email)
   if (
+    // only accounts that nobody confirmed count: a confirmed one gives its place back
     !(await crowdLimit('signup', 3600, 500)) ||
-    !(await rateLimit(`signup:email:${sha256Hex(a.email)}`, 3600, 3))
+    // one at a time, so two taps do not open the same account twice
+    !(await rateLimit(`signup:now:${mark}`, 5, 1)) ||
+    !(await rateLimit(`signup:email:${mark}`, 3600, 4)) ||
+    !(await rateLimit(`signup:day:${mark}`, 86400, 8))
   )
     return { state: 'refused', error: TOO_MANY }
+  const here = await whereFrom()
+  const was = await accountOf(a.email, here)
+  if (was === '?') return { state: 'refused', error: NOT_NOW }
+  if (was?.closed)
+    return {
+      state: 'refused',
+      error: was.crowded
+        ? 'Very many accounts are being opened from your network right now. Please try again in an hour.'
+        : 'New accounts are switched off for a short while. Please come back later today.',
+    }
 
-  const site = serverEnv().SITE_URL
-  const metadata = { adult_declared: true, ...a.metadata }
+  const join = randomBytes(18).toString('base64url')
   const mail = mailConfig()
-  const supabase = await createSupabaseServerClient()
-  let error: { code?: string; status?: number } | null = null
-  let user: AuthUser | null = null
-  let hasSession = false
-  if (mail) {
-    // Our own e-mail: the code is made here and sent through Brevo, so it does not depend on the sign-in provider's own mailer,
-    // which only sends a few messages an hour.
-    const made = await createSupabaseServiceClient().auth.admin.generateLink({
-      type: 'signup',
-      email: a.email,
-      password: a.password,
-      options: { data: metadata, redirectTo: `${site}/auth/confirm` },
-    })
-    if (made.error) error = { code: made.error.code, status: made.error.status }
-    else {
-      user = made.data.user
-      const link = `${site}/auth/confirm?token_hash=${encodeURIComponent(made.data.properties?.hashed_token ?? '')}&type=signup`
-      const out = await sendMailDetailed(
-        a.email,
-        confirmEmail(link, site, made.data.properties?.email_otp),
-        { config: mail },
-      )
-      if (out.result !== 'sent') {
-        logger.warn('confirmation e-mail not sent', { status: out.status, reason: out.reason })
-        // the last resort: the sign-in provider's own mailer
-        await supabase.auth.resend({
-          type: 'signup',
-          email: a.email,
-          options: { emailRedirectTo: `${site}/auth/confirm` },
-        })
-      }
-    }
+  let userId: string | null = null
+  if (was && !was.waiting) {
+    if (mail) after(() => sendMail(a.email, alreadyHereEmail(site()), { config: mail }))
   } else {
-    const made = await supabase.auth.signUp({
+    const made = was ? await openAgain(was.id, a, join) : await openNew(a, join)
+    if (!made.ok)
+      return made.weak
+        ? { state: 'refused', field: 'password', error: 'Choose a stronger password.' }
+        : { state: 'refused', error: NOT_NOW }
+    userId = made.id
+    if (!(await saveProfileDetails(made.id, a)))
+      logger.warn('name, birthday and phone not saved at sign-up')
+    after(async () => {
+      await accountOpened(made.id, here)
+      if (made.token) await sendCode(a.email, made.token, made.code)
+      else await askProvider(a.email)
+    })
+    notifyAdmin({ type: 'signup', email: a.email })
+  }
+  await rememberJoiner(join, a.next)
+  await atLeast(started, 900)
+  return { state: 'check_email', userId }
+}
+
+type Made = { ok: true; id: string; token?: string; code?: string } | { ok: false; weak: boolean }
+const refusedBy = (e: { code?: string } | null, what: string): Made => {
+  if (e?.code !== 'weak_password') logger.warn(what, { code: e?.code })
+  return { ok: false, weak: e?.code === 'weak_password' }
+}
+
+/** With our own mailer the code is made here, so it does not depend on the sign-in service's mailer, which only sends a few an hour. */
+async function openNew(a: NewAccount, join: string): Promise<Made> {
+  const admin = createSupabaseServiceClient().auth.admin
+  const data = { adult_declared: true, ...a.metadata }
+  if (!mailConfig()) {
+    const made = await admin.createUser({
       email: a.email,
       password: a.password,
-      options: { emailRedirectTo: `${site}/auth/confirm`, data: metadata },
+      user_metadata: data,
+      app_metadata: { join },
     })
-    error = made.error
-    user = made.data?.user ?? null
-    hasSession = Boolean(made.data?.session)
+    if (made.error || !made.data.user) return refusedBy(made.error, 'account not opened')
+    return { ok: true, id: made.data.user.id }
   }
-
-  const outcome = signUpOutcome({ error, hasSession })
-  if (outcome === 'weak_password')
-    return { state: 'refused', field: 'password', error: 'Choose a stronger password.' }
-  if (outcome === 'unavailable')
-    return {
-      state: 'refused',
-      error: 'We could not open your account right now. Please try again.',
-    }
-  if (outcome === 'exists')
-    return {
-      state: 'refused',
-      field: 'email',
-      error: 'This email already has an account. Sign in instead.',
-    }
-
-  if (!error && user) {
-    notifyAdmin({ type: 'signup', email: a.email })
-    if (!(await saveProfileDetails(user.id, a)))
-      logger.warn('name, birthday and phone not saved at sign-up')
+  const made = await admin.generateLink({
+    type: 'signup',
+    email: a.email,
+    password: a.password,
+    options: { data },
+  })
+  if (made.error || !made.data.user) return refusedBy(made.error, 'account not opened')
+  const id = made.data.user.id
+  const tied = await admin.updateUserById(id, { app_metadata: { join } })
+  if (tied.error) return refusedBy(tied.error, 'account not tied to its sign-up')
+  return {
+    ok: true,
+    id,
+    token: made.data.properties?.hashed_token,
+    code: made.data.properties?.email_otp,
   }
-  await rememberJoiner(a.email, a.next)
-  // Outside our own mailer a taken address answers like a new one, so nobody can find out who has an account.
-  if (outcome === 'signed_in' && user) return { state: 'signed_in', user }
-  return { state: 'check_email', userId: error ? null : (user?.id ?? null) }
+}
+
+/**
+ * An address that an earlier sign-up left unconfirmed. Whoever that was, the new sign-up counts: its password replaces the old one before a
+ * new code goes out, and whatever the first one had tied to the account is taken off.
+ */
+async function openAgain(id: string, a: NewAccount, join: string): Promise<Made> {
+  const admin = createSupabaseServiceClient().auth.admin
+  if (!(await takeOver(id))) return { ok: false, weak: false }
+  const changed = await admin.updateUserById(id, {
+    password: a.password,
+    user_metadata: { ...NOTHING, adult_declared: true, ...a.metadata },
+    app_metadata: { join },
+  })
+  if (changed.error) return refusedBy(changed.error, 'waiting account not taken over')
+  return { ok: true, id, ...(await freshLink(a.email)) }
+}
+
+/** A new link and code for an address that waits. The password it was opened with stays as it is. */
+async function freshLink(email: string): Promise<{ token?: string; code?: string }> {
+  if (!mailConfig()) return {}
+  const made = await createSupabaseServiceClient().auth.admin.generateLink({
+    type: 'signup',
+    email,
+    // only used if the account vanished a moment ago, and then nobody knows it
+    password: `${randomBytes(24).toString('base64url')}7a`,
+    options: { data: { adult_declared: true } },
+  })
+  return { token: made.data?.properties?.hashed_token, code: made.data?.properties?.email_otp }
+}
+
+async function sendCode(email: string, token: string, code?: string) {
+  const mail = mailConfig()
+  const out = mail
+    ? await sendMailDetailed(email, confirmEmail(linkFor(token), site(), code), { config: mail })
+    : null
+  if (out?.result === 'sent') return
+  if (out) logger.warn('confirmation email not sent', { status: out.status, reason: out.reason })
+  await askProvider(email)
+}
+
+/** The last resort: the sign-in service's own mailer. On its free plan that email has a link of theirs in it, which ends at our sign-in. */
+async function askProvider(email: string) {
+  await createSupabaseServiceClient().auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: `${site()}/login?confirmed=1` },
+  })
 }
 
 /**
@@ -125,6 +195,7 @@ export async function openAccount(a: NewAccount): Promise<Opened> {
  */
 export async function settleNewAccount(user: AuthUser): Promise<string | null> {
   if (user.email) notifyWelcome(user.email)
+  after(() => undoCrowd('signup'))
   const shop = await startShopFromSignup(user)
   if (shop === 'created') return '/shop-applied'
   if (shop === 'failed') return '/apply'
@@ -135,38 +206,23 @@ export async function settleNewAccount(user: AuthUser): Promise<string | null> {
   return null
 }
 
-/** A fresh code for an address that never confirmed. At most one every few minutes for each address. */
+/**
+ * A fresh code for an address that never confirmed. At most one every few minutes and six a day for each address. An address that has no
+ * account, or an open one, gets nothing; the answer does not say so.
+ */
 export async function sendCodeAgain(email: string): Promise<'done' | 'wait'> {
-  try {
-    if (!(await rateLimit(`confirm-resend:${sha256Hex(email)}`, 180, 1))) return 'wait'
-    const site = serverEnv().SITE_URL
-    const mail = mailConfig()
-    if (mail) {
-      const made = await createSupabaseServiceClient().auth.admin.generateLink({
-        type: 'magiclink',
-        email,
-      })
-      const hashed = made.data?.properties?.hashed_token
-      if (!made.error && hashed) {
-        const link = `${site}/auth/confirm?token_hash=${encodeURIComponent(hashed)}&type=magiclink`
-        const out = await sendMailDetailed(
-          email,
-          confirmEmail(link, site, made.data?.properties?.email_otp),
-          { config: mail },
-        )
-        if (out.result === 'sent') return 'done'
-        logger.warn('confirmation e-mail not sent', { status: out.status, reason: out.reason })
-      }
-    }
-    await (
-      await createSupabaseServerClient()
-    ).auth.resend({
-      type: 'signup',
-      email,
-      options: { emailRedirectTo: `${site}/auth/confirm` },
-    })
-  } catch {
-    /* best effort: the answer is the same either way */
-  }
+  const mark = sha256Hex(email)
+  if (
+    !(await rateLimit(`confirm-resend:${mark}`, 180, 1)) ||
+    !(await rateLimit(`confirm-resend-day:${mark}`, 86400, 6))
+  )
+    return 'wait'
+  after(async () => {
+    const was = await accountOf(email)
+    if (was === '?' || !was?.waiting) return
+    const link = await freshLink(email)
+    if (link.token) await sendCode(email, link.token, link.code)
+    else await askProvider(email)
+  })
   return 'done'
 }

@@ -18,6 +18,7 @@ import {
   accept,
   callFails,
   callJson,
+  collect,
   deliveryOrder,
   mkRider,
   mkShop,
@@ -63,13 +64,7 @@ async function scenario(
   const a = await accept(c, r.id, x.order)
   const st = o.state ?? 'en_route'
   if (st !== 'assigned') {
-    const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-      a.assignment_id,
-    ])) as { token: string }
-    await callJson(c, AAL2(x.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-      x.order,
-      t.token,
-    ])
+    await collect(c, x.owner, r.id, x.order)
   }
   if (st === 'en_route')
     await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
@@ -274,13 +269,7 @@ describe('server-side arrival (geofence + freshness + accuracy + en-route only)'
       for (const step of ['accept', 'start_preparing', 'mark_ready'])
         await vendorAct(c, AAL2(shop.owner), order, step)
       const a = await accept(c, r.id, order)
-      const t = (await callJson(c, rider(r.id), `select public.rider_issue_handover_token($1) r`, [
-        a.assignment_id,
-      ])) as { token: string }
-      await callJson(c, AAL2(shop.owner), `select public.vendor_confirm_rider_pickup($1,$2) r`, [
-        order,
-        t.token,
-      ])
+      await collect(c, shop.owner, r.id, order)
       await callJson(c, rider(r.id), `select public.rider_start_route($1) r`, [a.assignment_id])
       expect((await post(c, r.id, { lat: centre.lat, lng: centre.lng })).arrivals_detected).toBe(0)
       expect(await orderStatus(c, order)).toBe('EN_ROUTE')
@@ -383,42 +372,19 @@ describe('privacy of live location', () => {
     })
   })
 
-  it('staff need an operational purpose, every view is audited, and vendors/finance cannot use the staff path', async () => {
+  it('nobody but the customer follows the rider: not the shop, not the rider, nobody of the team', async () => {
     await isoTx(async (c) => {
       const s = await scenario(c)
       await post(c, s.r.id, OUTSIDE)
-      const ops = await createUser(c, 'ops')
-      await giveRole(c, ops, 'support_agent')
-      const fin = await createUser(c, 'fin')
-      await giveRole(c, fin, 'finance_admin')
-      expect(
-        (
-          await callFails(c, AAL2(ops), `select public.staff_get_order_tracking($1,'short')`, [
-            s.order,
-          ])
-        ).message,
-      ).toMatch(/purpose_required/)
-      const before = await cnt(c, `audit_events where action='tracking.staff_viewed'`)
-      const t = await callJson(
-        c,
-        AAL2(ops),
-        `select public.staff_get_order_tracking($1,'customer reports rider is lost') r`,
-        [s.order],
-      )
-      expect(t.tracking).toBe(true)
-      expect(await cnt(c, `audit_events where action='tracking.staff_viewed'`)).toBe(before + 1)
-      for (const who of [AAL2(fin), AAL2(s.owner), AAL2(s.cust), rider(s.r.id), AAL1(ops)]) {
-        expect(
-          (
-            await callFails(
-              c,
-              who,
-              `select public.staff_get_order_tracking($1,'a long enough purpose')`,
-              [s.order],
-            )
-          ).code,
-        ).toBe(PRIV_DENIED)
+      const see = `select public.get_order_tracking($1) r`
+      expect((await callJson(c, AAL2(s.cust), see, [s.order])).tracking).toBe(true)
+      const others = [s.owner, s.r.id, await createUser(c, 'stranger')]
+      for (const role of ['support_agent', 'finance_admin', 'platform_admin']) {
+        others.push(await createUser(c, role))
+        await giveRole(c, others.at(-1)!, role)
       }
+      for (const id of others)
+        expect((await callFails(c, AAL2(id), see, [s.order])).code).toBe(PRIV_DENIED)
     })
   })
 })

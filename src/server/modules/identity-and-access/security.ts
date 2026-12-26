@@ -1,6 +1,7 @@
 import 'server-only'
 import { createHash } from 'node:crypto'
 import { headers } from 'next/headers'
+import { placeOf } from '@/lib/place'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
 import { logger } from '@/lib/logger'
 
@@ -10,12 +11,9 @@ export const sha256Hex = (s: string) => createHash('sha256').update(s).digest('h
  * The address a visitor comes from. Behind a trusted proxy this is the first X-Forwarded-For hop. Without one the client writes this
  * header itself, so an address never protects an account alone.
  */
-async function clientIp(): Promise<string> {
+export async function clientPlace(): Promise<string> {
   const h = await headers()
-  return (h.get('x-forwarded-for')?.split(',')[0]?.trim() || h.get('x-real-ip') || 'unknown').slice(
-    0,
-    64,
-  )
+  return placeOf(h.get('x-forwarded-for')?.split(',')[0] || h.get('x-real-ip') || 'unknown')
 }
 
 /** Returns true when the action is ALLOWED, and counts it. A refused try does not count. Fails closed if the limiter is unavailable. */
@@ -34,7 +32,7 @@ export async function rateLimit(key: string, windowSeconds: number, max: number)
   }
 }
 
-const crowdKey = async (what: string) => `${what}:ip:${await clientIp()}`
+const crowdKey = async (what: string) => `${what}:ip:${await clientPlace()}`
 
 /**
  * A limit for one internet address. MTN and Airtel put thousands of phones behind one address, so it leaves room for a crowd and only
@@ -43,12 +41,9 @@ const crowdKey = async (what: string) => `${what}:ip:${await clientIp()}`
 export const crowdLimit = async (what: string, windowSeconds: number, max: number) =>
   rateLimit(await crowdKey(what), windowSeconds, max)
 
-/** Takes one try back, for the address and for one key of its own: signing in with the right password is no try at guessing it. */
-export async function undoTry(what: string, key: string) {
-  const sb = createSupabaseServiceClient()
-  await Promise.all(
-    [await crowdKey(what), key].map((p_key) => sb.rpc('rate_limit_undo', { p_key })),
-  )
+/** Takes one count of a crowd back: an account whose email is confirmed was no false one. */
+export async function undoCrowd(what: string) {
+  await createSupabaseServiceClient().rpc('rate_limit_undo', { p_key: await crowdKey(what) })
 }
 
 /** Append a security event to the audit trail. Never throws. Never include secrets or raw emails. */

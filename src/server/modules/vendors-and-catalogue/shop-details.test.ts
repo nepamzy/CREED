@@ -17,7 +17,6 @@ const form = (over: Record<string, string | string[] | undefined> = {}) => {
     description: 'Hot tuwo and miyan kuka every day.',
     areaId: 'a-barnawa',
     pickup: 'Shop 4, Barnawa shopping complex',
-    deliveryBy: 'creed',
     ...over,
   }
   for (const [k, v] of Object.entries(all))
@@ -38,7 +37,7 @@ describe('what a shop says about itself', () => {
         description: 'Hot tuwo and miyan kuka every day.',
         pickup: 'Shop 4, Barnawa shopping complex',
         areaId: 'a-barnawa',
-        deliveryBy: 'creed',
+        deliveryBy: 'shop',
         main: 'c-phones',
         extras: ['c-food'],
         other: null,
@@ -57,6 +56,5 @@ describe('what a shop says about itself', () => {
     expect(wrongField({ description: 'Food' })).toBe('description')
     expect(wrongField({ areaId: 'a-lagos' })).toBe('areaId')
     expect(wrongField({ pickup: '' })).toBe('pickup')
-    expect(wrongField({ deliveryBy: 'drone' })).toBe('deliveryBy')
   })
 })

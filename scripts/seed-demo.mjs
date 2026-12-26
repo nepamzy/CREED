@@ -16,6 +16,7 @@ if (!local.test(url) || !local.test(dbUrl)) {
   process.exit(1)
 }
 const admin = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  global: { headers: { 'x-creed-door': process.env.SUPABASE_DOOR_KEY ?? '' } },
   auth: { persistSession: false, autoRefreshToken: false },
 })
 const db = new pg.Client({ connectionString: dbUrl })
@@ -238,6 +239,14 @@ async function finishedOrder(who, vendor, shopName, lines, daysAgo, place) {
      select id, vendor_id, items_total_kobo, 500, commission_kobo, delivery_fee_kobo, vendor_due_kobo, created_at from public.orders where id = $1`,
     [order.id],
   )
+  // the payment, or the guard says rightly that an order went on without money
+  await q(
+    `with paid as (insert into public.payment_transactions (order_id, reference, amount_kobo, status, succeeded_at, created_at)
+       select id, 'DEMO-' || id, total_kobo, 'succeeded', created_at, created_at from public.orders where id = $1 returning id, order_id, amount_kobo, created_at)
+     insert into public.ledger_entries (order_id, transaction_id, entry_type, amount_kobo, created_at)
+       select order_id, id, 'payment_received', amount_kobo, created_at from paid`,
+    [order.id],
+  )
   return order.id
 }
 for (let day = 59; day >= 0; day--) {
@@ -334,7 +343,12 @@ async function as(id, sql, args = []) {
   await q('begin')
   try {
     await q(`select set_config('request.jwt.claims', $1, true)`, [
-      JSON.stringify({ sub: id, role: 'authenticated', aal: 'aal2' }),
+      JSON.stringify({
+        sub: id,
+        role: 'authenticated',
+        aal: 'aal2',
+        amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }],
+      }),
     ])
     await q(`set local role authenticated`)
     const row = await one(sql, args)
@@ -432,6 +446,13 @@ const scribble = await sharp(
   .png()
   .toBuffer()
 await q(`select public.vendor_rider_pickup_signed($1, $2, $3)`, [riding.owner, riding.id, scribble])
+// the trip starts only after the delivery fee, so this customer has paid it
+const fee = (await as(buyers[8], `select public.payment_prepare($1) as t`, [riding.id])).t
+await q(`select public.payment_apply_event($1, 'charge.success', $2, $3, 'NGN', '{}')`, [
+  `demo-${randomUUID()}`,
+  fee.reference,
+  fee.amount_kobo,
+])
 await as(
   people.rider,
   `select public.rider_start_route((select id from public.delivery_assignments where order_id = $1))`,

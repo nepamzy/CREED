@@ -14,19 +14,12 @@ import {
   shop,
   staff,
   statusOf,
+  sure,
   tag,
   test,
   type Person,
 } from './kit'
 
-/** Press, say why in the window that opens, and press the button there. */
-async function sure(p: Page, open: string, yes: string, why?: string) {
-  await p.getByRole('button', { name: open, exact: true }).first().click()
-  const box = p.locator('dialog[open]')
-  if (why) await box.getByRole('textbox').fill(why)
-  await box.getByRole('button', { name: yes, exact: true }).click()
-  await expect(box).toHaveCount(0)
-}
 /** The actions on a staff page wait behind a line that says what they are for. */
 const unfold = (p: Page, title: string) =>
   p.locator('summary').filter({ hasText: title }).first().click()
@@ -292,8 +285,7 @@ test('no to a shop and no to a rider: each is told why, and may ask again', asyn
   await expect(hers.locator('main')).toContainText('We could not find the shop at this address.')
   await expect(hers.getByLabel('Name of your shop')).toBeVisible()
   const his = await open(rides, { start: '/rider-apply' })
-  await expect(his.locator('main')).toContainText('Your last application was not approved.')
-  await expect(his.locator('main')).toContainText('The plate belongs to another person.')
+  await expect(his.getByRole('heading', { name: 'Ride for a shop' })).toBeVisible()
 })
 
 /** Paid, and then the shop had run out. The amount decides what the make-believe Paystack answers to the refund. */

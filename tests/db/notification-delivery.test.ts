@@ -22,11 +22,7 @@ afterEach(async () => {
 
 async function seed(n: number) {
   // park everything that already exists so only this test's notifications are in play
-  await pool.query(
-    `insert into public.notification_dispatch (notification_id, email_status, push_status, done_at)
-       select id, 'skipped', 'skipped', now() from public.notifications n
-        where not exists (select 1 from public.notification_dispatch d where d.notification_id = n.id)`,
-  )
+  await pool.query(`update public.notifications set waiting = false where waiting`)
   const c = await pool.connect()
   try {
     await c.query('begin')

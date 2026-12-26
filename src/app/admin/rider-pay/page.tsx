@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { CorrectPayForm } from '@/components/admin/pay-forms'
-import { PaidBefore, PayList, type PayRow } from '@/components/admin/pay-list'
+import { PaidBefore, PayList, PayoutsStopped, type PayRow } from '@/components/admin/pay-list'
 import { PageHeader } from '@/components/ui/card'
 import { Figures } from '@/components/ui/figures'
 import { Icon } from '@/components/ui/icons'
@@ -32,6 +32,9 @@ export default async function RiderPayPage({
     balance_kobo: r.balance_kobo,
     facts: `${r.deliveries} ${r.deliveries === 1 ? 'delivery' : 'deliveries'}`,
     last_paid_at: r.last_paid_at,
+    readyAt: r.ready_at,
+    held_kobo: r.held_kobo ?? 0,
+    held_why: r.held_why,
     bank: r.bank_name
       ? {
           name: r.bank_name,
@@ -44,6 +47,7 @@ export default async function RiderPayPage({
   return (
     <>
       <PageHeader title="Pay riders" subtitle="What riders earned with deliveries for Creed." />
+      {data.stopped && <PayoutsStopped />}
       <Figures
         items={[
           {
@@ -71,6 +75,7 @@ export default async function RiderPayPage({
           <PayList
             rows={rows}
             kind="rider"
+            stopped={data.stopped}
             extra={(r) => (
               <details className="group border-t border-line">
                 <summary className="flex min-h-13 cursor-pointer list-none items-center justify-between px-4 font-semibold hover:bg-surface sm:px-5 [&::-webkit-details-marker]:hidden">

@@ -25,7 +25,7 @@ export function Hero() {
             <ButtonLink
               href="/sell"
               size="lg"
-              className="bg-transparent inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10"
+              className="bg-transparent! inset-ring-[1.5px] inset-ring-white/60 hover:bg-white/10!"
             >
               Sell on Creed
             </ButtonLink>

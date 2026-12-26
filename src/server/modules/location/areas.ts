@@ -1,7 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
-import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/server'
+import { SESSION_COOKIE_OPTIONS } from '@/lib/supabase/shared'
 import { listAreas } from '@/server/modules/shop/queries'
 import type { Area } from '@/server/modules/shop/types'
 
