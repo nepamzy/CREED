@@ -80,6 +80,13 @@ export function ShopFields({
         error={at('pickup')}
       />
       <PremisesFields state={state} start={start?.premises} />
+      <p className="rounded-2xl bg-warning-50 px-4 py-3 text-warning-700">
+        <strong>
+          Payments reach your bank account the next working day. Nothing comes in on weekends.
+        </strong>{' '}
+        This is to make sure the customer gets what they ordered. It is a safe policy that protects
+        both the seller and the buyer.
+      </p>
       <p className="rounded-2xl bg-cuke-100 px-4 py-3">
         <strong>You deliver your own orders.</strong> Use your own rider, or take them to the
         customer yourself. You set the delivery fee.
