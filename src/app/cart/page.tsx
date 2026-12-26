@@ -7,6 +7,7 @@ import { SectionHead } from '@/components/shop/section-head'
 import { ShopInitial } from '@/components/shop/shop-tile'
 import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import { Icon } from '@/components/ui/icons'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { lineKey } from '@/lib/bag'
@@ -14,9 +15,12 @@ import { describeProblem, type CheckoutProblem } from '@/lib/db-errors'
 import { formatNaira } from '@/lib/money'
 import { opensAt } from '@/lib/shop-text'
 import { readBag } from '@/server/modules/cart-and-checkout/bag-cookie'
+import { cancelOrderAction } from '@/server/modules/cart-and-checkout/actions'
 import { cartOwner, getCart } from '@/server/modules/cart-and-checkout/queries'
 import type { CartGroup, CartLine } from '@/server/modules/cart-and-checkout/types'
+import { loadSession } from '@/server/modules/identity-and-access/session'
 import { currentArea } from '@/server/modules/location/areas'
+import { listOrders } from '@/server/modules/orders-and-state-machine/queries'
 import { homeFeed, savedIds } from '@/server/modules/shop/queries'
 
 export const metadata: Metadata = { title: 'Your cart', robots: { index: false } }
@@ -80,6 +84,36 @@ export default async function CartPage({
         What you chose is safe. Check your connection and try again.
       </ErrorState>
     )
+  const me = await loadSession()
+  const waiting =
+    owner === 'customer' && me
+      ? await listOrders({ customerId: me.userId, statuses: ['PENDING_PAYMENT'], limit: 3 })
+      : []
+  const unpaid = waiting.length > 0 && (
+    <section aria-label="Waiting for payment" className="mb-6 rounded-[1.5rem] bg-warning-50 p-5">
+      <h2 className="font-sans text-lg font-bold tracking-normal">Waiting for your payment</h2>
+      <p className="text-muted">Not paid in time, or put back: the things return to your cart.</p>
+      <ul className="mt-3 space-y-3">
+        {waiting.map((o) => (
+          <li key={o.id} className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 flex-1 font-semibold">
+              {o.vendor_name}, {formatNaira(o.total_kobo)}
+            </span>
+            <ButtonLink href={`/orders/${o.id}`}>Pay now</ButtonLink>
+            <ConfirmAction
+              action={cancelOrderAction}
+              fields={{ orderId: o.id }}
+              label="Put back in cart"
+              title="Put these back in your cart?"
+              description="The unpaid order is cancelled. If you have already sent money for it, do not do this."
+              confirmLabel="Put back"
+              variant="ghost"
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
   const lost = /^\d{1,2}$/.test(gone ?? '') ? Number(gone) : 0
   const note = lost > 0 && (
     <Alert tone="info" className="mb-5" plain>
@@ -95,6 +129,7 @@ export default async function CartPage({
       <>
         <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
         {note}
+        {unpaid}
         <EmptyState
           title="Nothing in here yet"
           icon="bag"
@@ -124,6 +159,7 @@ export default async function CartPage({
     <>
       <h1 className="mb-5 text-2xl font-bold sm:text-3xl">Your cart</h1>
       {note}
+      {unpaid}
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="space-y-6">
           {cart.groups.map((g) => (

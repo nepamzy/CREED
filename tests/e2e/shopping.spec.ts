@@ -137,6 +137,9 @@ test('collecting it yourself: the shop types the code on the customer’s phone 
   await expect.poll(() => statusOf(o.id)).toBe('PICKUP_AWAITING_HANDOVER')
 
   await p.reload()
+  // the shop on a map, and directions to it
+  await expect(p.getByRole('region', { name: /^Map showing/ })).toBeAttached()
+  await expect(p.getByRole('link', { name: 'Show me the way' })).toBeVisible()
   const code = (await p.getByLabel(/^Pickup code/).innerText()).replace(/\s/g, '')
   await seller.goto('/vendor/handover')
   const hand = seller.locator(`#order-${o.id}`)
@@ -188,4 +191,20 @@ test('at the checkout on a computer the bill stays on the screen, however many i
   const box = (await bill.boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(1250)
   await p.screenshot({ path: test.info().outputPath('checkout-desk.png') })
+})
+
+test('a payment that was not finished leaves the things where they can be had again', async ({
+  open,
+}) => {
+  const s = await shop()
+  const buyer = await person('Binta Lawal')
+  const o = await order(buyer, s, { how: 'pickup', unpaid: true })
+  const p = await open(buyer, { start: '/cart' })
+  const waiting = p.getByRole('region', { name: 'Waiting for payment' })
+  await expect(waiting.getByRole('link', { name: 'Pay now' })).toBeVisible()
+  await waiting.getByRole('button', { name: 'Put back in cart' }).click()
+  await p.getByRole('dialog').getByRole('button', { name: 'Put back' }).click()
+  await expect.poll(() => statusOf(o.id)).toBe('CANCELLED')
+  await expect(waiting).toHaveCount(0)
+  await expect(p.locator('main')).toContainText(s.items[0]!.name)
 })

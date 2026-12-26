@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { rateLimit } from '@/server/modules/identity-and-access/security'
 import { loadSession } from '@/server/modules/identity-and-access/session'
 import type { LatLng } from '@/server/modules/location/geo'
+import { atHeader } from '@/server/modules/location/at-header'
 import { wayFor } from '@/server/modules/location/ways'
 
 export const dynamic = 'force-dynamic'
@@ -26,11 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (error) return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStore })
   const m = data as { active: boolean; shop?: LatLng; destination?: LatLng }
   const asked = new URL(req.url).searchParams
-  // sent in a header, so that where somebody is never lands in a list of addresses that were opened
-  const at = z
-    .tuple([z.coerce.number().min(-90).max(90), z.coerce.number().min(-180).max(180)])
-    .safeParse(req.headers.get('x-at')?.split(','))
-  const from = at.success ? { lat: at.data[0], lng: at.data[1] } : m.shop
+  const from = atHeader(req) ?? m.shop
   const way =
     m.active && from && m.destination
       ? await wayFor({ order: id }, 'to_customer', from, m.destination, asked.get('way'))

@@ -1038,3 +1038,29 @@ describe('configuration', () => {
     })
   })
 })
+
+describe('an order that is never paid', () => {
+  it('gives its things back to the cart, and a paid one does not', async () => {
+    await withTx(async (c) => {
+      const { p, cust } = await shop(c)
+      const inCart = async () =>
+        (
+          await c.query(
+            `select coalesce(sum(ci.quantity),0)::int n from public.cart_items ci join public.carts k on k.id=ci.cart_id where k.user_id=$1`,
+            [cust],
+          )
+        ).rows[0].n as number
+      await addToCart(c, AAL2(cust), p, 2)
+      const first = await createOrderAs(c, AAL2(cust), 'pickup')
+      expect(await inCart()).toBe(0)
+      await as(c, AAL2(cust), () => c.query(`select public.cancel_unpaid_order($1)`, [first]))
+      expect(await inCart()).toBe(2)
+
+      const second = await createOrderAs(c, AAL2(cust), 'pickup')
+      await c.query(`update public.orders set status='PAID' where id=$1`, [second])
+      expect(await inCart()).toBe(0)
+      const held = await c.query(`select 1 from app_private.cart_held`)
+      expect(held.rowCount).toBe(0)
+    })
+  })
+})

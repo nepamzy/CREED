@@ -517,6 +517,12 @@ export function CheckoutForm({
                 <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
                 <span>
                   <b>Pay now by card, bank transfer or USSD.</b>
+                  {bill.door_enabled &&
+                    bill.groups.some((g) => g.total_kobo > bill.door_max_kobo) && (
+                      <span className="block font-semibold">
+                        Orders above {formatNaira(bill.door_max_kobo)} cannot be paid on delivery.
+                      </span>
+                    )}
                   <span className="block text-muted">
                     If the shop cannot fill your order, your money goes back.
                   </span>

@@ -1,8 +1,8 @@
 'use client'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { usePoll } from '@/lib/pulse'
 import { LiveMap, type MapPin } from './live-map'
-import { TripAhead, useTrip } from './trip-ahead'
+import { TripAhead, hereHeader, useHere, useTrip } from './trip-ahead'
 
 type Point = { lat: number; lng: number }
 type DropMap =
@@ -16,31 +16,11 @@ type DropMap =
 /** For a shop that brings an order itself: the address on a map, and the fastest road there from where this phone is. */
 export function ShopDropMap({ orderId, mapKey }: { orderId: string; mapKey?: string | null }) {
   const [m, setM] = useState<DropMap | null>(null)
-  const [me, setMe] = useState<Point | null>(null)
-  const at = useRef<Point | null>(null)
+  const { here: me, at } = useHere()
   const trip = useTrip()
 
-  useEffect(() => {
-    if (!('geolocation' in navigator)) return
-    const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        at.current = { lat: coords.latitude, lng: coords.longitude }
-        setMe(at.current)
-      },
-      () => undefined,
-      { enableHighAccuracy: true, maximumAge: 10_000 },
-    )
-    return () => navigator.geolocation.clearWatch(watch)
-  }, [])
-
   usePoll(async () => {
-    const here = at.current
-    setM(
-      await trip.read<DropMap>(
-        `/api/vendor/orders/${orderId}/drop-map`,
-        here ? { 'x-at': `${here.lat},${here.lng}` } : undefined,
-      ),
-    )
+    setM(await trip.read<DropMap>(`/api/vendor/orders/${orderId}/drop-map`, hereHeader(at.current)))
   }, 8)
 
   if (!m?.active) return null
