@@ -41,6 +41,7 @@ describe('what a shop says about itself', () => {
         main: 'c-phones',
         extras: ['c-food'],
         other: null,
+        premises: null,
       },
     })
   })

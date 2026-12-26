@@ -1,4 +1,5 @@
 'use client'
+import { PremisesFields } from './premises-fields'
 import { AreaSelect } from '@/components/domain/area-select'
 import { CategoryPicker, type ShopCategory } from '@/components/domain/category-picker'
 import { Input, Textarea } from '@/components/ui/fields'
@@ -13,6 +14,9 @@ export const SHOP_FIELDS = [
   'description',
   'areaId',
   'pickup',
+  'shopAddress',
+  'shopNumber',
+  'upfront',
 ]
 
 /** Everything a shop tells us about itself. The same boxes stand on the sign-up page and on the application page. */
@@ -75,6 +79,7 @@ export function ShopFields({
         hint="Street, number and something a rider can see, like a bank or a filling station."
         error={at('pickup')}
       />
+      <PremisesFields state={state} start={start?.premises} />
       <p className="rounded-2xl bg-cuke-100 px-4 py-3">
         <strong>You deliver your own orders.</strong> Use your own rider, or take them to the
         customer yourself. You set the delivery fee.

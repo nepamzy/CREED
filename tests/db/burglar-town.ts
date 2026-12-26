@@ -47,6 +47,7 @@ export const SECRETS = {
   'problem a rider reported': 'Zqproblem',
   'reason of a refund': 'Zqrefund',
   'reason of a return': 'Zqreturn',
+  'shop number of a shop that asks for money first': 'Zqunit',
   'message in the bell': 'Zqbell',
   'bank account of the shop': 'Zqshopbank',
   'bank account of the rider': 'Zqriderbank',
@@ -135,6 +136,10 @@ export async function town(c: PoolClient) {
     `insert into public.vendor_bank_accounts (vendor_id, bank_code, bank_name, account_name, account_cipher, account_last4)
      values ($1,'058','GTBank','Zqshopbank',$2,'7391')`,
     [vendor, cipher('Zqshopbank')],
+  )
+  await c.query(
+    `insert into public.shop_premises (vendor_id, address, shop_number, upfront_percent) values ($1,'7 Premises Close','Zqunit 7',60)`,
+    [vendor],
   )
   const promo = await id(
     c,
@@ -675,6 +680,11 @@ export function tries(v: Town, fn: string, arg: string, type: string): unknown[]
     'product_upsert.p_kinds': [null],
     'product_upsert.p_halves': [false],
     'product_kind_photo_set.p_place': [0],
+    'shop_premises_set.p_address': ['1 Burglar Road, Barnawa'],
+    'shop_premises_set.p_number': ['B1'],
+    'shop_premises_set.p_percent': [10],
+    'admin_premises_decide.p_allow': [true],
+    'checkout_upfront.p_vendors': [[v.vendor]],
     'product_packs_set.p_item': [5],
     'product_packs_set.p_sizes': [JSON.stringify({})],
     'product_set_bulk.p_rows': [JSON.stringify([{ min_qty: 3, unit_price_kobo: 90000 }])],

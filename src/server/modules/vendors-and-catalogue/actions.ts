@@ -17,6 +17,7 @@ import {
 } from '@/server/modules/shared/action-helpers'
 import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { parseShopDetails } from './shop-details'
+import { keepPremises } from './shop-from-signup'
 
 // ---------------------------------------------------------------- vendor application (customer)
 export async function submitApplicationAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -46,6 +47,7 @@ export async function submitApplicationAction(_p: ActionState, fd: FormData): Pr
     p_delivery_by: s.shop.deliveryBy,
   })
   if (error) return dbFailed(error, 'We could not open your shop. Please try again.')
+  await keepPremises(g.who.userId!, s.shop.premises)
   notifyAdmin({ type: 'vendor_application', businessName: s.shop.businessName })
   notifyApplicationReceived(await signedInEmail(), 'vendor')
   redirect('/shop-applied')

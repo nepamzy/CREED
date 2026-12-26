@@ -173,6 +173,7 @@ export async function placeOrdersAction(_p: CheckoutState, fd: FormData): Promis
     p_address: uuid.safeParse(address).success ? address : null,
     p_key: key,
     p_pod: fd.get('payment') === 'door',
+    p_upfront: fd.get('upfront') === 'on',
     p_note: text(fd, 'note', 120) || null,
     p_promo: text(fd, 'promo', 30) || null,
     p_credit: fd.get('credit') === 'on',

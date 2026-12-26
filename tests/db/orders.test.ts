@@ -492,12 +492,12 @@ describe('create_orders', () => {
         (await c.query(`select unit_price_kobo u from public.order_items where order_id=$1`, [id]))
           .rows[0].u,
       ).toBe('300000')
-      // there is no way to pass a price: choices, address, key, pay at the door, note, promo code, use credit
+      // there is no way to pass a price: choices, address, key, pay at the door, note, promo code, use credit, pay part first
       const sig = await c.query(
-        `select pg_get_function_identity_arguments('public.create_orders(jsonb,uuid,text,boolean,text,text,boolean)'::regprocedure) a`,
+        `select pg_get_function_identity_arguments('public.create_orders(jsonb,uuid,text,boolean,text,text,boolean,boolean)'::regprocedure) a`,
       )
       expect(sig.rows[0].a).toBe(
-        'p_choices jsonb, p_address uuid, p_key text, p_pod boolean, p_note text, p_promo text, p_credit boolean',
+        'p_choices jsonb, p_address uuid, p_key text, p_pod boolean, p_note text, p_promo text, p_credit boolean, p_upfront boolean',
       )
     })
   })

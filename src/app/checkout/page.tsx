@@ -1,3 +1,4 @@
+import { checkoutUpfront } from '@/server/modules/vendors-and-catalogue/premises'
 import { randomUUID } from 'node:crypto'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
@@ -55,12 +56,14 @@ export default async function CheckoutPage({
   }
   const bill = await checkoutPreview(start)
   if (!bill || bill.empty) return failed
+  const upfront = await checkoutUpfront(cart.groups.map((g) => g.vendor_id))
   return (
     <>
       <h1 className="mb-6 text-2xl font-bold sm:text-3xl">Checkout</h1>
       {/* The key is made for this visit: sending the form twice gives back the same orders, never two. */}
       <CheckoutForm
         initial={bill}
+        upfront={upfront}
         start={start}
         addresses={addresses}
         areas={areas}

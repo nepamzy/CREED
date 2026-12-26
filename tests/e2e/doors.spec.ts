@@ -5,6 +5,7 @@ import {
   expect,
   mailAbout,
   one,
+  q,
   PASSWORD,
   person,
   signUp,
@@ -26,9 +27,24 @@ test('a new shop: apply, confirm, fill the shelves, get approved, be found', asy
     .fill('Ankara, lace and atamfa sold by the yard, for ten years.')
   await p.locator('select[name=areaId]').selectOption({ label: 'Barnawa' })
   await p.locator('[name=pickup]').fill('Shop 12, Barnawa Shopping Complex')
+  await p.getByLabel(/I have a physical shop in Kaduna/).check()
+  await p.getByLabel('Full address of your shop').fill('Shop 12, Barnawa Shopping Complex')
+  await p.getByLabel('Shop number').fill('12')
+  await p.getByLabel('Least you need before delivery, in percent').fill('80')
   await p.getByRole('button', { name: 'Continue' }).click()
   await signUp(p, 'Zainab Yusuf', 'Open my shop')
   await p.waitForURL(/\/(vendor|shop-applied|signature-setup)/)
+
+  // what the shop said about its door waits for somebody to go and look
+  await expect
+    .poll(async () => {
+      const [row] = await q(
+        `select p.upfront_percent, p.approved_at from public.shop_premises p join public.vendors v on v.id = p.vendor_id where v.name=$1`,
+        [name],
+      )
+      return row
+    })
+    .toEqual({ upfront_percent: 80, approved_at: null })
 
   // the shelves can be filled while Creed looks at the application, but nobody sees them yet
   await p.goto('/vendor/catalogue/new')

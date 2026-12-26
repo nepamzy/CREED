@@ -1,3 +1,6 @@
+import { shopPremises } from '@/server/modules/vendors-and-catalogue/premises'
+import { decidePremisesAction } from '@/server/modules/vendors-and-catalogue/premises-actions'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
@@ -28,6 +31,7 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
   const [s, me] = await Promise.all([getShopDetail((await params).id), loadPrincipal()])
   if (!s) notFound()
   const admin = me.roles.includes('platform_admin')
+  const premises = await shopPremises(s.id)
   const waiting =
     admin && s.status === 'pending'
       ? (await listApplications('pending'))?.shops.find((a) => a.vendor_id === s.id)
@@ -259,6 +263,44 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
               ]}
             />
           </Card>
+          {premises && (
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">Payment before delivery</h2>
+              <Facts
+                rows={[
+                  ['Address', premises.address],
+                  ['Shop number', premises.shop_number],
+                  ['Needs first', `${premises.percent}%`],
+                  [
+                    'Now',
+                    premises.approved_at
+                      ? `On since ${lagosDate(premises.approved_at)}`
+                      : 'Off until somebody has seen the shop',
+                  ],
+                ]}
+              />
+              {admin && (
+                <div className="mt-4">
+                  <ConfirmAction
+                    action={decidePremisesAction}
+                    fields={{ vendorId: s.id, allow: premises.approved_at ? '0' : '1' }}
+                    label={premises.approved_at ? 'Turn it off' : 'We saw the shop: turn it on'}
+                    title={
+                      premises.approved_at
+                        ? 'Stop payment before delivery?'
+                        : 'Allow payment before delivery?'
+                    }
+                    description={
+                      premises.approved_at
+                        ? 'New orders from this shop are paid on delivery again.'
+                        : 'Only after somebody from Creed has been to this address and the shop is there.'
+                    }
+                    confirmLabel={premises.approved_at ? 'Turn it off' : 'Turn it on'}
+                  />
+                </div>
+              )}
+            </Card>
+          )}
           <Card>
             <h2 className="mb-3 text-lg font-bold">What was changed</h2>
             <Changes rows={s.changes} />

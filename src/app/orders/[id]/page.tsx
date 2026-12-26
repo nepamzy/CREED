@@ -169,7 +169,8 @@ export default async function OrderPage({
   // an order that is paid when it is received: is it paid yet, and is this the moment to pay?
   const owes = pay?.pay_at_door === true && !paid && !ended
   const payNow = unpaid || (owes && pay?.can_pay_now === true)
-  const dueKobo = unpaid || !pay ? order.total_kobo : pay.amount_kobo
+  const part = pay?.upfront_kobo ?? null
+  const dueKobo = !pay || (unpaid && !part) ? order.total_kobo : pay.amount_kobo
   // the first of the two payments: only the delivery fee can be paid now
   const feeDue = owes && pay !== null && !pay.fee_paid && pay.amount_kobo < pay.total_kobo
   const stage = orderStage({ status: order.status, fulfilment: order.fulfilment, owes, paid })
@@ -283,6 +284,13 @@ export default async function OrderPage({
             </p>
           )}
 
+          {part && !unpaid && !paid && !ended && (
+            <p className="rounded-[1.35rem] bg-leaf-50 px-5 py-4 text-leaf-700">
+              <b>You paid {formatNaira(part)} first.</b> The other{' '}
+              {formatNaira(order.total_kobo - part)} is paid when your order reaches you.
+            </p>
+          )}
+
           {payNow && (
             <Panel
               id="pay"
@@ -298,8 +306,8 @@ export default async function OrderPage({
                     {order.expires_at && (
                       <>We keep it for you until {lagosTime(order.expires_at)}. </>
                     )}
-                    You pay {formatNaira(order.total_kobo)} plus the payment charge of{' '}
-                    {formatNaira(charge)}.
+                    You pay {formatNaira(dueKobo)} plus the payment charge of {formatNaira(charge)}.
+                    {part ? ` The other ${formatNaira(order.total_kobo - part)} comes later.` : ''}
                   </>
                 ) : feeDue ? (
                   <>
