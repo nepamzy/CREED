@@ -70,7 +70,7 @@
     "smtp-server": "^3.19.21",
     "supabase": "2.120.0",
     "tailwindcss": "4.3.3",
-    "typescript": "5.9.3",
+    "typescript": "6.0.3",
     "vite": "8.3.8",
     "vitest": "5.0.3"
   },
