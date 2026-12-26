@@ -174,6 +174,7 @@ describe('catalogue-wide authorisation regression', () => {
           "shop_item",
           "sign_out_others",
           "sitemap_entries",
+          "vendor_drop_map",
           "vendor_pending_rider_pickups",
           "vendor_rider_map",
           "who_am_i",

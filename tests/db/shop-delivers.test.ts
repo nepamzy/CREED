@@ -181,4 +181,29 @@ describe('a shop that takes the order itself', () => {
       expect(await orderStatus(c, o.id)).toBe('COMPLETED')
     })
   })
+
+  it('shows the way to the customer to the shop that is bringing it, and to nobody else', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const map = (who: string) =>
+        callJson(c, AAL2(who), `select public.vendor_drop_map($1) r`, [o.id])
+      const kept = async () =>
+        (await c.query(`select public.trip_way($1, null, 'to_customer') r`, [o.id])).rows[0].r
+      expect(await map(s.owner)).toEqual({ active: false }) // not on the way yet
+      expect(await kept()).toBeNull()
+
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      expect(await map(s.owner)).toMatchObject({
+        active: true,
+        destination: { label: expect.any(String) },
+      })
+      expect(await map(o.cust)).toEqual({ active: false })
+      expect(await map((await shop(c, 0)).owner)).toEqual({ active: false })
+      expect(await kept()).toMatchObject({ order_id: o.id, vehicle: null })
+    })
+  })
 })

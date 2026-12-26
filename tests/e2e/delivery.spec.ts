@@ -337,4 +337,8 @@ test('a shop that brings it itself calls for the delivery fee before it leaves',
   // the tick comes by itself, and with it the address
   await expect(job).toContainText('Take it to Hauwa', { timeout: 30_000 })
   await expect(job).not.toContainText('Do not leave yet')
+  // then the map, with the way to the customer
+  await expect(job.getByRole('region', { name: /way to the customer/ })).toBeAttached()
+  await expect(job).toContainText('to go, about')
+  await expect(job.getByRole('link', { name: 'Show me the way' })).toBeVisible()
 })

@@ -4,6 +4,8 @@ import { FindByCode } from '@/components/domain/find-by-code'
 import { PayAtDoorNotice } from '@/components/domain/pay-at-door-notice'
 import { PickupHandoverCard } from '@/components/domain/pickup-handover-card'
 import { RiderPickupCard } from '@/components/domain/rider-pickup-card'
+import { directionsUrl } from '@/lib/directions'
+import { ShopDropMap } from '@/components/domain/shop-drop-map'
 import { ShopRiderMap } from '@/components/domain/shop-rider-map'
 import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
@@ -143,6 +145,23 @@ async function TakeItThere({ orderId }: { orderId: string }) {
             </span>
           )}
         </p>
+      )}
+      {to && !to.fee_due && to.lat != null && (
+        <>
+          <ShopDropMap orderId={orderId} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+          <ButtonLink
+            href={directionsUrl({
+              lat: to.kind === 'area' ? null : to.lat,
+              lng: to.kind === 'area' ? null : to.lng,
+              words: [to.spot, to.street, to.landmark, to.area],
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+          >
+            <Icon name="map" size={20} /> Show me the way
+          </ButtonLink>
+        </>
       )}
       {to?.receiver_phone && (
         <ButtonLink href={`tel:${to.receiver_phone}`} variant="secondary">

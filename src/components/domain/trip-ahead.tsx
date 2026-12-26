@@ -15,9 +15,9 @@ export function useTrip() {
     /** False until the first answer of the server is here. */
     ready: way !== null,
     vehicle: way?.vehicle ?? null,
-    async read<T>(url: string): Promise<T> {
+    async read<T>(url: string, headers?: Record<string, string>): Promise<T> {
       const known = kept.current?.made ? `?way=${kept.current.made}` : ''
-      const r = await fetch(url + known, { cache: 'no-store' })
+      const r = await fetch(url + known, { cache: 'no-store', headers })
       if (!r.ok) throw new Error(String(r.status))
       const { way: next, ...rest } = (await r.json()) as T & { way?: Way | null }
       if (next) {
