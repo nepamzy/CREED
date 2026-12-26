@@ -68,4 +68,20 @@ test('a shop with a door asks for part first, Creed sees it, and the customer ch
   await p.goto(`/orders/${o.id}`)
   await expect(p.locator('main')).toContainText('You paid ₦14,000 first.')
   await looksRight(p, 'an order paid in part')
+
+  // the owner makes it payment first only: nothing else is offered
+  await boss.reload()
+  await sure(boss, 'Payment first only', 'Payment first only')
+  await expect(boss.locator('main')).toContainText('Not offered')
+  await p.goto(`/products/${s.items[0]!.id}`)
+  await expect(p.locator('main')).toContainText('70% is paid before delivery')
+  await p.getByRole('button', { name: 'Add to cart' }).click()
+  await expect(
+    p.getByRole('link', { name: /cart/i }).filter({ hasText: '1' }).first(),
+  ).toBeVisible()
+  await p.goto('/checkout')
+  await expect(p.locator('main')).toContainText('Payment before delivery is required')
+  await expect(p.getByRole('radio', { name: /Pay on delivery/ })).toHaveCount(0)
+  await expect(p.locator('button[form=checkout]')).toContainText(/Order and pay ₦14,[\d,.]+ now/)
+  await looksRight(p, 'checkout at a shop that takes payment first only')
 })

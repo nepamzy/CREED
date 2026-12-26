@@ -128,6 +128,7 @@ const MESSAGES: Record<string, string> = {
   invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
   invalid_image: 'That picture could not be used. Try another one.',
   invalid_kinds: 'Check the kinds: each one needs a name of its own and a price.',
+  premises_not_approved: 'Turn on payment before delivery for this shop first.',
   premises_address: 'Enter the full address of your shop.',
   premises_number: 'Enter the number of your shop.',
   premises_percent: 'Enter a number from 10 to 100.',

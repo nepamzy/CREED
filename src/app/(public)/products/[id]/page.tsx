@@ -267,7 +267,13 @@ export default async function ProductPageView({ params, searchParams }: Props) {
                   />
                   <p>
                     <b>
-                      {page.door ? 'You can pay when it arrives' : 'Pay online, then sign for it'}
+                      {page.payFirst !== null
+                        ? page.payFirst === 100
+                          ? 'Paid before delivery'
+                          : `${page.payFirst}% is paid before delivery`
+                        : page.door
+                          ? 'You can pay when it arrives'
+                          : 'Pay online, then sign for it'}
                     </b>
                     <span className="block text-muted">
                       {page.door

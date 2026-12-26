@@ -62,6 +62,7 @@ const PUBLIC_READS = [
   'home_feed',
   'list_areas',
   'list_categories',
+  'pays_first',
   'price_guest_cart', // prices of items a visitor put in their basket
   'product_cards',
   'referral_check', // "is this code real": yes or no and a first name
@@ -162,6 +163,7 @@ describe('catalogue-wide authorisation regression', () => {
           "notification_mark_read",
           "order_destination",
           "order_payment_view",
+          "pays_first",
           "product_cards",
           "product_packs",
           "pulse",

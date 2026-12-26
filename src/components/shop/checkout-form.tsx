@@ -1,6 +1,7 @@
 'use client'
 import { payChargeKobo } from '@/lib/pay-charge'
 import { upfrontKobo } from '@/lib/upfront'
+import type { Upfront } from '@/server/modules/vendors-and-catalogue/premises'
 import { inOneLine } from '@/lib/place-words'
 import Link from '@/components/ui/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
@@ -116,7 +117,7 @@ export function CheckoutForm({
 }: {
   initial: Checkout
   /** shops that may be paid before delivery, and the least they need */
-  upfront?: Record<string, number>
+  upfront?: Record<string, Upfront>
   start: CheckoutChoices
   addresses: Address[]
   areas: Area[]
@@ -183,20 +184,32 @@ export function CheckoutForm({
         .filter((g) => g.pay_timing === 'door' && upfront[g.vendor_id])
         .map((g) => ({
           ...g,
+          only: upfront[g.vendor_id]!.only,
           now: upfrontKobo(
             g.total_kobo,
             g.fulfilment === 'delivery' ? g.delivery_fee_kobo : 0,
-            upfront[g.vendor_id]!,
+            upfront[g.vendor_id]!.percent,
           ),
         }))
     : []
-  const firstOn = inPart && partly.length > 0
+  // shops that take no other way are paid their part whatever is chosen
+  const must = partly.filter((g) => g.only)
+  const may = partly.filter((g) => !g.only)
+  const due = inPart ? partly : must
+  const firstOn = due.length > 0
+  const words = (groups: typeof partly) =>
+    groups
+      .map(
+        (g) =>
+          `${g.vendor_name}: ${formatNaira(g.now)} now, ${formatNaira(g.total_kobo - g.now)} later`,
+      )
+      .join('. ')
   const blocked = bill.problems.length > 0
   const total = grandTotal(bill)
   // what leaves the customer now: the orders paid in full, and the first parts
   const nowKobo =
     bill.groups.filter((g) => g.pay_timing === 'now').reduce((n, g) => n + g.total_kobo, 0) +
-    (firstOn ? partly.reduce((n, g) => n + g.now, 0) : 0)
+    due.reduce((n, g) => n + g.now, 0)
   const nowTotal = firstOn ? nowKobo + payChargeKobo(nowKobo) : bill.pay_now_total_kobo
   const payNow = nowTotal > 0
   const unsigned = needsSignature && !signed
@@ -433,8 +446,15 @@ export function CheckoutForm({
           <Block title="How do you want to pay?">
             {/* what can wait, waits: the server is told so, there is nothing to choose */}
             {doorOn && <input type="hidden" name="payment" value="door" form="checkout" />}
-            {firstOn && <input type="hidden" name="upfront" value="on" form="checkout" />}
-            {partly.length > 0 && (
+            {inPart && may.length > 0 && (
+              <input type="hidden" name="upfront" value="on" form="checkout" />
+            )}
+            {must.length > 0 && (
+              <p className="mb-3 rounded-[1.1rem] bg-warning-50 px-4 py-3.5 font-semibold text-warning-700">
+                Payment before delivery is required. {words(must)}.
+              </p>
+            )}
+            {may.length > 0 && (
               <fieldset className="mb-3 space-y-2">
                 <legend className="sr-only">When do you want to pay?</legend>
                 {[false, true].map((now) => (
@@ -453,19 +473,12 @@ export function CheckoutForm({
                       <b className="block">
                         {!now
                           ? 'Pay on delivery'
-                          : partly.every((g) => upfront[g.vendor_id] === 100)
+                          : may.every((g) => upfront[g.vendor_id]!.percent === 100)
                             ? 'Pay before delivery'
                             : 'Pay part before delivery'}
                       </b>
                       <span className="block text-muted">
-                        {now
-                          ? partly
-                              .map(
-                                (g) =>
-                                  `${g.vendor_name}: ${formatNaira(g.now)} now, ${formatNaira(g.total_kobo - g.now)} later`,
-                              )
-                              .join('. ')
-                          : 'Nothing to pay now.'}
+                        {now ? words(may) : 'Nothing to pay these shops now.'}
                       </span>
                     </span>
                   </label>

@@ -148,7 +148,8 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - **Part first.** A shop with a physical address (`shop_premises`) may take 10 to 100% of the things before delivery, after the team has
   been there and an administrator allows it; a new address has to be seen again. The customer chooses at checkout. Such an order is
   `on_delivery` with `upfront_kobo`, stays `PENDING_PAYMENT` until that part is in, and the delivery fee is counted apart from it
-  (`app_private.fee_in`). Pay on delivery stays open at those shops too.
+  (`app_private.fee_in`). Pay on delivery stays open at those shops too,
+  unless an administrator makes a shop payment first only (`upfront_only`).
 - **Handover.** Shop, rider and customer sign, and the signature must look like the saved one. Or one scans the other's code.
 - **Riders of a shop.** A code from the shop joins them, and that is the only way to sign up as a rider now. A shop without a rider
   delivers itself (`vendor_deliver_myself`) and hands over with the same signature or code.

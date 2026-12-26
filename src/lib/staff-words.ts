@@ -187,6 +187,8 @@ export const ACTIONS: Record<string, string> = {
   'role.granted': 'Gave a role',
   'role.revoked': 'Took a role away',
   'setting.changed': 'Changed a setting',
+  'shop.payment_first_only': 'Made a shop payment first only',
+  'shop.pay_on_delivery_back': 'Gave a shop pay on delivery again',
   'shop.premises_saved': 'Shop saved its physical address',
   'shop.upfront_allowed': 'Allowed a shop to be paid before delivery',
   'shop.upfront_stopped': 'Stopped a shop being paid before delivery',

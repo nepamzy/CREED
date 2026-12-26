@@ -2,6 +2,8 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
+import { forget } from '@/server/kept'
+import { PAGES_TAG } from '@/server/modules/shop/queries'
 import { readPremises } from '@/lib/upfront'
 import {
   dbFailed,
@@ -45,6 +47,22 @@ export async function decidePremisesAction(_p: ActionState, fd: FormData): Promi
     p_allow: allow,
   })
   if (error) return dbFailed(error, 'This could not be changed.')
+  forget(PAGES_TAG)
   revalidatePath(`/admin/vendors/${vendor.data}`)
   return done(allow ? 'Paying before delivery is on.' : 'Paying before delivery is off.')
+}
+
+/** Payment first only: pay on delivery is not offered for this shop. */
+export async function payFirstOnlyAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate({ roles: ['platform_admin'], aal: 'aal2' })
+  if ('state' in g) return g.state
+  const vendor = z.uuid().safeParse(text(fd, 'vendorId', 40))
+  if (!vendor.success) return failed('That shop was not found.')
+  const only = fd.get('only') === '1'
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('admin_premises_only', { p_vendor: vendor.data, p_only: only })
+  if (error) return dbFailed(error, 'This could not be changed.')
+  forget(PAGES_TAG)
+  revalidatePath(`/admin/vendors/${vendor.data}`)
+  return done(only ? 'This shop is now payment first only.' : 'Pay on delivery is offered again.')
 }

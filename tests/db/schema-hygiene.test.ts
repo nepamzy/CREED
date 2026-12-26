@@ -49,6 +49,7 @@ describe('schema hygiene (asserted from the catalog)', () => {
     'home_feed',
     'list_areas',
     'list_categories',
+    'pays_first',
     'price_guest_cart',
     'product_cards',
     'referral_check',

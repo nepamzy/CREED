@@ -133,7 +133,9 @@ export default async function MyShop() {
               !premises
                 ? 'Off. Only for shops with a physical address'
                 : premises.approved_at
-                  ? `On, at least ${premises.percent}% first`
+                  ? premises.only
+                    ? `On. Every customer pays ${premises.percent}% first`
+                    : `On, at least ${premises.percent}% first`
                   : 'Waiting for Creed to visit your shop'
             }
           >

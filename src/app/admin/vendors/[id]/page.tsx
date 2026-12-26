@@ -1,5 +1,8 @@
 import { shopPremises } from '@/server/modules/vendors-and-catalogue/premises'
-import { decidePremisesAction } from '@/server/modules/vendors-and-catalogue/premises-actions'
+import {
+  decidePremisesAction,
+  payFirstOnlyAction,
+} from '@/server/modules/vendors-and-catalogue/premises-actions'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
@@ -271,6 +274,7 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                   ['Address', premises.address],
                   ['Shop number', premises.shop_number],
                   ['Needs first', `${premises.percent}%`],
+                  ['Pay on delivery', premises.only ? 'Not offered' : 'Offered'],
                   [
                     'Now',
                     premises.approved_at
@@ -280,7 +284,23 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
                 ]}
               />
               {admin && (
-                <div className="mt-4">
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {premises.approved_at && (
+                    <ConfirmAction
+                      action={payFirstOnlyAction}
+                      fields={{ vendorId: s.id, only: premises.only ? '0' : '1' }}
+                      label={premises.only ? 'Offer pay on delivery again' : 'Payment first only'}
+                      title={
+                        premises.only ? 'Offer pay on delivery again?' : 'Take payment first only?'
+                      }
+                      description={
+                        premises.only
+                          ? 'Customers can choose to pay everything on delivery again.'
+                          : `New orders from this shop must pay ${premises.percent}% before delivery. Other shops are not changed.`
+                      }
+                      confirmLabel={premises.only ? 'Offer it again' : 'Payment first only'}
+                    />
+                  )}
                   <ConfirmAction
                     action={decidePremisesAction}
                     fields={{ vendorId: s.id, allow: premises.approved_at ? '0' : '1' }}

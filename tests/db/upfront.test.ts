@@ -91,10 +91,10 @@ describe('paying part before delivery', () => {
       for (const who of [t.owner, t.cust, support])
         expect(await callFails(c, AAL2(who), DECIDE, [t.vendor, true])).toBeTruthy()
       await allow(c, t)
-      expect(await offered()).toEqual({ [t.vendor]: 70 })
+      expect(await offered()).toEqual({ [t.vendor]: { percent: 70, only: false } })
       // the percent is the shop's to change; a new address has to be seen again
       await callJson(c, AAL2(t.owner), SET, [t.vendor, '12 Kachia Road', 'B4', 100])
-      expect(await offered()).toEqual({ [t.vendor]: 100 })
+      expect(await offered()).toEqual({ [t.vendor]: { percent: 100, only: false } })
       await callJson(c, AAL2(t.owner), SET, [t.vendor, '3 Junction Road', 'B4', 100])
       expect(await offered()).toEqual({})
       expect(
@@ -110,6 +110,32 @@ describe('paying part before delivery', () => {
       const later = await place(c, t, false)
       expect(later.pay_on_delivery).toBe(true)
       expect(await orderStatus(c, later.id)).toBe('PAID')
+    })
+  })
+
+  it('takes no order without the part at a shop the owner made payment first only', async () => {
+    await withTx(async (c) => {
+      const t = await town(c)
+      const ONLY = `select public.admin_premises_only($1,$2) r`
+      const first = async () =>
+        (await c.query(`select public.pays_first($1) r`, [t.vendor])).rows[0].r as number | null
+      // not before the shop has been seen, and never by the shop itself
+      expect((await callFails(c, AAL2(t.admin), ONLY, [t.vendor, true])).message).toContain(
+        'premises_not_approved',
+      )
+      await allow(c, t)
+      expect(await callFails(c, AAL2(t.owner), ONLY, [t.vendor, true])).toBeTruthy()
+      await callJson(c, AAL2(t.admin), ONLY, [t.vendor, true])
+      expect(await first()).toBe(70)
+
+      // asking for pay on delivery changes nothing
+      const made = await place(c, t, false)
+      expect(made.pay_on_delivery).toBe(false)
+      expect((await row(c, made.id)).up).toBeGreaterThan(0)
+      expect(await orderStatus(c, made.id)).toBe('PENDING_PAYMENT')
+
+      await callJson(c, AAL2(t.admin), ONLY, [t.vendor, false])
+      expect(await first()).toBeNull()
     })
   })
 

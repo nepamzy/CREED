@@ -138,7 +138,7 @@ export async function town(c: PoolClient) {
     [vendor, cipher('Zqshopbank')],
   )
   await c.query(
-    `insert into public.shop_premises (vendor_id, address, shop_number, upfront_percent) values ($1,'7 Premises Close','Zqunit 7',60)`,
+    `insert into public.shop_premises (vendor_id, address, shop_number, upfront_percent, approved_at) values ($1,'7 Premises Close','Zqunit 7',60, now())`,
     [vendor],
   )
   const promo = await id(
@@ -684,6 +684,7 @@ export function tries(v: Town, fn: string, arg: string, type: string): unknown[]
     'shop_premises_set.p_number': ['B1'],
     'shop_premises_set.p_percent': [10],
     'admin_premises_decide.p_allow': [true],
+    'admin_premises_only.p_only': [true],
     'checkout_upfront.p_vendors': [[v.vendor]],
     'product_packs_set.p_item': [5],
     'product_packs_set.p_sizes': [JSON.stringify({})],

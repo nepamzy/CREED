@@ -80,25 +80,31 @@ const cachedShops = kept(
   { fresh: 60, longest: 300, tags: () => [CATALOGUE_TAG] },
   (args: Record<string, unknown>) => publicRpc<Page<ShopCard>>('browse_vendors', args),
 )
+const paysFirst = (vendor: string) => publicRpc<number | null>('pays_first', { p_vendor: vendor })
 const cachedProduct = kept(
   'product',
   { fresh: 60, longest: 120, tags: ([id]) => [PAGES_TAG, itemTag(id)] },
   async (id: string, area: string | null) => {
     const [page, packs] = await Promise.all([
-      publicRpc<Omit<ProductPage, 'similar' | 'packs'> | null>('get_product', {
+      publicRpc<Omit<ProductPage, 'similar' | 'packs' | 'payFirst'> | null>('get_product', {
         p_product: id,
         p_area: area,
       }),
       publicRpc<Packs | null>('product_packs', { p_product: id }),
     ])
-    return page && { ...page, packs: packs ?? NO_PACKS }
+    return page && { ...page, packs: packs ?? NO_PACKS, payFirst: await paysFirst(page.shop.id) }
   },
 )
 const cachedShop = kept(
   'shop',
   { fresh: 60, longest: 120, tags: ([slug]) => [PAGES_TAG, shopTag(slug)] },
-  (slug: string, area: string | null) =>
-    publicRpc<ShopPage | null>('get_shop', { p_slug: slug, p_area: area }),
+  async (slug: string, area: string | null) => {
+    const page = await publicRpc<Omit<ShopPage, 'payFirst'> | null>('get_shop', {
+      p_slug: slug,
+      p_area: area,
+    })
+    return page && { ...page, payFirst: await paysFirst(page.shop.id) }
+  },
 )
 const REVIEWS = 10
 const cachedReviews = kept(
