@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import {
   AAL2,
   addToCart,
+  checkoutInput,
   createOrderAs,
   createUser,
   failure,
@@ -310,6 +311,34 @@ describe('a shop that takes the order itself', () => {
       expect([await may('on_foot'), await may('motorcycle')]).toEqual([false, true])
       await size('large')
       expect([await may('motorcycle'), await may('car')]).toEqual([false, true])
+    })
+  })
+
+  it('remembers whether the customer chose a saved place or where they are now', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const follows = async (label: string) => {
+        const cust = await createUser(c, 'cust')
+        await addToCart(c, AAL2(cust), s.product, 1)
+        await setSetting(c, 'ordering_open', true)
+        const input = await checkoutInput(c, cust, 'delivery', s.point)
+        await c.query(`update public.customer_addresses set label = $2 where id = $1`, [
+          input.address,
+          label,
+        ])
+        const made = await as(c, AAL2(cust), () =>
+          c.query(`select public.create_orders($1::jsonb, $2, $3) r`, [
+            input.choices,
+            input.address,
+            `follow-${cust}`,
+          ]),
+        )
+        const id = made.rows[0].r.orders[0].id as string
+        const to = await callJson(c, AAL2(cust), `select public.order_destination($1) r`, [id])
+        return to.follow as boolean
+      }
+      expect(await follows('Home')).toBe(false)
+      expect(await follows('Where I am now')).toBe(true)
     })
   })
 })

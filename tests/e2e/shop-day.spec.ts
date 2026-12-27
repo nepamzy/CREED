@@ -81,7 +81,7 @@ test('a shop makes its own code; it lowers the bill until the shop stops it', as
     const box = c.getByLabel('Promo code')
     if (!(await box.isVisible())) await c.getByText('Promo code').first().click()
     await box.fill(code)
-    await c.getByRole('button', { name: /^(Use|Apply)/ }).click()
+    await c.getByRole('button', { name: /^(Use|Apply)(?! my location)/ }).click()
   }
   await type()
   await expect.poll(() => total(c)).toBeLessThan(full - 1400)

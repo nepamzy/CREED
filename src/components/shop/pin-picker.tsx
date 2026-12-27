@@ -15,7 +15,9 @@ export function PinPicker({
   hint,
   mapKey,
   onFound,
+  thereLabel = 'I am there now',
 }: {
+  thereLabel?: string
   saved: Point | null
   /** where the map opens when there is no pin yet; without it the map button waits */
   around: Point | null
@@ -62,7 +64,7 @@ export function PinPicker({
       {open && <PinMap start={start} onMove={setPin} mapKey={mapKey} place={place} />}
       <div className="mt-2 flex flex-wrap gap-2">
         <Button type="button" variant="secondary" size="sm" onClick={locate}>
-          <Icon name="pin" size={18} /> I am there now
+          <Icon name="pin" size={18} /> {thereLabel}
         </Button>
         {!open && (
           <Button

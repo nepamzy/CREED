@@ -154,7 +154,7 @@ test('no street name: the address gets a pin where the person stands', async ({ 
   const form = p.locator('form').filter({ has: p.getByLabel('Street, house number or building') })
   await form.getByLabel('Area').selectOption({ label: 'Kawo' })
   // one tap writes the street of where they stand
-  await form.getByRole('button', { name: 'I am there now' }).click()
+  await form.getByRole('button', { name: 'I am at home now, use this location' }).click()
   await expect(form.getByLabel('Street, house number or building')).toHaveValue('7 Stand-in Close')
   await form.getByLabel('Street, house number or building').fill('Behind the big mosque')
   await expect(form.getByRole('button', { name: 'Remove the pin' })).toBeVisible()
@@ -318,4 +318,33 @@ test('whoever has an account can ask for a shop, or join one as its rider, witho
   const r = await open(bike, { start: '/rider-apply' })
   await expect(r.getByRole('heading', { name: 'Ride for a shop' })).toBeVisible()
   await expect(r.locator('input[name=shopCode]')).toBeVisible()
+})
+
+test('home is asked for once, and "Use my location" needs no typing', async ({ open }) => {
+  const [who, at] = [await person('Halima Sani'), { lat: 10.5571, lng: 7.4512 }]
+  const s = await shop()
+  const p = await open(who, { start: '/account/welcome?next=/cart', at })
+  await p.getByLabel('Area', { exact: true }).selectOption({ label: 'Kawo' })
+  await p.getByRole('button', { name: 'I am at home now, use this location' }).click()
+  await expect(p.getByRole('button', { name: 'Remove the pin' })).toBeVisible()
+  await p.getByLabel('Street, house number or building').fill('3 Lagos Road')
+  await p.getByRole('button', { name: 'Save my home' }).click()
+  await p.waitForURL(/\/cart/)
+
+  await asPerson(who.id, `select public.cart_add_item($1, 1, '{}'::uuid[], false) r`, [
+    s.items[0]!.id,
+  ])
+  await p.goto('/checkout')
+  await expect(p.getByRole('button', { name: 'Home', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  const here = p.getByRole('button', { name: 'Use my location' })
+  await here.click()
+  await expect(here).toHaveAttribute('aria-pressed', 'true')
+  const kept = await one(
+    `select lat from public.customer_addresses where user_id=$1 and label='Where I am now'`,
+    [who.id],
+  )
+  expect(Math.abs(Number(kept.lat) - at.lat)).toBeLessThan(0.0005)
 })

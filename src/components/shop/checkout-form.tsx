@@ -27,10 +27,12 @@ import type {
   CheckoutGroup,
   Fulfilment,
 } from '@/server/modules/cart-and-checkout/types'
+import { HERE } from '@/lib/places'
 import type { Address } from '@/server/modules/customer/addresses'
 import { pieces } from '@/lib/amount'
 import type { Area } from '@/server/modules/shop/types'
 import { AddressForm } from './address-form'
+import { UseMyLocation } from './use-my-location'
 import { Bill } from './bill'
 import { ProductImage } from './photo'
 
@@ -226,6 +228,41 @@ export function CheckoutForm({
       <div className="space-y-7">
         {wantsDelivery && (
           <Block title="Deliver to">
+            <div className="mb-3 flex flex-wrap gap-2">
+              {addresses
+                .filter((a) => a.label !== HERE)
+                .slice(0, 4)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => pickAddress(a.id)}
+                    aria-pressed={a.id === choices.address}
+                    className={cn(
+                      'touch-target rounded-full px-4 font-semibold',
+                      a.id === choices.address
+                        ? 'bg-brand-700 text-white'
+                        : 'bg-card inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface',
+                    )}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              <UseMyLocation
+                areas={areas}
+                addresses={addresses}
+                chosen={chosen?.label === HERE}
+                onSaved={(id, all) => {
+                  setAddresses(all)
+                  pickAddress(id)
+                }}
+              />
+              {addresses.length > 0 && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSheet('new')}>
+                  <Icon name="plus" size={18} /> Add more
+                </Button>
+              )}
+            </div>
             {chosen ? (
               <div className="flex items-start gap-3.5 rounded-[1.1rem] bg-surface px-4 py-4">
                 <Icon name="pin" size={24} className="mt-0.5 shrink-0 text-brand-700" />

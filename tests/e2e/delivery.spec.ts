@@ -107,6 +107,8 @@ test('on the map: the customer sees the rider, and shows the rider where they st
 }) => {
   const [s, buyer, carrier] = [await shop(), await person('Hauwa Musa'), await rider()]
   const o = await order(buyer, s)
+  // ordered with "Use my location": only then may their moving place be offered to the rider
+  await q(`update public.order_destinations set follow = true where order_id = $1`, [o.id])
   await toTheDoor(o, s, carrier)
   const bike = await open(carrier, { start: '/rider', at: KADUNA })
   await expect(bike.getByText('You are on the map')).toBeVisible()

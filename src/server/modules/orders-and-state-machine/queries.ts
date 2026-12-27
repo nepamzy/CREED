@@ -181,6 +181,8 @@ export type Destination = {
   receiver_phone: string | null
   /** the delivery fee is not in: a shop that brings it is not told the place yet */
   fee_due: boolean
+  /** the customer chose "Use my location": their moving position may be offered to the rider */
+  follow?: boolean
   lat: number | null
   lng: number | null
   /** how exact the point on the map is: a pin, a known spot, or only the middle of the area */

@@ -442,7 +442,7 @@ export default async function OrderPage({
                 {RIDING.includes(order.status) && (
                   <>
                     <OrderTracking arrived={arrived} orderId={order.id} mapKey={mapKey} />
-                    <ShareLocation orderId={order.id} />
+                    {to?.follow && <ShareLocation orderId={order.id} />}
                   </>
                 )}
                 {shopBrings && (

@@ -4,6 +4,8 @@ import { AreaSelect } from '@/components/domain/area-select'
 import { useForm } from '@/components/forms/use-form'
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import { Chip, ChoiceGroup } from '@/components/ui/choice'
+import { imThere } from '@/lib/places'
 import { Checkbox, Input, Select } from '@/components/ui/fields'
 import { Icon } from '@/components/ui/icons'
 import { showPhone } from '@/lib/phone'
@@ -38,6 +40,9 @@ export function AddressForm({
   const { state, pending, form } = useForm<AddressState>(saveAddressAction, {})
   const [area, setArea] = useState(address?.area_id ?? areaId ?? '')
   const [spots, setSpots] = useState<{ area: string; list: Spot[] }>({ area: '', list: [] })
+  const [kind, setKind] = useState(() =>
+    !address ? 'Home' : ['Home', 'Office'].includes(address.label) ? address.label : 'Other',
+  )
   const [spot, setSpot] = useState(address?.spot_id ?? '')
   const [other, setOther] = useState(Boolean(address?.receiver_name || address?.receiver_phone))
   const here = areas.find((a) => a.id === area)
@@ -76,6 +81,28 @@ export function AddressForm({
   return (
     <form {...form} className="space-y-5">
       {address && <input type="hidden" name="addressId" value={address.id} />}
+      <ChoiceGroup legend="Which place is this?">
+        <div className="flex flex-wrap gap-2">
+          {['Home', 'Office', 'Other'].map((k) => (
+            <Chip key={k} type="radio" name="kind" checked={kind === k} onChange={() => setKind(k)}>
+              {k === 'Other' ? 'Another place' : k}
+            </Chip>
+          ))}
+        </div>
+      </ChoiceGroup>
+      {kind === 'Other' ? (
+        <Input
+          label="Name for this address"
+          name="label"
+          required
+          minLength={2}
+          maxLength={40}
+          defaultValue={address && !['Home', 'Office'].includes(address.label) ? address.label : ''}
+          placeholder="My shop, Mum’s house"
+        />
+      ) : (
+        <input type="hidden" name="label" value={kind} />
+      )}
       <AreaSelect
         areas={areas}
         name="area"
@@ -135,7 +162,8 @@ export function AddressForm({
             onFound={onFound}
             around={here ? { lat: here.lat, lng: here.lng } : null}
             place="your house"
-            title="Pin on the map (optional)"
+            title="Pin on the map"
+            thereLabel={imThere(kind)}
             hint="Riders find a pinned house much faster. Only your rider sees it."
             mapKey={mapKey}
           />
@@ -167,14 +195,6 @@ export function AddressForm({
           </div>
         )}
       </div>
-      <Input
-        label="Name for this address"
-        name="label"
-        required
-        minLength={2}
-        maxLength={40}
-        defaultValue={address?.label ?? 'Home'}
-      />
       {address && !address.is_default && <Checkbox label="Use this address first" name="default" />}
       {state.error && <Alert tone="danger">{state.error}</Alert>}
       <Button type="submit" size="lg" disabled={pending} className="w-full">

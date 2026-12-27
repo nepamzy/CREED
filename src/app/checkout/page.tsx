@@ -1,3 +1,4 @@
+import { HERE } from '@/lib/places'
 import { checkoutUpfront } from '@/server/modules/vendors-and-catalogue/premises'
 import { randomUUID } from 'node:crypto'
 import type { Metadata } from 'next'
@@ -42,11 +43,13 @@ export default async function CheckoutPage({
   if (!cart) return failed
   if (cart.empty) redirect('/cart')
   // the usual address first; if the visitor was looking at another area, an address there
+  // a place kept by "Use my location" is where they were then, so it is never chosen for them
+  const saved = addresses.filter((a) => a.label !== HERE)
   const address =
-    addresses.find((a) => a.is_default && a.area_active && (!area || a.area_id === area.id)) ??
-    addresses.find((a) => a.area_active && a.area_id === area?.id) ??
-    addresses.find((a) => a.is_default) ??
-    addresses[0]
+    saved.find((a) => a.is_default && a.area_active && (!area || a.area_id === area.id)) ??
+    saved.find((a) => a.area_active && a.area_id === area?.id) ??
+    saved.find((a) => a.is_default) ??
+    saved[0]
   const start: CheckoutChoices = {
     fulfilment: Object.fromEntries(cart.groups.map((g) => [g.vendor_id, 'delivery' as const])),
     address: address?.id ?? null,

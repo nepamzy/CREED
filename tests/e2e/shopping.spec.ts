@@ -59,6 +59,8 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   await p.getByLabel('Landmark (optional)').fill('Behind the filling station')
   await p.getByRole('button', { name: 'Use this address' }).click()
   await expect(p.getByText('14 Sardauna Crescent').first()).toBeVisible()
+  // saved as Home, one tap from now on
+  await expect(p.getByRole('button', { name: 'Home', exact: true })).toBeVisible()
   await draw(p)
 
   // the sum on the button is the sum Paystack asks for
@@ -110,7 +112,7 @@ test('a promo code lowers the bill, and a wrong one says why it does not work', 
     Number(/₦([\d,.]+)/.exec(await pay.innerText())![1]!.replaceAll(',', ''))
   const full = await total()
   const box = p.getByLabel('Promo code')
-  const use = p.getByRole('button', { name: /^(Use|Apply)/ })
+  const use = p.getByRole('button', { name: /^(Use|Apply)(?! my location)/ })
   if (!(await box.isVisible())) await p.getByText('Promo code').first().click()
   await box.fill('NOSUCHCODE')
   await use.click()
