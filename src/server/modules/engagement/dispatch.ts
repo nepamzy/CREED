@@ -23,6 +23,7 @@ import {
   type PushSub,
 } from './push'
 import { safePushText } from '@/lib/push-text'
+import { TAGS, tagFor } from '@/lib/notification-tag'
 
 /**
  * Delivery worker: turns each in-app notification (written by the database triggers for orders, refunds, returns and
@@ -134,9 +135,11 @@ async function send(items: Claimed[], deps: Deps, out: DrainResult): Promise<voi
         if (!deps.push || mine.length === 0) pushStatus = 'skipped'
         else {
           const text = safePushText(n.title, n.body)
+          const tag = tagFor(n.kind, n.title)
           const payload: PushPayload = {
             id: n.id,
-            title: text.title,
+            tag,
+            title: `${TAGS[tag].dot} ${text.title}`,
             body: text.body,
             url: n.link && /^\/[A-Za-z0-9_/-]{0,120}$/.test(n.link) ? n.link : '/notifications',
           }

@@ -1,6 +1,7 @@
 import 'server-only'
 import webpush from 'web-push'
 import { logger } from '@/lib/logger'
+import type { Tag } from '@/lib/notification-tag'
 
 /**
  * Browser / phone pop-up notifications (Web Push with VAPID keys). Free, no third-party account.
@@ -13,7 +14,14 @@ import { logger } from '@/lib/logger'
  */
 export type PushConfig = { publicKey: string; privateKey: string; subject: string }
 export type PushSub = { endpoint: string; p256dh: string; auth: string }
-export type PushPayload = { id?: string; title: string; body: string; url: string }
+export type PushPayload = {
+  id?: string
+  title: string
+  body: string
+  url: string
+  /** Which colour the pop-up is tagged with. */
+  tag?: Tag
+}
 export type PushResult = 'sent' | 'gone' | 'failed' | 'disabled'
 
 const ALLOWED_HOSTS = [
