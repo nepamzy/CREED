@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { ApplicationForm } from '@/components/domain/application-form'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { Badge } from '@/components/ui/badge'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
@@ -57,13 +58,16 @@ export default async function ApplyPage() {
         </ul>
       )}
       {pending ? (
-        <div className="rounded-[1.4rem] bg-cuke-100 px-6 py-6">
-          <p className="text-lg font-bold">{pending.business_name} is waiting for our check.</p>
-          <p className="mt-1">You can add your items, prices and opening hours already.</p>
-          <ButtonLink href="/vendor" size="lg" className="mt-4">
-            Set up my shop
-          </ButtonLink>
-        </div>
+        <>
+          <div className="rounded-[1.4rem] bg-cuke-100 px-6 py-6">
+            <p className="text-lg font-bold">{pending.business_name} is waiting for our check.</p>
+            <p className="mt-1">You can add your items, prices and opening hours already.</p>
+            <ButtonLink href="/vendor" size="lg" className="mt-4">
+              Set up my shop
+            </ButtonLink>
+          </div>
+          <HowToVideo who="shop" className="mt-6" />
+        </>
       ) : (
         <ApplicationForm
           categories={categories}

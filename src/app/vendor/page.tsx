@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { ProductImage } from '@/components/shop/photo'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icons'
@@ -230,6 +231,9 @@ export default async function ShopHomePage() {
         {live && <OpenSwitch paused={h.shop.paused} />}
       </header>
 
+      {/* a shop that is waiting has time to learn: the guide comes first. Afterwards it moves to the foot */}
+      {!live && <HowToVideo who="shop" className="mb-6" />}
+
       <TodayPanel
         days={h.by_day.map((d) => ({ ...d, label: lagosDay(d.day) }))}
         week={h.week.sales_kobo}
@@ -316,6 +320,8 @@ export default async function ShopHomePage() {
           </Section>
         )}
       </div>
+
+      {live && <HowToVideo who="shop" className="mt-8" />}
     </>
   )
 }

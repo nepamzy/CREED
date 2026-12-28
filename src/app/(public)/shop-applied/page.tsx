@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { Wrap } from '@/components/shells/store-shell'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icons'
@@ -52,6 +53,7 @@ export default function ShopApplied() {
         <ButtonLink href="/vendor" size="lg" className="mt-9">
           Set up my shop
         </ButtonLink>
+        <HowToVideo who="shop" className="mt-10" />
       </div>
     </Wrap>
   )
