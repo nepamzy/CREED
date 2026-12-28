@@ -25,5 +25,7 @@ export async function saveParcelPhotoAction(_p: ActionState, fd: FormData): Prom
   })
   if (error) return dbFailed(error, 'We could not save the photo. Try again.')
   revalidatePath(`/orders/${order}`)
+  revalidatePath('/rider')
+  revalidatePath('/vendor', 'layout')
   return { ok: true, message: 'Photo saved.' }
 }

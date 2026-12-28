@@ -146,6 +146,7 @@ describe('catalogue-wide authorisation regression', () => {
           "delivery_contacts",
           "delivery_photo",
           "delivery_photo_list",
+          "delivery_steps",
           "get_notification_preferences",
           "get_product",
           "get_shop",

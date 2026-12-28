@@ -142,6 +142,8 @@ export const ACTIONS: Record<string, string> = {
   'order.rider_assigned': 'Shop chose a rider',
   'order.shop_delivering': 'Shop is delivering it itself',
   'order.photo_taken': 'A photo of the parcel was taken',
+  'order.customer_can_receive': 'The customer said they can receive it',
+  'order.customer_not_ready': 'The customer could not receive it, so it was stopped',
   'order.start_preparing': 'Shop started packing',
   'order.viewed_by_staff': 'Looked at an order',
   'pickup.completed': 'Order collected at the shop',
@@ -297,6 +299,7 @@ export function stepWords(to: string, reason: string | null): { title: string; n
   const after = (start: string) => why.slice(start.length).trim() || undefined
   if (why.startsWith('vendor_rejected:'))
     return { title: 'The shop declined it', note: after('vendor_rejected:') }
+  if (why.startsWith('customer_not_ready:')) return { title: 'The customer could not receive it' }
   if (why.startsWith('staff_cancelled:'))
     return { title: 'Creed stopped it', note: after('staff_cancelled:') }
   if (why.startsWith('staff_confirmed:'))

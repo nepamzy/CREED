@@ -36,8 +36,8 @@ const WHY: Record<string, { title: string; text: string }> = {
     text: 'Look at it in Paystack. It may be a payment that you took outside Creed.',
   },
   vendor_rejected_paid_order: {
-    title: 'A shop declined an order that was paid',
-    text: 'The money goes back by itself. Check that it did.',
+    title: 'A paid order was stopped before it left the shop',
+    text: 'If the shop declined it, the money goes back by itself. If the customer could not receive it, send it back from the order.',
   },
   refund_outcome_unknown: {
     title: 'Paystack did not answer to a refund',

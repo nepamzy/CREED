@@ -21,12 +21,18 @@ import {
   mkShop,
   mkRider,
   orderStatus,
+  rider,
   vendorAct,
 } from './rider-helpers'
 
 afterAll(async () => {
   await pool.end()
 })
+
+async function arrive(c: PoolClient, rid: string, assignment: string) {
+  await callJson(c, rider(rid), `select public.rider_start_route($1) r`, [assignment])
+  await callJson(c, rider(rid), `select public.rider_tap_arrived($1) r`, [assignment])
+}
 
 const FEE = 50_000
 const SET = `select public.shop_premises_set($1,$2,$3,$4) r`
@@ -139,7 +145,7 @@ describe('paying part before delivery', () => {
     })
   })
 
-  it('reaches the shop when the part is paid, then asks for the fee and the rest', async () => {
+  it('reaches the shop when the part is paid, then asks for the rest at the door', async () => {
     await withTx(async (c) => {
       const t = await town(c)
       await allow(c, t)
@@ -168,11 +174,16 @@ describe('paying part before delivery', () => {
          values ($1,'Test Rider','08031234567',$2,$3, now())`,
         [t.vendor, `${r.id}@example.test`, r.id],
       )
-      await accept(c, r.id, made.id)
+      const a = await accept(c, r.id, made.id)
       await collect(c, t.owner, r.id, made.id)
-      expect(await view(c, t, made.id)).toMatchObject({ can_pay_now: true, amount_kobo: FEE })
+      expect(await view(c, t, made.id)).toMatchObject({ can_pay_now: false })
+      await arrive(c, r.id, a.assignment_id)
+      expect(await view(c, t, made.id)).toMatchObject({
+        can_pay_now: true,
+        amount_kobo: o.total - o.up!,
+      })
       await payOrder(c, AAL2(t.cust), made.id)
-      expect(await view(c, t, made.id)).toMatchObject({ fee_paid: true, paid: false })
+      expect(await view(c, t, made.id)).toMatchObject({ paid: true })
       const flagged = await c.query(
         `select count(*)::int n from public.payment_transactions where order_id=$1 and status <> 'succeeded'`,
         [made.id],
@@ -207,8 +218,9 @@ describe('paying part before delivery', () => {
       await payOrder(c, AAL2(t.cust), made.id)
       for (const step of ['accept', 'start_preparing', 'mark_ready'])
         await vendorAct(c, AAL2(t.owner), made.id, step)
-      await accept(c, r.id, made.id)
+      const a = await accept(c, r.id, made.id)
       await collect(c, t.owner, r.id, made.id)
+      await arrive(c, r.id, a.assignment_id)
       await payOrder(c, AAL2(t.cust), made.id)
       const sent = (
         await c.query(

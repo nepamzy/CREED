@@ -18,6 +18,7 @@ import {
   tag,
   test,
   type Person,
+  photos,
 } from './kit'
 
 /** The actions on a staff page wait behind a line that says what they are for. */
@@ -31,6 +32,7 @@ const riding = async (status: string) => {
   await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
   await asPerson(bike.id, `select public.rider_accept_order($1) r`, [o.id])
   if (status !== 'RIDER_ASSIGNED') {
+    await photos(o.id, 'handover')
     await q(`update public.orders set status=$2 where id=$1`, [o.id, status])
     await q(`update public.delivery_assignments set status='en_route' where order_id=$1`, [o.id])
   }
@@ -73,6 +75,7 @@ test('an order that arrived without a signature is finished by hand', async ({ o
 test('no to a return, with the reason for the customer', async ({ open }) => {
   const [s, buyer, boss] = [await shop(), await person('Ngozi Eze'), await staff('support_agent')]
   const o = await order(buyer, s)
+  await photos(o.id, 'handover')
   await q(`update public.orders set status='DELIVERED' where id=$1`, [o.id])
   const item = (await one(`select id from public.order_items where order_id=$1`, [o.id])).id
   await asPerson(buyer.id, `select public.customer_request_return($1,$2,$3,$4) r`, [

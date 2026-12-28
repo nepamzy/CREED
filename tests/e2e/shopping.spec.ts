@@ -12,13 +12,15 @@ import {
   statusOf,
   tag,
   test,
+  paysFirst,
 } from './kit'
 
 test('a visitor fills a cart, opens an account at the checkout, pays, and the shop has the order', async ({
   open,
 }) => {
   const item = `Atamfa ${tag()}`
-  const s = await shop({ items: [[item, 62_000]] /* a very large order is paid first */ })
+  const s = await shop({ items: [[item, 62_000]] })
+  await paysFirst(s.id)
   await rider()
   const p = await open(null, { start: `/products?q=${encodeURIComponent(item)}` })
 

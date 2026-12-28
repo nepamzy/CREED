@@ -51,6 +51,10 @@ const MESSAGES: Record<string, string> = {
   cart_empty: 'Your cart is empty.',
   invalid_fulfilment: 'Choose pickup or delivery.',
   order_not_payable: 'This order can no longer be paid.',
+  call_first: 'Call the customer first, and mark that they can receive it.',
+  already_called: 'The customer already said yes. If something went wrong, report the order.',
+  photo_packed_first: 'The shop has to photograph the packed parcel first.',
+  photo_handover_first: 'Photograph the parcel before you hand it over.',
   fee_not_paid:
     'The customer has not paid the delivery fee yet. Call them, then wait for the tick.',
   payment_due:

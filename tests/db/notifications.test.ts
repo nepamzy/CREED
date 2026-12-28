@@ -65,6 +65,7 @@ describe('notifications are written with the event, once, and say very little', 
         'A rider will bring your order',
         'Delivered and signed for',
         'Your order is being packed',
+        'Your order is coming', // the customer said yes on the phone
         'Your order is on its way', // once, although collecting and leaving are two steps
         'Your order is placed',
         'Your rider is here',

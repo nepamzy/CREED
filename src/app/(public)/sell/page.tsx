@@ -185,7 +185,7 @@ export default async function SellPage({ searchParams }: Props) {
               a: (
                 <p>
                   Your shop delivers its own orders. Send your rider, or take them yourself. The
-                  customer pays your delivery fee with the order.
+                  customer pays your delivery fee with the order, when it reaches them.
                 </p>
               ),
             },
@@ -194,7 +194,7 @@ export default async function SellPage({ searchParams }: Props) {
               a: (
                 <p>
                   {f?.door
-                    ? `Orders up to ${formatNaira(f.door_max_kobo)} are placed without money: on a delivery the customer pays the fee when the rider has the parcel, and for the goods when they reach them. Larger orders are paid first.`
+                    ? 'When the order reaches them: the goods and the delivery together. A shop whose physical shop Creed has seen may take money first.'
                     : 'Orders are paid online before you prepare them.'}
                 </p>
               ),

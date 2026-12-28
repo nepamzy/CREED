@@ -12,6 +12,7 @@ import {
   test,
   type Person,
   type Shop,
+  paysFirst,
 } from './kit'
 
 const intoCart = (who: Person, s: Shop) =>
@@ -217,6 +218,7 @@ test('when Paystack turns Creed’s key away, the buyer can try again and the ow
   open,
 }) => {
   const s = await shop({ items: [['Generator', 90_000]] })
+  await paysFirst(s.id)
   const buyer = await person('Stranded Bello')
   await address(buyer)
   await intoCart(buyer, s)

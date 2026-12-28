@@ -68,9 +68,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
         {
           q: 'How can I pay?',
           a: `Online through Paystack: with your card, a bank transfer or USSD.${
-            f?.door
-              ? ` Orders up to ${formatNaira(f.door_max_kobo)} are placed without paying: you pay when they arrive.`
-              : ''
+            f?.door ? ' You order without paying, and pay when your order arrives.' : ''
           }`,
           link: ['How payments work', '/payments'],
           words: 'card transfer ussd bank',
@@ -79,7 +77,7 @@ export function questions(f: QuestionNumbers | null): QuestionGroup[] {
           ? [
               {
                 q: 'Can I pay when it arrives?',
-                a: `Yes, for orders up to ${formatNaira(f.door_max_kobo)} you pay nothing when you order. On a delivery you pay the fee when the rider has your order, and for your things when they reach you, on your own phone. Riders do not take cash.`,
+                a: 'Yes. You pay nothing when you order. Whoever brings it calls you first, and you pay once, for your things and the delivery, when it reaches you, on your own phone. Riders do not take cash. Some shops may ask for money first: the checkout says so.',
                 words: 'cash on delivery pod door',
               },
             ]

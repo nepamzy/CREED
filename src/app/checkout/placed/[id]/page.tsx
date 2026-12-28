@@ -45,15 +45,13 @@ const stateOf = (o: Placed) =>
     ? 'Paid'
     : o.upfront_kobo && o.status !== 'PENDING_PAYMENT' && o.status !== 'CANCELLED'
       ? `${formatNaira(o.upfront_kobo)} paid, ${formatNaira(o.total_kobo - o.upfront_kobo)} when it reaches you`
-      : o.pay_on_delivery && o.fee_kobo > 0 && o.fee_kobo < o.total_kobo
-        ? `Delivery fee ${formatNaira(o.fee_kobo)} when the rider has it, ${formatNaira(o.total_kobo - o.fee_kobo)} when it arrives`
-        : o.pay_on_delivery
-          ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
-          : o.status === 'PENDING_PAYMENT'
-            ? 'Waiting for your payment'
-            : o.status === 'CANCELLED'
-              ? 'Ended'
-              : 'Placed'
+      : o.pay_on_delivery
+        ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
+        : o.status === 'PENDING_PAYMENT'
+          ? 'Waiting for your payment'
+          : o.status === 'CANCELLED'
+            ? 'Ended'
+            : 'Placed'
 
 /** Right after checkout: what was ordered, what is left to pay, and what happens next. */
 export default async function PlacedPage({

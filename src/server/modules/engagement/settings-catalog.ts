@@ -38,13 +38,13 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
   pay_on_delivery_enabled: {
     group: 'open',
     title: 'Paying when it arrives',
-    help: 'Customers order without paying. The delivery fee is paid when the rider has the parcel, the rest when it reaches them.',
+    help: 'Customers order without paying, and pay once when the order reaches them.',
     kind: onOff,
   },
   pay_on_delivery_max_kobo: {
     group: 'open',
     title: 'Largest order that can be paid at the door',
-    help: 'Bigger orders are paid first, so that a rider does not travel for nothing.',
+    help: 'Not used now: orders of any size are paid when they arrive.',
     kind: naira(1_000, 1_000_000),
   },
   vendor_commission_bps: {

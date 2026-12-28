@@ -13,7 +13,15 @@ import {
   withTx,
   as,
 } from './helpers'
-import { callFails, callJson, mkRider, mkShop, orderStatus, vendorAct } from './rider-helpers'
+import {
+  callFails,
+  callJson,
+  mkRider,
+  mkShop,
+  orderStatus,
+  vendorAct,
+  readyToGo,
+} from './rider-helpers'
 import type { PoolClient } from 'pg'
 
 afterAll(async () => {
@@ -167,6 +175,7 @@ describe('a shop that takes the order itself', () => {
       expect((await callFails(c, AAL2(stranger.owner), go, [o.id])).code).toBe('42501')
       expect((await callFails(c, AAL2(o.cust), go, [o.id])).code).toBe('42501')
       await as(c, AAL2(s.owner), () => c.query(go, [o.id]))
+      await readyToGo(c, AAL2(s.owner), o.id)
       expect(await orderStatus(c, o.id)).toBe('PICKUP_AWAITING_HANDOVER')
 
       const code = 'ABC123'
@@ -224,6 +233,7 @@ describe('a shop that takes the order itself', () => {
       expect(await see(o.cust, 'order_shop_tracking')).toBeNull()
 
       await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      await readyToGo(c, AAL2(s.owner), o.id)
       await say(o.cust) // only the shop says where the shop is
       expect(await see(o.cust, 'order_shop_tracking')).toMatchObject({ tracking: false })
       await say(s.owner)
@@ -268,6 +278,7 @@ describe('a shop that takes the order itself', () => {
       await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
       await take(s.owner, 'pickup')
       await take(s.owner, 'handover')
+      await callJson(c, AAL2(s.owner), `select public.delivery_call_yes($1) r`, [o.id])
       expect((await list(o.cust)).taken).toHaveLength(3)
       expect(await list(nosy)).toBeNull()
       expect(

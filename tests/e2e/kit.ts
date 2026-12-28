@@ -280,6 +280,33 @@ export async function order(
   return { id: id as string, number: number as string }
 }
 /** Takes a paid order from the shelf to the customer's door, the way the three of them would. */
+/** Photos of a parcel put straight in, for stories where taking them is not what is looked at. */
+export const photos = (order: string, ...stages: ('packed' | 'handover')[]) =>
+  q(
+    `insert into app_private.delivery_photos (order_id, stage, jpeg, taken_by)
+     select $1, s, decode('ffd8ffe000104a464946' || repeat('00', 600), 'hex'), gen_random_uuid()
+       from unnest($2::text[]) s on conflict do nothing`,
+    [order, stages],
+  )
+
+/** A shop whose physical shop Creed has seen, and that takes its money before delivery. */
+export const paysFirst = (shop: string) =>
+  q(
+    `insert into public.shop_premises (vendor_id, address, shop_number, upfront_percent, approved_at, upfront_only)
+     values ($1, 'Ahmadu Bello Way', '4', 100, now(), true)`,
+    [shop],
+  )
+
+/** Takes a photo of a parcel on the screen in front of the person, and waits until it shows. */
+export async function takePhoto(where: Locator, ask: RegExp, shows: RegExp) {
+  await where.getByLabel(ask).setInputFiles({
+    name: 'parcel.png',
+    mimeType: 'image/png',
+    buffer: PNG.sync.write(new PNG({ width: 640, height: 480 })),
+  })
+  await expect(where.getByRole('img', { name: shows })).toBeVisible()
+}
+
 export async function toTheDoor(
   o: { id: string },
   s: Shop,
@@ -291,20 +318,13 @@ export async function toTheDoor(
   await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
   await as(carrier, 'rider_go_active()')
   const a = await as(carrier, 'rider_accept_order($1)', o.id)
+  // the call before going, and the photos of the parcel
+  await as(carrier, 'delivery_call_yes($1)', o.id)
+  await photos(o.id, 'packed')
   const { token } = await as(s.owner, 'vendor_issue_pickup_token($1)', o.id)
   await as(carrier, 'rider_confirm_pickup($1)', token)
   if (collected) return
-  // to be paid on arrival: the trip waits for the delivery fee
-  const [{ owed }] = await q(`select app_private.fee_owed($1) owed`, [o.id])
-  if (owed) {
-    const { customer_id } = await one(`select customer_id from public.orders where id=$1`, [o.id])
-    const pay = await asPerson(customer_id, `select public.payment_prepare($1) r`, [o.id])
-    await q(`select public.payment_apply_event($1,'charge.success',$2,$3,'NGN','{}'::jsonb)`, [
-      `e2e-${randomUUID()}`,
-      pay.reference,
-      pay.amount_kobo,
-    ])
-  }
+  await photos(o.id, 'handover')
   await as(carrier, 'rider_start_route($1)', a.assignment_id)
   if (arrived) await as(carrier, 'rider_tap_arrived($1)', a.assignment_id)
 }
@@ -618,6 +638,7 @@ export async function town() {
   await asPerson(bike.id, `select public.rider_accept_order($1) r`, [way.id])
   await q(`update public.orders set status='EN_ROUTE' where id=$1`, [way.id])
   const done = await order(buyer, s, { item: 2 })
+  await photos(done.id, 'handover')
   await q(`update public.orders set status='DELIVERED' where id=$1`, [done.id])
   await asPerson(boss.id, `select public.staff_finish_order($1,'The customer has it') r`, [done.id])
   const stopped = await order(buyer, s)

@@ -178,7 +178,6 @@ export function CheckoutForm({
   const needsAddress = wantsDelivery && !chosen
   const doorPossible = bill.door_enabled && bill.groups.some((g) => g.door_allowed)
   const doorOn = choices.payAtDoor && doorPossible // no choice to make: whatever can wait, waits
-  const someNow = bill.groups.some((g) => g.pay_timing === 'now')
   const [inPart, setInPart] = useState(false)
   // only what would wait for delivery can be partly paid first
   const partly = doorOn
@@ -529,22 +528,13 @@ export function CheckoutForm({
                   <b>Nothing to pay now.</b>
                   {wantsDelivery ? (
                     <p className="text-muted">
-                      You pay the delivery fee when the rider has your order, and for your things
-                      when they reach you. The rider leaves once the fee is paid. Both in the app,
-                      by card, bank transfer or USSD.
+                      You pay once, for your things and the delivery, when they reach you: in the
+                      app, by card, bank transfer or USSD. Whoever brings it calls you first, so
+                      keep your phone near you.
                     </p>
                   ) : (
                     <p className="text-muted">
                       You pay in the app when you collect it, by card, bank transfer or USSD.
-                    </p>
-                  )}
-                  {someNow && (
-                    <p className="mt-2 font-semibold">
-                      {bill.groups
-                        .filter((g) => g.pay_timing === 'now')
-                        .map((g) => g.vendor_name)
-                        .join(' and ')}{' '}
-                      must be paid now, because very large orders are paid first.
                     </p>
                   )}
                 </div>
@@ -554,12 +544,6 @@ export function CheckoutForm({
                 <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
                 <span>
                   <b>Pay now by card, bank transfer or USSD.</b>
-                  {bill.door_enabled &&
-                    bill.groups.some((g) => g.total_kobo > bill.door_max_kobo) && (
-                      <span className="block font-semibold">
-                        Orders above {formatNaira(bill.door_max_kobo)} cannot be paid on delivery.
-                      </span>
-                    )}
                   <span className="block text-muted">
                     If the shop cannot fill your order, your money goes back.
                   </span>

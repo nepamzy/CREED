@@ -176,7 +176,6 @@ export default async function OrderPage({
   const part = pay?.upfront_kobo ?? null
   const dueKobo = !pay || (unpaid && !part) ? order.total_kobo : pay.amount_kobo
   // the first of the two payments: only the delivery fee can be paid now
-  const feeDue = owes && pay !== null && !pay.fee_paid && pay.amount_kobo < pay.total_kobo
   const stage = orderStage({ status: order.status, fulfilment: order.fulfilment, owes, paid })
   const arrived = delivery && ARRIVED.includes(order.status)
   const collecting = order.status === 'PICKUP_AWAITING_HANDOVER'
@@ -188,10 +187,12 @@ export default async function OrderPage({
     .reverse()
     .find(
       (h) =>
-        h.to_status === 'CANCELLED' && /^(vendor_rejected|staff_cancelled)/.test(h.reason ?? ''),
+        h.to_status === 'CANCELLED' &&
+        /^(vendor_rejected|staff_cancelled|customer_not_ready)/.test(h.reason ?? ''),
     )
   const byCreed = declined?.reason?.startsWith('staff_cancelled') === true
-  const declineReason = declined?.reason?.replace(/^\w+:?\s*/, '') ?? ''
+  const notReady = declined?.reason?.startsWith('customer_not_ready') === true
+  const declineReason = notReady ? '' : (declined?.reason?.replace(/^\w+:?\s*/, '') ?? '')
   // the customer sees only money that is on its way or has arrived; one that failed is Creed's to solve
   const back = (money?.refunds ?? []).filter((r) => !['failed', 'rejected'].includes(r.status))
   const completedAt = history.find((h) => h.to_status === 'COMPLETED')?.created_at ?? null
@@ -243,9 +244,11 @@ export default async function OrderPage({
               className="rounded-[1.35rem] bg-warning-50 px-5 py-4 text-warning-700"
             >
               <b>
-                {byCreed
-                  ? 'We had to stop this order.'
-                  : `${order.vendor_name} could not take this order.`}
+                {notReady
+                  ? 'This delivery was stopped because you could not receive it, or did not pick the call.'
+                  : byCreed
+                    ? 'We had to stop this order.'
+                    : `${order.vendor_name} could not take this order.`}
               </b>
               {declineReason && (
                 <>
@@ -296,13 +299,7 @@ export default async function OrderPage({
           )}
 
           {payNow && (
-            <Panel
-              id="pay"
-              title={
-                unpaid ? 'Pay for your order' : feeDue ? 'Pay the delivery fee' : 'Pay, then sign'
-              }
-              loud
-            >
+            <Panel id="pay" title={unpaid ? 'Pay for your order' : 'Pay, then sign'} loud>
               {paying && <StillOnItsWay />}
               <p className="mb-4 text-muted">
                 {unpaid ? (
@@ -312,15 +309,6 @@ export default async function OrderPage({
                     )}
                     You pay {formatNaira(dueKobo)} plus the payment charge of {formatNaira(charge)}.
                     {part ? ` The other ${formatNaira(order.total_kobo - part)} comes later.` : ''}
-                  </>
-                ) : feeDue ? (
-                  <>
-                    {order.status === 'PICKUP_AWAITING_HANDOVER'
-                      ? 'The shop is bringing your order.'
-                      : 'Your delivery is with the rider.'}{' '}
-                    Pay the delivery fee of {formatNaira(dueKobo)} plus the payment charge of{' '}
-                    {formatNaira(charge)} now: your things set off once it is in. You pay for them
-                    when they reach you.
                   </>
                 ) : (
                   <>

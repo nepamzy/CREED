@@ -1,6 +1,5 @@
 import { Alert } from '@/components/ui/alert'
 import { formatNaira } from '@/lib/money'
-import { PaymentTicks } from './payment-ticks'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 
@@ -17,7 +16,6 @@ export async function PayAtDoorNotice({ orderId }: { orderId: string }) {
   if (!v?.pay_at_door) return null
   return (
     <div className="space-y-3">
-      <PaymentTicks view={v} />
       {v.paid ? (
         <Alert tone="success" title="Paid">
           We have the customer’s {formatNaira(v.total_kobo)}. You can hand it over.
@@ -61,9 +59,4 @@ export async function RiderPaymentGate({
       {children}
     </>
   )
-}
-
-/** On the rider's card for the whole trip: which of the two payments has come. */
-export async function RiderPaymentTicks({ orderId }: { orderId: string }) {
-  return <PaymentTicks view={await paymentOf(orderId)} />
 }

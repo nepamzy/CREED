@@ -3,8 +3,8 @@ import { afterAll, describe, expect, it } from 'vitest'
 import {
   AAL2,
   addToCart,
-  applyEvent,
   as,
+  applyEvent,
   checkoutInput,
   createUser,
   payOrder,
@@ -113,32 +113,18 @@ const notices = async (c: PoolClient, user: string) =>
   )
 
 describe('an order placed without money', () => {
-  it('asks for the delivery fee when the rider has the parcel, and for the goods at the door', async () => {
+  it('asks for everything at once, when the rider has arrived', async () => {
     await withTx(async (c) => {
       const t = await town(c)
-      // nothing to pay yet, and nothing can be started
       expect(await view(c, t)).toMatchObject({ can_pay_now: false, paid: false })
       expect((await payFails(c, t)).message).toContain('order_not_payable')
 
       const a = await collected(c, t)
-      expect(await view(c, t)).toMatchObject({
-        can_pay_now: true,
-        amount_kobo: FEE,
-        fee_paid: false,
-      })
-      expect(await notices(c, t.cust)).toContain('Your delivery is with the rider')
-      expect(await notices(c, t.rider)).toContain('You have the parcel')
-
-      await payOrder(c, AAL2(t.cust), t.order)
-      expect(await view(c, t)).toMatchObject({ fee_paid: true, paid: false, can_pay_now: false })
-      expect(await notices(c, t.rider)).toContain('Delivery fee paid')
-      // the fee was the rider's, all of it
-      expect(await shares(c, t)).toEqual([{ paid: FEE, shop: 0, rider: FEE }])
-
+      // the parcel is on its way and nothing is owed yet
+      expect(await view(c, t)).toMatchObject({ can_pay_now: false, paid: false })
       await arrive(c, t, a.assignment_id)
       const { total, due } = await money(c, t)
-      expect(await view(c, t)).toMatchObject({ can_pay_now: true, amount_kobo: total - FEE })
-      // no handover on the fee alone
+      expect(await view(c, t)).toMatchObject({ can_pay_now: true, amount_kobo: total })
       const code = await customerCode(c, t.cust, t.order)
       expect(
         (
@@ -151,13 +137,11 @@ describe('an order placed without money', () => {
 
       await payOrder(c, AAL2(t.cust), t.order)
       expect(await view(c, t)).toMatchObject({ paid: true, can_pay_now: false })
-      expect(await shares(c, t)).toEqual([
-        { paid: FEE, shop: 0, rider: FEE },
-        { paid: total - FEE, shop: due - FEE, rider: null },
-      ])
+      // one payment: the fee is the rider's, the rest of the shop's share goes to the shop
+      expect(await shares(c, t)).toEqual([{ paid: total, shop: due - FEE, rider: FEE }])
+      expect(await notices(c, t.rider)).toContain('Paid in full')
       expect((await riderScans(c, t.rider, t.order, code.token)).ok).toBe(true)
       expect(await orderStatus(c, t.order)).toBe('COMPLETED')
-      // the shop is owed nothing more, and the books saw no double payment
       const line = (
         await c.query(
           `select due_kobo - sent_kobo as rest from public.order_settlement_lines where order_id=$1`,
@@ -172,62 +156,10 @@ describe('an order placed without money', () => {
     })
   })
 
-  it('keeps the trip locked and the place untold until the fee is in', async () => {
+  it('flags a payment that is made twice', async () => {
     await withTx(async (c) => {
       const t = await town(c)
-      const a = await collected(c, t)
-      const go = `select public.rider_start_route($1)`
-      const jobs = `select public.my_assignments() r`
-      const map = `select public.rider_job_map($1) r`
-      expect((await callFails(c, rider(t.rider), go, [a.assignment_id])).message).toContain(
-        'fee_not_paid',
-      )
-      const [locked] = await callJson(c, rider(t.rider), jobs)
-      expect(locked).toMatchObject({ fee_due: true, dest_lat: null, street: null, spot: null })
-      expect((await callJson(c, rider(t.rider), map, [a.assignment_id])).destination).toBeNull()
-      // the rider can still call
-      const who = await callJson(c, rider(t.rider), `select public.rider_customer_contact($1) r`, [
-        a.assignment_id,
-      ])
-      expect(who.name).toBeTruthy()
-
-      await payOrder(c, AAL2(t.cust), t.order)
-      const [open] = await callJson(c, rider(t.rider), jobs)
-      expect(open.fee_due).toBe(false)
-      expect(open.dest_lat).not.toBeNull()
-      expect((await callJson(c, rider(t.rider), map, [a.assignment_id])).destination).not.toBeNull()
-      await arrive(c, t, a.assignment_id)
-      expect(await orderStatus(c, t.order)).toBe('ARRIVAL_DETECTED')
-    })
-  })
-
-  it('tells a shop that brings it itself the place only after the fee', async () => {
-    await withTx(async (c) => {
-      const t = await town(c)
-      for (const step of ['accept', 'start_preparing', 'mark_ready'])
-        await vendorAct(c, AAL2(t.owner), t.order, step)
-      await as(c, AAL2(t.owner), () =>
-        c.query(`select public.vendor_deliver_myself($1)`, [t.order]),
-      )
-      const where = () =>
-        callJson(c, AAL2(t.owner), `select public.order_destination($1) r`, [t.order])
-      expect(await where()).toMatchObject({ fee_due: true, lat: null, street: null, spot: null })
-      // the customer sees their own place all along
-      const own = await callJson(c, AAL2(t.cust), `select public.order_destination($1) r`, [
-        t.order,
-      ])
-      expect(own.lat).not.toBeNull()
-      await payOrder(c, AAL2(t.cust), t.order)
-      const now = await where()
-      expect(now.fee_due).toBe(false)
-      expect(now.lat).not.toBeNull()
-    })
-  })
-
-  it('flags a delivery fee that is paid twice', async () => {
-    await withTx(async (c) => {
-      const t = await town(c)
-      await collected(c, t)
+      await arrive(c, t, (await collected(c, t)).assignment_id)
       const [one, two] = [
         await prepare(c, AAL2(t.cust), t.order),
         await prepare(c, AAL2(t.cust), t.order),
@@ -241,14 +173,15 @@ describe('an order placed without money', () => {
     })
   })
 
-  it('gives the fee back when the order is stopped after it was paid', async () => {
+  it('gives the money back when the order is stopped after it was paid', async () => {
     await withTx(async (c) => {
       const t = await town(c)
-      await collected(c, t)
+      await arrive(c, t, (await collected(c, t)).assignment_id)
+      const { total } = await money(c, t)
       await payOrder(c, AAL2(t.cust), t.order)
       await c.query(`update public.orders set status='CANCELLED' where id=$1`, [t.order])
       await c.query(
-        `insert into public.order_status_history (order_id, from_status, to_status, actor_id, reason) values ($1,'EN_ROUTE','CANCELLED',null,'staff_cancelled: test')`,
+        `insert into public.order_status_history (order_id, from_status, to_status, actor_id, reason) values ($1,'ARRIVAL_DETECTED','CANCELLED',null,'staff_cancelled: test')`,
         [t.order],
       )
       await as(c, null, async () => undefined)
@@ -256,7 +189,7 @@ describe('an order placed without money', () => {
       const r = (await c.query(`select public.refund_auto_start($1,'paystack_test') r`, [t.order]))
         .rows[0].r
       await c.query(`reset role`)
-      expect(r.amount_kobo).toBe(FEE)
+      expect(r.amount_kobo).toBe(total)
     })
   })
 })
