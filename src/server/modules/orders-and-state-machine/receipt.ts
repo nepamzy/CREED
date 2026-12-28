@@ -1,11 +1,11 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib'
 import QRCode from 'qrcode'
-import { WORD_C, WORD_REED } from '@/components/ui/logo-shape'
 import { formatNaira } from '@/lib/money'
 import { orderBill, orderStage } from '@/lib/order-view'
 import { siteUrl } from '@/lib/site'
 import { lagosDateTime } from '@/lib/time'
 import type { OrderItemRow, OrderRow } from './queries'
+import { RECEIPT_LOGO } from './receipt-logo'
 
 const hex = (h: string): RGB => {
   const n = parseInt(h, 16)
@@ -28,8 +28,6 @@ const W = 595 // A4 upright, in points
 const H = 842
 const M = 44
 const R = W - M
-/** the width of the logo in its own drawing units */
-const LOGO_UNITS = 3701
 
 /** the customer has it, whatever happened afterwards */
 const THERE = [
@@ -213,10 +211,11 @@ export async function buildReceiptPdf(a: {
 
   // the top: logo and number
   torn(0, H, W, 108, ZOBO, 17)
-  const scale = 122 / LOGO_UNITS
-  for (const path of [WORD_C, WORD_REED])
-    page.drawSvgPath(path, { x: M, y: H - 42, scale, color: WHITE })
-  text('Everything Kaduna sells', M, H - 86, { size: 9.5, color: PINK })
+  const logo = await doc.embedPng(Buffer.from(RECEIPT_LOGO, 'base64'))
+  const logoWidth = 140
+  const logoHeight = (logoWidth * logo.height) / logo.width
+  page.drawImage(logo, { x: M, y: H - 10 - logoHeight, width: logoWidth, height: logoHeight })
+  text('Everything Kaduna sells', M, H - 92, { size: 9.5, color: PINK })
   right('Receipt', R, H - 52, { size: 11, color: PINK })
   right(o.order_number, R, H - 78, { f: bold, size: 21, color: WHITE })
   y = H - 138

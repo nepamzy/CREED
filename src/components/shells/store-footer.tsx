@@ -50,7 +50,7 @@ export function StoreFooter() {
     <footer className="on-dark mt-16 bg-plum-900 pb-20 text-plum-text md:pb-0">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-9 px-4 pb-10 pt-12 lg:grid-cols-[1.5fr_repeat(4,1fr)]">
         <div className="col-span-2 lg:col-span-1">
-          <Logo tone="light" height={34} />
+          <Logo tone="light" full height={90} />
           <p className="mt-3 max-w-xs">
             Shops across Kaduna in one place. See the full price first, then sign when it arrives.
           </p>

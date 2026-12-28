@@ -10,7 +10,7 @@ export function AuthFrame({ children }: { children: ReactNode }) {
       <aside className="on-dark relative hidden overflow-hidden text-white lg:block">
         <div aria-hidden="true" className="zig-right absolute inset-0 bg-brand-700" />
         <div className="sticky top-0 flex h-dvh max-h-[60rem] flex-col px-12 pb-0 pt-10 xl:px-16">
-          <Logo tone="light" height={30} />
+          <Logo tone="light" full height={90} className="self-start" />
           <p className="display mt-[9vh] max-w-[14ch] text-[2.7rem] font-extrabold leading-[1.08] xl:text-[3.2rem]">
             Everything Kaduna sells, signed for at your door.
           </p>

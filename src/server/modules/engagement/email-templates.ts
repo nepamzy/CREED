@@ -84,7 +84,7 @@ export function renderEmail(l: Layout): RenderedEmail {
 <span style="display:none;max-height:0;overflow:hidden;opacity:0">${e(l.preheader)}</span>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${C.petal}"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#ffffff;border-radius:22px;overflow:hidden">
-<tr><td style="background:${C.zobo};padding:22px 30px"><a href="${e(site)}" style="text-decoration:none;color:#ffffff;font-size:26px;font-weight:800"><img src="${e(site)}/brand/creed-email.png" width="118" height="25" alt="Creed" style="display:block;border:0;color:#ffffff;font-size:26px;font-weight:800"></a></td></tr>
+<tr><td style="background:${C.zobo};padding:22px 30px"><a href="${e(site)}" style="text-decoration:none;color:#ffffff;font-size:26px;font-weight:800"><img src="${e(site)}/brand/creed-email.png" width="180" height="92" alt="Creed" style="display:block;border:0;color:#ffffff;font-size:26px;font-weight:800"></a></td></tr>
 <tr><td style="padding:30px 30px 32px">
 <h1 style="margin:0 0 14px;font-size:25px;line-height:1.25;color:${C.ink}">${e(l.heading)}</h1>
 ${p}${code}${details}${button}${note}

@@ -1,54 +1,46 @@
+/* eslint-disable @next/next/no-img-element -- small pictures of our own, already cut to size */
 import Link from '@/components/ui/link'
 import { cn } from './cn'
-import { MARK_MOUTH, WORD_BOX, WORD_C, WORD_RATIO, WORD_REED } from './logo-shape'
 
-/** The Creed name, drawn. `light` is for zobo and plum backgrounds. */
+// made from the artwork in brand/ by scripts/brand-pictures.mjs
+const WORD = { src: '/brand/logo-word.png', ratio: 600 / 203 }
+const FULL = { src: '/brand/logo.png', ratio: 900 / 419 }
+
+/**
+ * The Creed logo. `full` adds "Crocodile City, Kaduna" under the name, for places with room for it. The name is deep zobo, so
+ * on zobo and plum backgrounds (`light`) it stands on a white card.
+ */
 export function Wordmark({
-  height = 26,
+  height = 40,
   tone = 'dark',
+  full = false,
   className,
 }: {
   height?: number
   tone?: 'dark' | 'light'
+  full?: boolean
   className?: string
 }) {
+  const art = full ? FULL : WORD
   return (
-    <svg
-      viewBox={WORD_BOX}
-      width={Math.round(height * WORD_RATIO)}
-      height={height}
-      aria-hidden="true"
-      focusable="false"
-      className={className}
+    <span
+      className={cn(
+        'inline-block shrink-0',
+        tone === 'light' && 'rounded-xl bg-white px-2.5 py-1.5',
+        className,
+      )}
     >
-      <path className={tone === 'light' ? 'fill-cuke-400' : 'fill-brand-700'} d={WORD_C} />
-      <path className={tone === 'light' ? 'fill-white' : 'fill-ink'} d={WORD_REED} />
-    </svg>
+      <img src={art.src} width={Math.round(height * art.ratio)} height={height} alt="" />
+    </span>
   )
 }
 
-/** The square app icon, for places too small for the name. */
+/** The crocodile alone, for places too small for the name. */
 export function BrandMark({ size = 36, className }: { size?: number; className?: string }) {
   return (
-    <svg
-      viewBox="0 0 100 100"
-      width={size}
-      height={size}
-      aria-hidden="true"
-      focusable="false"
-      className={className}
-    >
-      <rect width="100" height="100" rx="25" className="fill-brand-700" />
-      <path
-        d={MARK_MOUTH}
-        className="fill-cuke-400 stroke-cuke-400"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-      <circle cx="56" cy="25" r="9.6" className="fill-brand-700" />
-      <circle cx="56" cy="25" r="7.6" fill="#fff" />
-      <circle cx="57.8" cy="25" r="3.8" className="fill-ink" />
-    </svg>
+    <span className={cn('inline-block rounded-xl bg-white p-1', className)}>
+      <img src="/brand/croc.png" width={size - 8} height={size - 8} alt="" />
+    </span>
   )
 }
 
@@ -56,21 +48,23 @@ export function BrandMark({ size = 36, className }: { size?: number; className?:
 export function Logo({
   href = '/',
   tone = 'dark',
-  height = 26,
+  height = 40,
+  full = false,
   className,
 }: {
   href?: string
   tone?: 'dark' | 'light'
   height?: number
+  full?: boolean
   className?: string
 }) {
   return (
     <Link
       href={href}
       aria-label="Creed home"
-      className={cn('touch-target inline-flex items-center', className)}
+      className={cn('touch-target inline-flex shrink-0 items-center', className)}
     >
-      <Wordmark height={height} tone={tone} />
+      <Wordmark height={height} tone={tone} full={full} />
     </Link>
   )
 }
