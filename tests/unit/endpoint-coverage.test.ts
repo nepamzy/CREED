@@ -131,6 +131,7 @@ describe('every server action checks who is calling', () => {
     'typedSignatureEnabled', // answers yes or no
     'chooseAreaAction', // remembers an area in a cookie
     'areaSpotsAction', // the public list of known places in an area
+    'namePlaceForShopAction', // names a point in Kaduna for somebody signing up a shop, with limits
     'addToCartAction', // a visitor's cart lives in a cookie; signed in, the database checks
     'setQuantityAction',
   ])

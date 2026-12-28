@@ -9,7 +9,13 @@ export function upfrontKobo(totalKobo: number, feeKobo: number, percent: number)
 
 export type Premises = { address: string; number: string; percent: number }
 
-/** The boxes `hasShop`, `shopAddress`, `shopNumber` and `upfront`. Nothing when the box is not ticked. */
+/** What is kept for a shop that has no number on its door. */
+export const NO_NUMBER = 'No number'
+
+/**
+ * The boxes `hasShop`, `shopAddress`, `shopNumber` and `upfront`. Nothing when the box is not ticked. The number may be left out by
+ * somebody whose address came from their phone's location (`located`), since not every door has one.
+ */
 export function readPremises(
   fd: FormData,
 ): { premises: Premises | null } | { field: string; error: string } {
@@ -21,7 +27,7 @@ export function readPremises(
   const address = one('shopAddress')
   if (address.length < 5 || address.length > 200)
     return { field: 'shopAddress', error: 'Enter the full address of your shop.' }
-  const number = one('shopNumber')
+  const number = one('shopNumber') || (fd.get('located') === '1' ? NO_NUMBER : '')
   if (!number || number.length > 40)
     return { field: 'shopNumber', error: 'Enter the number of your shop.' }
   const typed = one('upfront').replace(/%$/, '')

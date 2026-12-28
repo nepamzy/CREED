@@ -1,5 +1,7 @@
 'use client'
+import { useState } from 'react'
 import { PremisesFields } from './premises-fields'
+import { ShopHere, type Here } from './shop-here'
 import { AreaSelect } from '@/components/domain/area-select'
 import { CategoryPicker, type ShopCategory } from '@/components/domain/category-picker'
 import { Input, Textarea } from '@/components/ui/fields'
@@ -33,6 +35,7 @@ export function ShopFields({
   start?: Partial<ShopDetails>
 }) {
   const at = (field: string) => (state.field === field ? state.error : undefined)
+  const [here, setHere] = useState<Here | null>(null)
   return (
     <>
       <Input
@@ -61,6 +64,7 @@ export function ShopFields({
         hint="One or two sentences. For example: Original Ankara and lace, sold by the yard or in bundles."
         error={at('description')}
       />
+      <ShopHere areas={areas} onFound={setHere} />
       <AreaSelect
         areas={areas}
         label="Area your shop is in"
@@ -79,7 +83,8 @@ export function ShopFields({
         hint="Street, number and something a rider can see, like a bank or a filling station."
         error={at('pickup')}
       />
-      <PremisesFields state={state} start={start?.premises} />
+      {here && <input type="hidden" name="located" value="1" />}
+      <PremisesFields state={state} start={start?.premises} found={here} />
       <p className="rounded-2xl bg-warning-50 px-4 py-3 text-warning-700">
         <strong>
           Payments reach your bank account the next working day. Nothing comes in on weekends.

@@ -7,9 +7,12 @@ import type { Premises } from '@/lib/upfront'
 export function PremisesFields({
   state,
   start,
+  found,
 }: {
   state: { field?: string; error?: string }
   start?: Premises | null
+  /** what the phone's location gave, to start the boxes with */
+  found?: { words: string; number: string | null } | null
 }) {
   const [has, setHas] = useState(Boolean(start))
   const at = (field: string) => (state.field === field ? state.error : undefined)
@@ -27,14 +30,14 @@ export function PremisesFields({
             label="Full address of your shop"
             name="shopAddress"
             maxLength={200}
-            defaultValue={start?.address}
+            defaultValue={start?.address ?? found?.words}
             error={at('shopAddress')}
           />
           <Input
-            label="Shop number"
+            label={found ? 'Shop number (optional)' : 'Shop number'}
             name="shopNumber"
             maxLength={40}
-            defaultValue={start?.number}
+            defaultValue={start?.number ?? found?.number ?? ''}
             error={at('shopNumber')}
           />
           <Input
