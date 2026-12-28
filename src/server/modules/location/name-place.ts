@@ -15,7 +15,8 @@ const answer = z.object({
           name: z.string().optional(),
           street: z.string().optional(),
           housenumber: z.string().optional(),
-          neighbourhood: z.string().optional(),
+          district: z.string().optional(),
+          locality: z.string().optional(),
         }),
       }),
     )
@@ -44,7 +45,7 @@ export async function askPlace(at: LatLng, wait = 4000): Promise<Place | null> {
   const cfg = roadsConfig()
   if (!cfg) return null
   try {
-    const url = `${cfg.baseUrl}/geocode/reverse?point.lat=${at.lat}&point.lon=${at.lng}&size=1`
+    const url = `${cfg.placesUrl}/reverse?lat=${at.lat}&lon=${at.lng}&limit=1`
     const res = await fetch(url, {
       headers: { authorization: cfg.key },
       cache: 'no-store',
@@ -55,7 +56,8 @@ export async function askPlace(at: LatLng, wait = 4000): Promise<Place | null> {
       return null
     }
     const found = answer.parse(await res.json()).features[0]!.properties
-    return { words: placeWords(found), number: found.housenumber?.trim().slice(0, 40) || null }
+    const words = placeWords({ ...found, neighbourhood: found.district ?? found.locality })
+    return { words, number: found.housenumber?.trim().slice(0, 40) || null }
   } catch {
     console.error('places: the map service did not answer')
     return null

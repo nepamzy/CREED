@@ -8,7 +8,7 @@ test('Somebody opening a shop from where they stand gets the area and address fi
   await p.goto('/sell')
   await p.getByRole('button', { name: 'I am there now, use this location' }).click()
   await expect(p.getByLabel('Area your shop is in')).toHaveValue(kawo.id)
-  await expect(p.getByLabel('Address where orders are collected')).not.toHaveValue('')
+  await expect(p.getByLabel('Address where orders are collected')).toHaveValue(/Stand-in Close/)
 
   // the shop's own number may be left out now
   await p.getByLabel(/I have a physical shop/).check()

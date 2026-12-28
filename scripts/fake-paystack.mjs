@@ -77,7 +77,7 @@ createServer(async (req, res) => {
       })
     }
     // It names every spot the same, so a story can tell that the words came from the map.
-    if (req.method === 'GET' && url.pathname === '/roads/geocode/reverse') {
+    if (req.method === 'GET' && url.pathname === '/roads/photon/v1/reverse') {
       res.writeHead(200, { 'content-type': 'application/json' })
       return res.end(
         JSON.stringify({
