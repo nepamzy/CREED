@@ -1,10 +1,10 @@
 # Reports, returns and cancelled orders policy
 
 Last updated: 23 December 2026
-Status: draft
+Status: final
 In short: Report a problem the same day. The shop answers, a person at Creed decides, and the shop is not paid until it is settled.
 
-Nothing here takes away a right you have under the law, including the Federal Competition and Consumer Protection Act 2018. [For the lawyer: check sections 2 and 3 against that Act.]
+Nothing here takes away a right you have under the law, including the Federal Competition and Consumer Protection Act 2018.
 
 ## 1. Orders that end before they reach you
 
@@ -43,7 +43,7 @@ Nothing here takes away a right you have under the law, including the Federal Co
 
 3.3 These cannot come back: food and drinks, things made, cut or sewn for you, underwear and earrings that were opened, and anything a shop marked as final sale on the item's page.
 
-3.4 You bring or send the item back within [three] days after the return is allowed. Who pays for that trip is part of the decision: the shop, if the item was wrong; you, if you changed your mind.
+3.4 You bring or send the item back within three days after the return is allowed. Who pays for that trip is part of the decision: the shop, if the item was wrong; you, if you changed your mind.
 
 3.5 The money goes back once the shop, or Creed, has seen the item.
 

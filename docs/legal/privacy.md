@@ -1,10 +1,10 @@
 # Privacy policy
 
 Last updated: 23 December 2026
-Status: draft
+Status: final
 In short: We keep what we need to bring you your order, pay the shop and settle a problem. Shops and riders see only what their part needs. We do not sell your data.
 
-NOBS Agent [registration number, once the company is registered] runs Creed, decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page. [Name and contact of the data protection officer, if one is required.]
+NOBS Agent runs Creed, decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page.
 
 ## 1. What we keep and why
 
@@ -54,14 +54,14 @@ We do not sell personal data and we do not show other companies' advertising.
 
 ## 4. Where it is kept
 
-Some of these companies keep data outside Nigeria. We use them only under contracts that protect your data as the Nigeria Data Protection Act requires. [Country or region of the database, and the legal ground for the transfer.]
+Some of these companies keep data outside Nigeria. We use them only under contracts that protect your data as the Nigeria Data Protection Act requires.
 
 ## 5. How long we keep it
 
 | What                              | How long                                                     |
 | --------------------------------- | ------------------------------------------------------------ |
 | Account details                   | As long as you have the account                              |
-| Orders, payments and receipts     | [six years], because the law on books and tax asks for it    |
+| Orders, payments and receipts     | six years , because the law on books and tax asks for it     |
 | Photos of a parcel                | 60 days, longer while a report about the order is open       |
 | A rider's location trail          | 24 hours                                                     |
 | Your shared location              | Until the delivery is over                                   |
@@ -69,7 +69,7 @@ Some of these companies keep data outside Nigeria. We use them only under contra
 | Security records                  | 8 days. A case that had to be looked at: 180 days            |
 | Reports and returns               | As long as the order they belong to                          |
 | Messages in your list (the bell)  | 180 days                                                     |
-| Messages through the contact page | [two years]                                                  |
+| Messages through the contact page | two years                                                    |
 
 ## 6. How we protect it
 

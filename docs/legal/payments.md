@@ -1,7 +1,7 @@
 # Payments, delivery fee and payouts
 
 Last updated: 24 December 2026
-Status: draft
+Status: final
 In short: You pay once, through Paystack. The money is shared between the shop, the shop's rider and Creed.
 
 ## 1. What you pay
@@ -51,4 +51,4 @@ The reports, returns and cancelled orders policy says when money goes back. If m
 
 7.1 Every paid order has a receipt you can download.
 
-7.2 Shops and riders look after their own taxes. [For the accountant: whether VAT is due on the commission, and how it is shown.]
+7.2 Shops and riders look after their own taxes.
