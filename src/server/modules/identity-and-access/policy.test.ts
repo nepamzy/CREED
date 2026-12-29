@@ -140,7 +140,7 @@ describe('policyFor', () => {
   it('prefers the longest prefix', () =>
     expect(policyFor('/admin/roles/x')?.prefix).toBe('/admin/roles'))
   it('public paths have no policy', () => {
-    for (const p of ['/', '/login', '/signup', '/design', '/offline'])
+    for (const p of ['/', '/login', '/join', '/signup', '/design', '/offline'])
       expect(policyFor(p)).toBeNull()
   })
 })

@@ -20,7 +20,7 @@ const TABS: Record<'visitor' | 'customer' | 'vendor' | 'rider' | 'admin', StoreT
     HOME,
     BROWSE,
     { href: '/vendors', label: 'Shops', icon: 'store' },
-    { href: '/login', label: 'Sign in', icon: 'user', also: ['/signup'] },
+    { href: '/login', label: 'Sign in', icon: 'user', also: ['/join', '/signup'] },
   ],
   customer: [
     HOME,

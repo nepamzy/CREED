@@ -126,7 +126,7 @@ export async function StoreHeader() {
                 >
                   Sign in
                 </Link>
-                <ButtonLink href="/signup" size="sm" variant="primary">
+                <ButtonLink href="/join" size="sm" variant="primary">
                   Create account
                 </ButtonLink>
               </span>

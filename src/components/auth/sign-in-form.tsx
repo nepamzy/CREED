@@ -113,7 +113,7 @@ export function SignInForm({
               New here?{' '}
               <Link
                 className="font-semibold text-brand-700 underline"
-                href={next === '/' ? '/signup' : `/signup?next=${encodeURIComponent(next)}`}
+                href={next === '/' ? '/join' : `/signup?next=${encodeURIComponent(next)}`}
               >
                 Open an account
               </Link>

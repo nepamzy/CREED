@@ -230,6 +230,6 @@ export function safeNextPath(next: string | null | undefined): string {
   const url = new URL(next, HERE)
   const path = url.pathname + url.search + url.hash
   if (url.origin !== HERE || path.startsWith('//')) return '/'
-  if (/^\/(login|signup|staff-login|auth)(\/|$)/.test(url.pathname)) return '/'
+  if (/^\/(login|join|signup|staff-login|auth)(\/|$)/.test(url.pathname)) return '/'
   return path
 }
