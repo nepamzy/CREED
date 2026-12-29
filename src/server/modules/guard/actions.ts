@@ -77,7 +77,7 @@ export async function holdMoneyAction(_p: ActionState, fd: FormData): Promise<Ac
   return ask(
     'guard_hold',
     { p_vendor: vendor || null, p_rider: rider || null, p_reason: text(fd, 'reason', 300) },
-    'Held back. Nothing can be paid to them until the money is set free on the Guard page.',
+    'Held back. Nothing can be paid to them until somebody sets the money free.',
   )
 }
 

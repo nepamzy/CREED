@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'
 import { MoneyBack } from '@/components/admin/money-back'
+import { ShopPayouts } from '@/components/admin/shop-payouts'
 import {
   AnotherRider,
   FinishOrder,
@@ -120,6 +121,15 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
       )}
       <div className="grid grid-cols-1 gap-x-8 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div>
+          {admin && (
+            <div className="mb-6">
+              <ShopPayouts
+                vendorId={more.shop.id}
+                shop={order.vendor_name}
+                orderNumber={order.order_number}
+              />
+            </div>
+          )}
           <Section id="do" title="What you can do">
             <div className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
               {trip?.status === 'accepted' && ops && (
