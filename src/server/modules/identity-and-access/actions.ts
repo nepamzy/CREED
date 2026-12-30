@@ -702,3 +702,12 @@ export async function removeFactorAction(
   await recordSecurityEvent(who.userId, 'mfa.factor_removed')
   return { ok: true }
 }
+
+/** Tells a shop signing up whose invite code it typed. */
+export async function codeOwnerAction(code: string): Promise<{ name: string | null } | null> {
+  if (!(await crowdLimit('shop-code', 3600, 600))) return null
+  const { data, error } = await createSupabaseServiceClient().rpc('shop_code_owner', {
+    p_code: String(code).slice(0, 40),
+  })
+  return error ? null : { name: typeof data === 'string' ? data : null }
+}

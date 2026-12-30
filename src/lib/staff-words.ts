@@ -193,6 +193,8 @@ export const ACTIONS: Record<string, string> = {
   'role.granted': 'Gave a role',
   'role.revoked': 'Took a role away',
   'setting.changed': 'Changed a setting',
+  'settings.changed': 'Changed a setting',
+  'vendor_invites.creator': 'Made a creator invitation',
   'shop.payment_first_only': 'Made a shop payment first only',
   'shop.pay_on_delivery_back': 'Gave a shop pay on delivery again',
   'shop.premises_saved': 'Shop saved its physical address',

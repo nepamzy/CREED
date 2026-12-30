@@ -134,6 +134,7 @@ describe('every server action checks who is calling', () => {
     'namePlaceForShopAction', // names a point in Kaduna for somebody signing up a shop, with limits
     'addToCartAction', // a visitor's cart lives in a cookie; signed in, the database checks
     'setQuantityAction',
+    'codeOwnerAction', // the shop sign-up names the owner of an invite code, with a limit
   ])
   const HELPERS: Record<string, [string, string]> = {
     myShop: ['src/server/modules/vendors-and-catalogue/my-shop.ts', 'gate('],

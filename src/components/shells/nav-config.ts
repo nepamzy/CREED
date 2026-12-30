@@ -14,6 +14,7 @@ export const VENDOR_NAV: NavItem[] = [
   { href: '/vendor/profile', label: 'My shop', icon: 'store', group: 'Shop' },
   { href: '/vendor/riders', label: 'My riders', icon: 'bike', group: 'Shop' },
   { href: '/vendor/reviews', label: 'Reviews', icon: 'star', group: 'Shop' },
+  { href: '/account/code', label: 'Shops you brought', icon: 'users', group: 'Shop' },
   { href: '/vendor/help', label: 'Help', icon: 'help', group: 'Shop' },
   { href: '/account/phone', label: 'Alerts', icon: 'bell', group: 'Shop' },
 ]
@@ -37,6 +38,7 @@ export const ADMIN_NAV: NavItem[] = [
   { href: '/admin/riders', label: 'Riders', icon: 'bike', group: 'People' },
   { href: '/admin/users', label: 'Users', icon: 'users', group: 'People' },
   { href: '/admin/invites', label: 'Shop invitations', icon: 'mail', group: 'People' },
+  { href: '/admin/creators', label: 'Creators', icon: 'star', group: 'People' },
   { href: '/admin/roles', label: 'Roles', icon: 'key', group: 'People' },
   { href: '/admin/shop-pay', label: 'Pay shops', icon: 'bank', group: 'Money' },
   { href: '/admin/rider-pay', label: 'Pay riders', icon: 'naira', group: 'Money' },

@@ -82,6 +82,7 @@ export function ShopSignUpForm({
       </h3>
       <div className={half === 'shop' ? 'space-y-6' : 'hidden'}>
         <ShopFields state={wrong} categories={categories} areas={areas} />
+        <ReferralField start={code} />
         <Button type="button" size="lg" onClick={goOn} className="w-full">
           Continue
         </Button>
@@ -92,7 +93,6 @@ export function ShopSignUpForm({
           state={wrong}
           phoneHint="So Creed and your customers’ riders can reach you about an order."
         />
-        <ReferralField start={code} error={wrong.field === 'referral' ? wrong.error : undefined} />
         <ReportWarning />
         <AgeAndTerms state={wrong}>
           the <LegalLink href="/legal/vendor-agreement">shop agreement</LegalLink>. Creed keeps{' '}

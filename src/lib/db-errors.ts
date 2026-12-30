@@ -104,8 +104,9 @@ const MESSAGES: Record<string, string> = {
   code_not_found: 'That rider code is wrong or has run out of time. Ask your shop for a new one.',
   already_linked: 'This account is already linked to a shop.',
   refunds_not_available: 'If something is wrong with your order, report it instead.',
+  creator_name_needed: 'Write the creator’s name, 2 to 60 letters.',
   ordering_closed:
-    'Creed is not taking orders at the moment. Your cart is kept, so you can order as soon as we open again.',
+    'Shopping is not open yet. Your cart is kept, and you get an alert when it opens.',
   note_too_long: 'Keep the note to your rider under 120 characters.',
   invalid_cart: 'We could not read your cart. Remove an item and try again.',
   invalid_label: 'Give this address a short name, such as Home (2 to 40 letters).',

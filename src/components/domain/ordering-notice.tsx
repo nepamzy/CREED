@@ -10,7 +10,8 @@ export async function OrderingNotice() {
       data-testid="ordering-notice"
       className="bg-cuke-400 px-4 py-2.5 text-center text-[0.95rem] font-semibold text-ink"
     >
-      Orders are paused for now. You can look around and fill your cart; it will be kept for you.
+      We are signing up shops and riders. Shopping opens when there are enough, and everyone with an
+      account gets an alert.
     </p>
   )
 }

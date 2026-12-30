@@ -145,6 +145,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
     requirement: { roles: ['platform_admin', 'support_agent', 'finance_admin'], aal: 'aal2' },
   },
   { prefix: '/admin/invites', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  { prefix: '/admin/creators', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/delivery-locations', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   {
     prefix: '/admin/rider-issues',

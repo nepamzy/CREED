@@ -1,4 +1,4 @@
-import { expect, one, person, tag, test } from './kit'
+import { expect, one, person, staff, tag, test } from './kit'
 
 test('somebody chooses a code, and it is theirs', async ({ open }) => {
   const ada = await person('Ada Obi')
@@ -13,4 +13,32 @@ test('somebody chooses a code, and it is theirs', async ({ open }) => {
   // a shop that follows the link has the code filled in
   const q = await open(null, { start: `/sell?code=${code}` })
   await expect(q.locator('input[name="referral"]')).toHaveValue(code)
+})
+
+test('a shop signing up is told whose invite code it typed', async ({ open }) => {
+  const ada = await person('Ada Obi')
+  const code = `INV${tag().toUpperCase()}`
+  await one(`insert into public.shop_codes (user_id, code) values ($1, $2) returning code`, [
+    ada.id,
+    code,
+  ])
+  const p = await open(null, { start: '/sell' })
+  const box = p.getByRole('textbox', { name: /Invite code/ })
+  await box.fill(code)
+  await box.blur()
+  await expect(p.getByRole('main')).toContainText('Successful. You are linked with Ada.')
+  await box.fill('NOBODYHASTHIS')
+  await box.blur()
+  await expect(p.getByRole('main')).toContainText('Nobody has that code.')
+})
+
+test('the team makes a creator link and sees who brought whom', async ({ open }) => {
+  const boss = await staff('platform_admin')
+  const name = `Creator ${tag()}`
+  const p = await open(boss, { desk: true, start: '/admin/invites' })
+  await p.getByRole('textbox', { name: /Creator’s name/ }).fill(name)
+  await p.getByRole('button', { name: 'Make a creator link' }).click()
+  await expect(p.getByRole('main')).toContainText('Creator link, with the offer')
+  await p.goto('/admin/creators')
+  await expect(p.getByRole('heading', { name: 'Creators' })).toBeVisible()
 })
