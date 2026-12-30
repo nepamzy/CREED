@@ -4,7 +4,7 @@ import { bagCount } from '@/lib/bag'
 import { createSupabasePublicClient } from '@/lib/supabase/public'
 import { createSupabaseServerClient } from '@/lib/supabase/server'
 import { loadMe } from '@/server/modules/identity-and-access/guard'
-import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { mayShop } from '@/server/modules/identity-and-access/policy'
 import { learnRoads } from '@/server/modules/location/ways'
 import { readBag } from './bag-cookie'
 import type { Cart, Checkout, CheckoutChoices } from './types'
@@ -13,9 +13,7 @@ import type { Cart, Checkout, CheckoutChoices } from './types'
 export const cartOwner = cache(async (): Promise<'visitor' | 'customer' | null> => {
   const { who } = await loadMe()
   if (!who.authenticated) return 'visitor'
-  return who.roles.includes('customer') && ['customer', 'admin'].includes(experienceOf(who))
-    ? 'customer'
-    : null
+  return mayShop(who) ? 'customer' : null
 })
 
 export async function checkoutPreview(c: CheckoutChoices): Promise<Checkout | null> {

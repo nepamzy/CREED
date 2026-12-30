@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { CustomerReturnForm, OpenCaseForm } from '@/components/domain/support-forms'
 import { Badge } from '@/components/ui/badge'
 import { PageHeader } from '@/components/ui/card'
 import { Icon } from '@/components/ui/icons'
 import { caseStatus, caseTone, caseType, returnStatus } from '@/lib/case-words'
 import { getOrder } from '@/server/modules/orders-and-state-machine/queries'
+import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { getItemBalances, listMyCases, listReturns } from '@/server/modules/support/queries'
 
 export const metadata: Metadata = { title: 'Something is wrong' }
@@ -25,6 +27,10 @@ export default async function OrderHelp({ params }: { params: Promise<{ id: stri
   const id = (await params).id
   const found = await getOrder(id)
   if (!found) notFound()
+  // a shop's account buys too: what it sold is looked at in the shop, not here
+  const { who: me } = await loadMe()
+  if (found.order.customer_id !== me.userId && experienceOf(me) === 'vendor')
+    redirect(`/vendor/orders/${found.order.id}`)
   const { order } = found
   const [balances, returns, cases] = await Promise.all([
     getItemBalances(id),

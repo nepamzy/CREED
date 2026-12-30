@@ -3,7 +3,7 @@ import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import type { Metadata } from 'next'
 import { inOneLine } from '@/lib/place-words'
 import Link from '@/components/ui/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
 import { CustomerDeliveryQr } from '@/components/domain/customer-delivery-qr'
@@ -45,6 +45,8 @@ import {
   getPickupCode,
   shopSlugs,
 } from '@/server/modules/orders-and-state-machine/queries'
+import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { loadMe } from '@/server/modules/identity-and-access/guard'
 import { payWithPaystackAction } from '@/server/modules/payments/actions'
 import type { PaymentView } from '@/server/modules/payments/pay-on-delivery'
 import { productCards } from '@/server/modules/shop/queries'
@@ -146,6 +148,10 @@ export default async function OrderPage({
   // asked first, so that a change while the page is being drawn is not missed
   const [stamp, found] = await Promise.all([pageStamp('order', id), getOrder(id)])
   if (!found) notFound()
+  // a shop's account buys too: what it sold is looked at in the shop, not here
+  const { who: me } = await loadMe()
+  if (found.order.customer_id !== me.userId && experienceOf(me) === 'vendor')
+    redirect(`/vendor/orders/${found.order.id}`)
   const { order, items, history } = found
   const delivery = order.fulfilment === 'delivery'
   const [view, to, slugs, cards, pickup, review, money, rider, tried] = await Promise.all([

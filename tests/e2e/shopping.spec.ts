@@ -13,6 +13,7 @@ import {
   tag,
   test,
   paysFirst,
+  q,
 } from './kit'
 
 test('a visitor fills a cart, opens an account at the checkout, pays, and the shop has the order', async ({
@@ -211,4 +212,22 @@ test('a payment that was not finished leaves the things where they can be had ag
   await expect.poll(() => statusOf(o.id)).toBe('CANCELLED')
   await expect(waiting).toHaveCount(0)
   await expect(p.locator('main')).toContainText(s.items[0]!.name)
+})
+
+test('a shop’s account buys from another shop', async ({ open }) => {
+  const [mine, other] = [await shop(), await shop()]
+  const owner = mine.owner
+  // a shop made by the kit holds only the shop's role; a real one keeps the customer's too
+  await q(
+    `update public.role_assignments set status='active', revoked_at=null where user_id=$1 and role='customer'`,
+    [owner.id],
+  )
+  const p = await open(owner, { start: `/products/${other.items[0]!.id}` })
+  await p.getByRole('button', { name: /^Add to cart/ }).click()
+  await p.goto('/cart')
+  await expect(p.getByRole('main')).toContainText(other.items[0]!.name)
+  await p.goto('/checkout')
+  await expect(p).toHaveURL(/\/checkout/)
+  await p.goto('/orders')
+  await expect(p).toHaveURL(/\/orders/)
 })

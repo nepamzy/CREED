@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/components/ui/icons'
 import { cartCount } from '@/server/modules/cart-and-checkout/queries'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
 import { loadMe } from '@/server/modules/identity-and-access/guard'
-import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { experienceOf, mayShop } from '@/server/modules/identity-and-access/policy'
 import { currentArea } from '@/server/modules/location/areas'
 import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { HeaderSearch } from './header-search'
@@ -41,7 +41,7 @@ export async function StoreHeader() {
   ])
   const experience = experienceOf(who)
   const work = who.authenticated && experience !== 'customer' ? WORK[experience] : null
-  const shops = !work || experience === 'admin'
+  const shops = !who.authenticated || mayShop(who)
   const choices = areas.map(({ id, name, zone, lat, lng }) => ({ id, name, zone, lat, lng }))
   const here = area && choices.find((a) => a.id === area.id)
   const top = categories

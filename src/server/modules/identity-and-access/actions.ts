@@ -36,7 +36,7 @@ import { hasSignature } from './identity'
 import { forgetJoiner, rememberJoiner, sameJoiner } from './joiner'
 import { openAccount, sendCodeAgain, settleNewAccount } from './new-account'
 import { passwordRefused } from './password'
-import { experienceOf, homeFor, isPrivilegedRole, safeNextPath } from './policy'
+import { experienceOf, homeFor, isPrivilegedRole, mayShop, safeNextPath } from './policy'
 import { carryCode, dropProof, linkMark, proofHere } from './proof'
 import { crowdLimit, rateLimit, recordSecurityEvent, sha256Hex, undoCrowd } from './security'
 import { loadSession } from './session'
@@ -371,9 +371,9 @@ async function finishSignIn(next: string, intent?: unknown): Promise<never> {
     if (home !== 'customer') next = homeFor(home)
     else next = applicationPathFor(intent) ?? next
   }
-  if (home === 'customer') await Promise.all([pourBagIntoCart(), areaFromMyAddress()])
+  if (mayShop(who)) await Promise.all([pourBagIntoCart(), areaFromMyAddress()])
   // Shops and riders sign when goods change hands, so their signature is saved first. Customers save theirs at their first checkout.
-  else if (!staff && who.userId && !(await hasSignature(who.userId)))
+  if (home !== 'customer' && !staff && who.userId && !(await hasSignature(who.userId)))
     next = `/signature-setup?next=${encodeURIComponent(next)}`
   if (who.hasVerifiedFactor && who.aal !== 'aal2')
     redirect(`/mfa/challenge?next=${encodeURIComponent(next)}`)
