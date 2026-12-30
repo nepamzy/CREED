@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
+import { ActionForm } from '@/components/forms/action-form'
 import { Badge, type Tone } from '@/components/ui/badge'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
@@ -8,7 +9,13 @@ import { LinkTabs, SearchBar } from '@/components/ui/list-controls'
 import { Pager } from '@/components/ui/pager'
 import { EmptyState, ErrorState } from '@/components/ui/states'
 import { formatNaira } from '@/lib/money'
-import { ADMIN_PAGE_SIZE, listShops, type ShopRow } from '@/server/modules/admin/queries'
+import { featureShopAction } from '@/server/modules/admin/actions'
+import {
+  ADMIN_PAGE_SIZE,
+  featuredShops,
+  listShops,
+  type ShopRow,
+} from '@/server/modules/admin/queries'
 import { pageParam } from '@/server/modules/engagement/queries'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 
@@ -47,13 +54,15 @@ export default async function Shops({
   ])
   if (!found) return <ErrorState>The shops could not be read.</ErrorState>
   const { counts, rows } = found
+  const admin = me.roles.includes('platform_admin')
+  const featured = admin ? await featuredShops() : null
   return (
     <>
       <PageHeader
         title="Shops"
-        subtitle="Sales and orders are of the last 30 days."
+        subtitle="Sales and orders are of the last 30 days. Up to six featured shops come first on the home page and in the lists."
         actions={
-          me.roles.includes('platform_admin') && (
+          admin && (
             <ButtonLink href="/admin/invites" variant="secondary">
               Invite a shop
             </ButtonLink>
@@ -132,6 +141,30 @@ export default async function Shops({
             hideOnPhone: true,
             cell: (s) => (s.delivery_by === 'shop' ? 'Itself' : 'With Creed'),
           },
+          ...(featured
+            ? [
+                {
+                  header: 'Home page',
+                  cell: (s: ShopRow) => {
+                    const on = featured.includes(s.id)
+                    if (!on && s.status !== 'approved') return null
+                    return (
+                      <ActionForm
+                        key={`${s.id}-${on}`}
+                        action={featureShopAction}
+                        submitLabel={on ? 'Stop featuring' : 'Feature'}
+                        variant="secondary"
+                        size="sm"
+                        announce
+                      >
+                        <input type="hidden" name="vendorId" value={s.id} />
+                        <input type="hidden" name="on" value={on ? 'no' : 'yes'} />
+                      </ActionForm>
+                    )
+                  },
+                },
+              ]
+            : []),
         ]}
       />
       <Pager

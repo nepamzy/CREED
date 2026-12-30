@@ -39,6 +39,7 @@ const MESSAGES: Record<string, string> = {
   'invalid option group limits':
     'Check the option group: “At least” cannot be more than “At most”, and “At most” cannot be more than the number of choices.',
   invite_required: 'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
+  featured_full: 'Six shops are featured already. Take one off first.',
   one_business_role:
     'An account holds one role: a rider account cannot also be a shop or a customer. Use a separate account.',
   rider_has_orders:

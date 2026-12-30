@@ -161,6 +161,19 @@ export async function setShopStatusAction(_p: ActionState, fd: FormData): Promis
   )
 }
 
+export async function featureShopAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(ADMIN)
+  if ('state' in g) return g.state
+  const id = text(fd, 'vendorId', 40)
+  if (!isId(id)) return failed('That shop was not found.')
+  const on = text(fd, 'on', 3) === 'yes'
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('admin_feature_shop', { p_vendor: id, p_on: on })
+  if (error) return dbFailed(error, 'The shop could not be changed.')
+  shown()
+  return done(on ? 'The shop is featured.' : 'The shop is not featured now.')
+}
+
 export async function setCommissionAction(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await gate(ADMIN)
   if ('state' in g) return g.state

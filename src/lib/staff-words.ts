@@ -219,6 +219,8 @@ export const ACTIONS: Record<string, string> = {
   'vendor.staff_joined': 'Somebody joined a shop’s team',
   'vendor.staff_removed': 'Shop removed a helper',
   'vendor.status_changed': 'Stopped or reopened a shop',
+  'vendor.featured': 'Featured a shop on the home page',
+  'vendor.unfeatured': 'Stopped featuring a shop',
   'vendor_application.approved': 'Approved a shop',
   'vendor_application.rejected': 'Declined a shop',
   'vendor_application.submitted': 'A shop wants to join',

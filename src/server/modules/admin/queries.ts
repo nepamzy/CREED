@@ -213,6 +213,8 @@ export type ShopList = {
 export const listShops = (q: string, status: string | null, n: number) =>
   rpc<ShopList>('admin_shops', { p_q: q || null, p_status: status, ...page(n) })
 
+export const featuredShops = () => rpc<string[]>('admin_featured_shops', {})
+
 export type BankWords = { bank_name: string; last4: string; name: string; own_account?: boolean }
 export type Change = {
   action: string
