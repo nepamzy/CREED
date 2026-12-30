@@ -6,6 +6,7 @@ import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'
 import { MoneyBack } from '@/components/admin/money-back'
+import { OrderHold } from '@/components/admin/order-hold'
 import { ShopPayouts } from '@/components/admin/shop-payouts'
 import {
   AnotherRider,
@@ -30,7 +31,7 @@ import { formatNaira } from '@/lib/money'
 import { orderBill } from '@/lib/order-view'
 import { REFUND_WORDS, refundTone, releaseWords, stepWords } from '@/lib/staff-words'
 import { lagosDateTime } from '@/lib/time'
-import { getStaffOrder } from '@/server/modules/admin/queries'
+import { getOrderHold, getStaffOrder } from '@/server/modules/admin/queries'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import {
   getDestination,
@@ -69,6 +70,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
     order.fulfilment === 'delivery' ? getDestination(id) : null,
     getHandoverEvidence(id),
   ])
+  const hold = more.money ? await getOrderHold(id) : null
   const admin = me.roles.includes('platform_admin')
   const ops = admin || me.roles.includes('support_agent')
   const { money } = more
@@ -472,6 +474,7 @@ export default async function AdminOrder({ params }: { params: Promise<{ id: str
               <p className="mt-2 text-sm text-muted">{lagosDateTime(signed.completed_at)}</p>
             </Card>
           )}
+          {hold && <OrderHold orderId={order.id} shop={order.vendor_name} state={hold} />}
           {money && (
             <Card>
               <h2 className="mb-3 text-lg font-bold">Who gets what</h2>

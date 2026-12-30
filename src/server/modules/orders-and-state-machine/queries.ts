@@ -93,6 +93,8 @@ export type ListOrdersOpts = {
   oldestFirst?: boolean
   /** Order-number search (letters, digits and dashes only). */
   q?: string
+  /** For staff: the search also finds a shop's name and the number of a report. */
+  wide?: boolean
 }
 
 /** RLS decides what is visible: a customer gets their own orders; a vendor member its vendor's; staff all. */
@@ -112,8 +114,21 @@ export async function listOrdersPage(
   if (opts.statuses) q = q.in('status', opts.statuses)
   if (opts.finished === true) q = q.in('status', [...FINISHED_ORDER_STATUSES])
   if (opts.finished === false) q = q.not('status', 'in', finished)
-  const needle = (opts.q ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30)
-  if (needle) q = q.ilike('order_number', `%${needle}%`)
+  const needle = (opts.q ?? '').replace(opts.wide ? /[^A-Za-z0-9 -]/g : /[^A-Za-z0-9-]/g, '')
+  if (needle && opts.wide) {
+    const cases =
+      answer<{ order_id: string }[]>(
+        await sb.from('support_cases').select('order_id').ilike('case_no', `%${needle}%`).limit(50),
+        'reports',
+      ) ?? []
+    q = q.or(
+      [
+        `order_number.ilike."%${needle}%"`,
+        `vendor_name.ilike."%${needle}%"`,
+        ...(cases.length ? [`id.in.(${cases.map((c) => c.order_id).join(',')})`] : []),
+      ].join(','),
+    )
+  } else if (needle) q = q.ilike('order_number', `%${needle.slice(0, 30)}%`)
   const from = (page - 1) * pageSize
   // one extra row tells whether another page exists
   const rows = answer<OrderRow[]>(await q.range(from, from + pageSize), 'orders') ?? []

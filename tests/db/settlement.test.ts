@@ -378,3 +378,26 @@ describe('a reported order is not paid out', () => {
       expect(await held(bad.vendor)).toBeNull()
     }))
 })
+
+describe('one order’s money can be held by hand', () => {
+  it('is for the money team only, holds that order, and lets it go again', () =>
+    withTx(async (c) => {
+      const o = await openOrder(c)
+      await complete(c, o.order)
+      const boss = await staff(c, 'platform_admin')
+      const stranger = await createUser(c)
+      const held = async () =>
+        (await c.query(`select app_private.money_held($1, null, 1000000) as k`, [o.vendor])).rows[0]
+          .k as string | null
+      await as(c, AAL2(stranger), async () => {
+        const no = await failure(c, `select public.admin_hold_order($1, 'mine')`, [o.order])
+        expect(no?.code).toBe('42501')
+      })
+      await as(c, AAL2(boss), () =>
+        c.query(`select public.admin_hold_order($1, 'The customer called about it')`, [o.order]),
+      )
+      expect(await held()).toBe('286500')
+      await as(c, AAL2(boss), () => c.query(`select public.admin_free_order($1)`, [o.order]))
+      expect(await held()).toBeNull()
+    }))
+})

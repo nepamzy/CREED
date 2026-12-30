@@ -1,3 +1,4 @@
+import type { OrderHoldState } from '@/components/admin/order-hold'
 import 'server-only'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
@@ -415,6 +416,9 @@ export type StaffOrder = {
 }
 export const getStaffOrder = (id: string) =>
   isId(id) ? rpc<StaffOrder>('admin_order', { p_order: id }) : null
+
+export const getOrderHold = async (id: string) =>
+  isId(id) ? rpc<OrderHoldState>('admin_order_hold', { p_order: id }) : null
 
 // ------------------------------------------------------------------ money that goes out
 /** Why not all of it can be paid now. */

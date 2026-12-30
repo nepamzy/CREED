@@ -65,6 +65,8 @@ export const ACTIONS: Record<string, string> = {
   'guard.hold_lifted': 'Set held money free',
   'guard.incident_handled': 'Settled a warning of the guard',
   'guard.money_held': 'Held money back',
+  'order.money_held': 'Held the payment for an order',
+  'order.money_freed': 'Freed the payment for an order',
   'guard.place_blocked': 'The guard blocked an internet address',
   'guard.rules_accepted': 'Said that a change of the rules was ours',
   'guard.started_again': 'Let an emergency brake go',
