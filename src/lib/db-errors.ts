@@ -40,7 +40,9 @@ const MESSAGES: Record<string, string> = {
     'Check the option group: “At least” cannot be more than “At most”, and “At most” cannot be more than the number of choices.',
   invite_required: 'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
   one_business_role:
-    'This account already runs a shop, so it cannot also be a rider. A rider needs a separate account.',
+    'An account holds one role: a rider account cannot also be a shop or a customer. Use a separate account.',
+  rider_has_orders:
+    'This account has an order that is not finished. Wait until it is, or use a separate account for riding.',
   'vendor is not active': 'This shop is not active.',
   invalid_quantity: 'Choose a quantity between 1 and the allowed maximum.',
   product_unavailable: 'That item is not available right now.',
