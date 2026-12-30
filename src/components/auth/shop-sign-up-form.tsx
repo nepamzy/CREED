@@ -19,12 +19,14 @@ export function ShopSignUpForm({
   areas,
   invite,
   code,
+  invitedBy,
   commission,
 }: {
   categories: ShopCategory[]
   areas: Area[]
   invite?: string
   code?: string
+  invitedBy?: string | null
   /** For example "5%". */
   commission: string
 }) {
@@ -82,7 +84,7 @@ export function ShopSignUpForm({
       </h3>
       <div className={half === 'shop' ? 'space-y-6' : 'hidden'}>
         <ShopFields state={wrong} categories={categories} areas={areas} />
-        <ReferralField start={code} />
+        <ReferralField start={code} invitedBy={invitedBy} />
         <Button type="button" size="lg" onClick={goOn} className="w-full">
           Continue
         </Button>

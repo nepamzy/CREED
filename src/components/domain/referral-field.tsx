@@ -3,7 +3,15 @@ import { useState } from 'react'
 import { Input } from '@/components/ui/fields'
 import { codeOwnerAction } from '@/server/modules/identity-and-access/actions'
 
-export function ReferralField({ start, error }: { start?: string; error?: string }) {
+export function ReferralField({
+  start,
+  error,
+  invitedBy,
+}: {
+  start?: string
+  error?: string
+  invitedBy?: string | null
+}) {
   const [said, setSaid] = useState<{ good: boolean; text: string } | null>(null)
   async function look(code: string) {
     if (!code.trim()) return setSaid(null)
@@ -15,6 +23,14 @@ export function ReferralField({ start, error }: { start?: string; error?: string
         : { good: false, text: 'Nobody has that code. Check it, or leave the box empty.' },
     )
   }
+  // somebody who came by a creator's link has nothing to type
+  if (invitedBy && start)
+    return (
+      <p className="rounded-2xl bg-cuke-400 px-4 py-3 font-bold">
+        <input type="hidden" name="referral" value={start} />
+        Invited by {invitedBy}
+      </p>
+    )
   return (
     <div>
       <Input

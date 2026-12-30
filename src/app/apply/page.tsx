@@ -1,3 +1,4 @@
+import { codeOwner } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { ApplicationForm } from '@/components/domain/application-form'
@@ -15,7 +16,15 @@ import { startShopFromSignup } from '@/server/modules/vendors-and-catalogue/shop
 export const metadata: Metadata = { title: 'Open your shop' }
 
 /** For someone with an account who wants to sell. A new person does the same on /sell, together with opening the account. */
-export default async function ApplyPage() {
+export default async function ApplyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ code?: string }>
+}) {
+  const code = String((await searchParams).code ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 20)
+  const invitedBy = code ? await codeOwner(code) : null
   const sb = await createSupabaseServerClient()
   const { data: auth } = await sb.auth.getUser()
   const me = auth.user
@@ -75,6 +84,8 @@ export default async function ApplyPage() {
           commission={percent(f?.commission_bps ?? 500)}
           person={person ?? { fullName: '', phone: '' }}
           start={draft ?? undefined}
+          code={code}
+          invitedBy={invitedBy}
         />
       )}
     </div>

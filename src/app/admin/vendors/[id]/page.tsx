@@ -1,3 +1,4 @@
+import { shopInvitedBy } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import { shopPremises } from '@/server/modules/vendors-and-catalogue/premises'
 import {
   decidePremisesAction,
@@ -39,6 +40,7 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
     admin && s.status === 'pending'
       ? (await listApplications('pending'))?.shops.find((a) => a.vendor_id === s.id)
       : undefined
+  const invitedBy = await shopInvitedBy(s.id)
   const rate = s.commission_bps ?? s.usual_commission_bps
   return (
     <>
@@ -46,7 +48,11 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
       <PageHeader
         breadcrumbs={[{ label: 'Shops', href: '/admin/vendors' }, { label: s.name }]}
         title={s.name}
-        subtitle={withArea(s.place, s.area) ?? undefined}
+        subtitle={
+          [withArea(s.place, s.area), invitedBy && `Invited by ${invitedBy}`]
+            .filter(Boolean)
+            .join('. ') || undefined
+        }
         actions={
           <>
             <Badge

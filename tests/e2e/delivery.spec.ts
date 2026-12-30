@@ -324,11 +324,12 @@ test('a shop that brings it itself calls first, and is paid at the door', async 
   await expect(job.getByRole('link', { name: 'Show me the way' })).toBeVisible()
   await takePhoto(job, /Photograph the packed order/, /^As packed/)
   await takePhoto(job, /Photograph the handover/, /^At handover/)
-  // and the customer has the shop on their own map, with its number
+  // and the customer has the shop on their own map
   await p.goto(`/orders/${o.id}`)
   await expect(p.locator('#tracking')).toContainText('The shop is bringing it')
   await expect(p.getByRole('img', { name: /^At handover/ })).toBeVisible()
-  await expect(p.locator('#tracking').getByRole('link', { name: /^Call / })).toBeVisible()
+  // but never the shop’s number
+  await expect(p.locator('#tracking').getByRole('link', { name: /^Call / })).toHaveCount(0)
   await p.reload()
   await p.getByRole('button', { name: /^Pay/ }).first().click()
   await p.waitForURL(/:3002\//)

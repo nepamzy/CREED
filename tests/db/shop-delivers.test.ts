@@ -241,10 +241,8 @@ describe('a shop that takes the order itself', () => {
         tracking: true,
         rider: { lat: 10.52, lng: 7.44 },
       })
-      expect(await see(o.cust, 'delivery_contacts')).toMatchObject({
-        shop: { phone: '08030000001' },
-        rider: null,
-      })
+      // the customer is never given the shop's number
+      expect(await see(o.cust, 'delivery_contacts')).toEqual({ rider: null })
       const nosy = await createUser(c, 'nosy')
       expect(await see(nosy, 'delivery_contacts')).toBeNull()
       expect(await see(nosy, 'order_shop_tracking')).toBeNull()

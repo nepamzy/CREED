@@ -19,6 +19,8 @@ export function ApplicationForm({
   commission,
   person,
   start,
+  code,
+  invitedBy,
 }: {
   categories: ShopCategory[]
   areas: Area[]
@@ -26,6 +28,8 @@ export function ApplicationForm({
   commission: string
   person: { fullName: string; phone: string }
   start?: Partial<ShopDetails>
+  code?: string
+  invitedBy?: string | null
 }) {
   const { state, pending, form } = useForm<ActionState>(submitApplicationAction, {})
   const at = (f: string) => (state.field === f ? state.error : undefined)
@@ -66,7 +70,7 @@ export function ApplicationForm({
           }
         />
       </div>
-      <ReferralField error={at('referral')} />
+      <ReferralField start={code} invitedBy={invitedBy} error={at('referral')} />
       <ReportWarning />
       <Button type="submit" size="lg" disabled={pending} className="w-full">
         {pending ? 'Opening your shop…' : 'Open my shop'}

@@ -1,3 +1,4 @@
+import { shopInvitedBy } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
@@ -194,6 +195,7 @@ export default async function ShopHomePage() {
   if (!vendor || !h)
     return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
   const todo = waiting(h.todo)
+  const invitedBy = await shopInvitedBy(vendor.id)
   const steps = nextSteps(h).slice(0, 4)
   const live = h.shop.status === 'approved'
   return (
@@ -223,6 +225,7 @@ export default async function ShopHomePage() {
                 {stars(h.shop.rating_tenths ?? 0)} from {h.shop.rating_count}
               </Link>
             )}
+            {invitedBy && <span>Invited by {invitedBy}</span>}
             {h.shop.followers > 0 && (
               <span>{many(h.shop.followers, 'person follows', 'people follow')} you</span>
             )}

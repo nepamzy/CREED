@@ -1,3 +1,4 @@
+import { createSupabaseServerClient } from '@/lib/supabase/server'
 import 'server-only'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
@@ -21,4 +22,17 @@ export async function keepBroughtBy(applicant: string, code: string | null | und
     p_code: code,
   })
   if (error) logger.warn('referral code not saved with the application', { code: error.code })
+}
+
+/** The name behind an invite code, or nothing when nobody has it. */
+export async function codeOwner(code: string): Promise<string | null> {
+  const { data } = await createSupabaseServiceClient().rpc('shop_code_owner', { p_code: code })
+  return typeof data === 'string' ? data : null
+}
+
+/** Who invited a shop. Only the shop itself and the team are told. */
+export async function shopInvitedBy(vendorId: string): Promise<string | null> {
+  const sb = await createSupabaseServerClient()
+  const { data } = await sb.rpc('shop_invited_by', { p_vendor: vendorId })
+  return typeof data === 'string' ? data : null
 }

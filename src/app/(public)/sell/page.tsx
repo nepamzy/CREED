@@ -1,3 +1,4 @@
+import { codeOwner } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import { ShopSignUpForm } from '@/components/auth/shop-sign-up-form'
 import { DoorBody, DoorFacts, DoorForm, DoorHero, DoorQuestions } from '@/components/shop/door-page'
@@ -44,6 +45,7 @@ export default async function SellPage({ searchParams }: Props) {
     listAreas(),
     token ? checkInvite(token) : null,
   ])
+  const invitedBy = code ? await codeOwner(code) : null
   const bps = f?.commission_bps ?? 500
   const cut = percent(bps)
   const role = who.authenticated ? experienceOf(who) : null
@@ -134,7 +136,13 @@ export default async function SellPage({ searchParams }: Props) {
                     : 'This account is used for other work on Creed. Open your shop with a different email.'}
               </p>
               <ButtonLink
-                href={role === 'customer' ? '/apply' : homeFor(role)}
+                href={
+                  role === 'customer'
+                    ? invitedBy
+                      ? `/apply?code=${code}`
+                      : '/apply'
+                    : homeFor(role)
+                }
                 size="lg"
                 className="mt-4"
               >
@@ -165,6 +173,7 @@ export default async function SellPage({ searchParams }: Props) {
               )}
               <ShopSignUpForm
                 code={code}
+                invitedBy={invitedBy}
                 categories={categories}
                 areas={areas}
                 invite={invite ? token : undefined}

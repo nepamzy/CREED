@@ -201,7 +201,6 @@ describe('the people around an order', () => {
               "note for the rider",
               "payment reference",
               "phone of the rider",
-              "phone of the shop",
               "phone somebody signs in from",
               "place of the rider",
               "plate of the rider",

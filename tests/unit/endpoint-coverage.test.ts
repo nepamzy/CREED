@@ -27,6 +27,7 @@ describe('every API route checks who is calling', () => {
     'src/app/api/vendors/[slug]/banner/route.ts', // banners of open shops
     'src/app/api/track/route.ts', // counts a visit: a kind, a short source and a device type
     'src/app/api/search/route.ts', // suggestions while typing, the same for everybody
+    'src/app/api/reviews/[id]/photo/route.ts', // the photo of a published review
   ]
   const jobs = read('src/server/jobs/auth.ts')
   const jobsChecked = /JOBS_SECRET/.test(jobs) && /timingSafeEqual/.test(jobs)
