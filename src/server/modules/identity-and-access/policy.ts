@@ -207,7 +207,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
   { prefix: '/rider-apply', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/account', requirement: { aal: 'aal2' } },
   // The shopping parts of the account: for customers and shops.
-  ...['wishlist', 'addresses', 'rewards'].map((p) => ({
+  ...['wishlist', 'addresses', 'rewards', 'code'].map((p) => ({
     prefix: `/account/${p}`,
     requirement: { aal: 'aal2' as const, shopping: true },
   })),

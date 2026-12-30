@@ -17,6 +17,8 @@ export type ShopDetails = {
   other: string | null
   /** a shop with a door one can walk to, which may ask for money before delivery */
   premises?: Premises | null
+  /** The code of the person who brought this shop, if it gave one. */
+  referral?: string | null
 }
 
 export const MAX_CATEGORIES = 9
@@ -70,6 +72,10 @@ export function parseShopDetails(
     ok: true,
     shop: {
       premises: where.premises,
+      referral:
+        String(fd.get('referral') ?? '')
+          .trim()
+          .slice(0, 40) || null,
       businessName,
       description,
       pickup,

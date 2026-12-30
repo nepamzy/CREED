@@ -1,3 +1,4 @@
+import { keepBroughtBy } from './shop-codes'
 import 'server-only'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
@@ -49,6 +50,7 @@ export async function startShopFromSignup(user: AuthUser): Promise<'created' | '
       logger.warn('shop application from sign-up not saved', { code: made.error.code })
       return 'failed'
     }
+    await keepBroughtBy(user.id, shop.referral)
     notifyAdmin({ type: 'vendor_application', businessName: shop.businessName })
     notifyApplicationReceived(user.email, 'vendor')
   }

@@ -1,4 +1,5 @@
 'use client'
+import { ReferralField } from '@/components/domain/referral-field'
 import { LegalLink } from '@/components/auth/account-fields'
 import { ShopFields, type ShopCategory } from '@/components/domain/shop-fields'
 import { FormNote } from '@/components/forms/form-note'
@@ -65,6 +66,7 @@ export function ApplicationForm({
           }
         />
       </div>
+      <ReferralField error={at('referral')} />
       <ReportWarning />
       <Button type="submit" size="lg" disabled={pending} className="w-full">
         {pending ? 'Opening your shop…' : 'Open my shop'}

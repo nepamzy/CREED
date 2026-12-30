@@ -42,6 +42,7 @@ describe('what a shop says about itself', () => {
         extras: ['c-food'],
         other: null,
         premises: null,
+        referral: null,
       },
     })
   })

@@ -162,6 +162,7 @@ describe('catalogue-wide authorisation regression', () => {
           "my_devices",
           "my_followed_shops",
           "my_rewards",
+          "my_shop_code",
           "my_team_invites",
           "my_vendor",
           "notification_mark_read",

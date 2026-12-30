@@ -17,6 +17,10 @@ const MESSAGES: Record<string, string> = {
     'Payouts are stopped at the moment. An administrator can start them again on the Guard page.',
   refunds_stopped:
     'Refunds are stopped at the moment. An administrator can start them again on the Guard page.',
+  shop_code_taken: 'Somebody already has that code. Choose another.',
+  shop_code_not_usable:
+    'Use 3 to 20 letters and figures. Not a phone number, and not Creed’s name.',
+  shop_code_in_use: 'A shop has already come with your code, so it stays as it is.',
   money_held:
     'Part of this money is held back. Look at why on the Guard page, or pay less than the free part.',
   bank_too_new:

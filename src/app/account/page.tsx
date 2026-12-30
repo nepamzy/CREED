@@ -119,6 +119,12 @@ export default async function AccountPage() {
       value: rewards && rewards.balance_kobo > 0 ? formatNaira(rewards.balance_kobo) : undefined,
     },
     { href: '/cases', icon: 'help', title: 'Problems you reported' },
+    {
+      href: '/account/code',
+      icon: 'store',
+      title: 'Your code for shops',
+      text: 'See the shops you brought to Creed',
+    },
   ]
   const name = profile.displayName ?? 'Add your name'
   return (

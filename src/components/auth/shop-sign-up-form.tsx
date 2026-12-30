@@ -1,4 +1,5 @@
 'use client'
+import { ReferralField } from '@/components/domain/referral-field'
 import Link from '@/components/ui/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SHOP_FIELDS, ShopFields, type ShopCategory } from '@/components/domain/shop-fields'
@@ -17,11 +18,13 @@ export function ShopSignUpForm({
   categories,
   areas,
   invite,
+  code,
   commission,
 }: {
   categories: ShopCategory[]
   areas: Area[]
   invite?: string
+  code?: string
   /** For example "5%". */
   commission: string
 }) {
@@ -89,6 +92,7 @@ export function ShopSignUpForm({
           state={wrong}
           phoneHint="So Creed and your customers’ riders can reach you about an order."
         />
+        <ReferralField start={code} error={wrong.field === 'referral' ? wrong.error : undefined} />
         <ReportWarning />
         <AgeAndTerms state={wrong}>
           the <LegalLink href="/legal/vendor-agreement">shop agreement</LegalLink>. Creed keeps{' '}
