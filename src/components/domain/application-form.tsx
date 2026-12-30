@@ -9,6 +9,7 @@ import type { ActionState } from '@/server/modules/shared/action-helpers'
 import type { Area } from '@/server/modules/shop/types'
 import { submitApplicationAction } from '@/server/modules/vendors-and-catalogue/actions'
 import type { ShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
+import { ReportWarning } from '@/components/shop/report-warning'
 
 /** For someone who already has an account: the shop, the number to call and the agreement. */
 export function ApplicationForm({
@@ -64,6 +65,7 @@ export function ApplicationForm({
           }
         />
       </div>
+      <ReportWarning />
       <Button type="submit" size="lg" disabled={pending} className="w-full">
         {pending ? 'Opening your shop…' : 'Open my shop'}
       </Button>

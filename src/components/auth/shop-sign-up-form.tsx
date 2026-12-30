@@ -10,6 +10,7 @@ import type { Area } from '@/server/modules/shop/types'
 import { parseShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
 import { AccountFields, AgeAndTerms, LegalLink } from './account-fields'
 import { EmailCode } from './email-code'
+import { ReportWarning } from '@/components/shop/report-warning'
 
 /** The shop's door: first the shop, then the person behind it. One form, shown in two halves. */
 export function ShopSignUpForm({
@@ -88,6 +89,7 @@ export function ShopSignUpForm({
           state={wrong}
           phoneHint="So Creed and your customers’ riders can reach you about an order."
         />
+        <ReportWarning />
         <AgeAndTerms state={wrong}>
           the <LegalLink href="/legal/vendor-agreement">shop agreement</LegalLink>. Creed keeps{' '}
           {commission} of what I sell
