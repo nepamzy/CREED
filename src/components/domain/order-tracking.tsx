@@ -35,6 +35,8 @@ const WHY: Record<string, string> = {
   no_active_assignment: 'No rider is carrying your order right now.',
   rider_not_sharing: 'Your rider’s phone is not showing where they are at the moment.',
   no_location_yet: 'Waiting for the first word from your rider’s phone…',
+  shop_not_sharing:
+    'The shop is bringing it. It shows on the map while its phone says where it is.',
 }
 const ago = (s: number) => (s < 90 ? `${s} seconds` : `${Math.round(s / 60)} minutes`)
 
@@ -46,7 +48,10 @@ export function OrderTracking({
   orderId,
   arrived,
   mapKey,
+  shop,
 }: {
+  /** The name of a shop that brings it itself. */
+  shop?: string
   orderId: string
   /** What the page around it already shows. */
   arrived: boolean
@@ -74,7 +79,7 @@ export function OrderTracking({
       id: 'rider',
       lat: t.rider.lat,
       lng: t.rider.lng,
-      label: 'Your rider',
+      label: shop ?? 'Your rider',
       stale: t.rider.stale,
     })
   const to = t?.destination
@@ -101,7 +106,7 @@ export function OrderTracking({
           lines={way?.lines}
           mapKey={mapKey}
           size="tall"
-          label="Live map with your rider and your address"
+          label={`Live map with ${shop ?? 'your rider'} and your address`}
         />
       )}
       <div aria-live="polite">

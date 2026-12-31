@@ -30,6 +30,7 @@ import {
   orderStatus,
   postFix,
   rider,
+  readyToGo,
 } from './rider-helpers'
 
 afterAll(async () => {
@@ -147,6 +148,7 @@ describe('the rider', () => {
       await refused(c, [AAL2(x.owner), AAL2(r.id), null], SIGNED, [x.owner, x.order, PNG()])
       expect(await signed(x.owner)).toEqual({ ok: false, reason: 'no_pending_pickup' })
       await accept(c, r.id, x.order)
+      await readyToGo(c, rider(r.id), x.order)
       expect((await fails(other.owner)).code).toBe(PRIV_DENIED)
       expect((await fails(r.id)).code).toBe(PRIV_DENIED)
       expect((await fails(x.owner, PNG(10))).message).toMatch(/signature_required/)

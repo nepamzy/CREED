@@ -43,6 +43,7 @@ export function ReviewList({
     comment: string | null
     created_at: string
     area?: string | null
+    photo?: boolean
   }[]
   /** what goes under a review, for example "Report" */
   children?: (id: string) => React.ReactNode
@@ -59,6 +60,15 @@ export function ReviewList({
             </span>
           </p>
           {r.comment && <p className="mt-1.5 max-w-prose">{r.comment}</p>}
+          {r.photo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={`/api/reviews/${r.id}/photo?w=600`}
+              alt="Photo from the buyer"
+              loading="lazy"
+              className="mt-2 max-h-72 rounded-xl"
+            />
+          )}
           {children?.(r.id)}
         </li>
       ))}

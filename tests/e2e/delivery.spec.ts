@@ -10,13 +10,14 @@ import {
   rider,
   shop,
   statusOf,
+  takePhoto,
   test,
   toTheDoor,
 } from './kit'
 
 const KADUNA = { lat: 10.5231, lng: 7.4403 }
 
-test('from the counter to the door: three phones, pay at the door, two signatures', async ({
+test('from the counter to the door: three phones, a call, two photos, one payment, two signatures', async ({
   open,
 }) => {
   const s = await shop({ items: [['Wall clock', 9_000]] })
@@ -32,6 +33,7 @@ test('from the counter to the door: three phones, pay at the door, two signature
   const card = seller.getByRole('article', { name: `Order ${o.number}` })
   await expect(card).toContainText('at the door')
   await card.getByRole('button', { name: 'Accept' }).click()
+  await takePhoto(card, /Photograph the packed order/, /^As packed/)
   await card.getByRole('button', { name: 'It is packed' }).click()
   await expect.poll(() => statusOf(o.id)).toBe('AWAITING_RIDER')
 
@@ -42,6 +44,14 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await offer.getByRole('button', { name: 'Take it' }).click()
   await expect.poll(() => statusOf(o.id)).toMatch(/RIDER_ASSIGNED|PICKUP_AWAITING_HANDOVER/)
 
+  // and calls the customer before anything else
+  const job = bike.locator(`#order-${o.id}`)
+  await expect(job).toContainText('is expecting it at')
+  await expect(job.getByTestId('pickup-scan')).toHaveCount(0)
+  await job.getByRole('button', { name: 'Yes, they can receive it' }).click()
+  await expect(job.getByTestId('pickup-scan')).toBeVisible()
+  await expect(job.getByRole('img', { name: /^As packed/ })).toBeVisible()
+
   // the rider signs for the parcel on the shop's phone
   await seller.goto('/vendor/handover')
   const counter = seller.locator(`#order-${o.id}`)
@@ -50,15 +60,6 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await counter.getByRole('button', { name: 'Hand it over' }).click()
   await expect.poll(() => statusOf(o.id)).toBe('PICKED_UP_BY_RIDER')
 
-  const job = bike.locator(`#order-${o.id}`)
-  // the trip is locked until the delivery fee is in
-  await expect(job.getByRole('button', { name: 'Start the trip' })).toBeDisabled()
-  await expect(job).toContainText('Call them to pay the delivery fee')
-  await p.reload()
-  await p.getByRole('button', { name: /^Pay/ }).first().click()
-  await p.waitForURL(/:3002\//)
-  await p.getByRole('button', { name: 'Simulate successful payment' }).click()
-  await p.waitForURL(/:3000\/orders/)
   await job.getByRole('button', { name: 'Start the trip' }).click({ timeout: 30_000 })
   await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
   // the customer knows who to expect, but not the whole name
@@ -69,7 +70,8 @@ test('from the counter to the door: three phones, pay at the door, two signature
   await expect(who).not.toContainText('Danjuma')
   await job.getByRole('button', { name: 'I am there' }).click()
 
-  // nothing changes hands before it is paid
+  // the parcel is photographed, and nothing changes hands before it is paid
+  await takePhoto(job, /Photograph the handover/, /^At handover/)
   await expect(job.locator('canvas:visible')).toHaveCount(0)
   await p.reload()
   await p.getByRole('button', { name: /^Pay/ }).first().click()
@@ -106,6 +108,8 @@ test('on the map: the customer sees the rider, and shows the rider where they st
 }) => {
   const [s, buyer, carrier] = [await shop(), await person('Hauwa Musa'), await rider()]
   const o = await order(buyer, s)
+  // ordered with "Use my location": only then may their moving place be offered to the rider
+  await q(`update public.order_destinations set follow = true where order_id = $1`, [o.id])
   await toTheDoor(o, s, carrier)
   const bike = await open(carrier, { start: '/rider', at: KADUNA })
   await expect(bike.getByText('You are on the map')).toBeVisible()
@@ -251,7 +255,7 @@ test('the road on the map: times on foot, by bike and by car, and a line that ge
   await looksRight(bike, 'the road for the rider')
 })
 
-test('a shop’s own rider: the fee is paid on the way and ticked, the goods at the door', async ({
+test('a shop’s own rider: nothing on the way, everything in one payment at the door', async ({
   open,
 }) => {
   const s = await shop({ items: [['Wall clock', 9_000]] })
@@ -266,7 +270,7 @@ test('a shop’s own rider: the fee is paid on the way and ticked, the goods at 
   )
   // nothing is paid when the order is placed
   const o = await order(buyer, s, { door: true })
-  // the rider has the parcel and has not set off
+  // the rider has called, has the parcel and has not set off
   await toTheDoor(o, s, carrier, { collected: true })
 
   const [bike, p] = await Promise.all([
@@ -274,39 +278,23 @@ test('a shop’s own rider: the fee is paid on the way and ticked, the goods at 
     open(buyer, { start: `/orders/${o.id}` }),
   ])
   const job = bike.locator(`#order-${o.id}`)
-  const ticks = job.getByRole('list', { name: 'Payments' }).getByRole('listitem')
-  await expect(ticks.first()).toContainText('Not paid yet')
-  await expect(job.getByRole('button', { name: 'Show me the way' })).toHaveCount(0)
-  await expect(job.getByRole('link', { name: /^Call Hauwa/ })).toBeVisible()
-
-  const pay = async () => {
-    await p.getByRole('button', { name: /^Pay/ }).first().click()
-    await p.waitForURL(/:3002\//)
-    await p.getByRole('button', { name: 'Simulate successful payment' }).click()
-    await p.waitForURL(/:3000\/orders/)
-  }
-  await expect(p.locator('#pay')).toContainText('Pay the delivery fee of ₦700')
-  await pay()
-  // the rider sees the tick come by itself
-  await expect(ticks.first()).toHaveText(/Delivery fee ₦700\s*Paid/, { timeout: 30_000 })
-  await expect(ticks.nth(1)).toContainText('Not paid yet')
   await expect(p.locator('#pay')).toHaveCount(0)
-
-  // the tick opens the trip
   await job.getByRole('button', { name: 'Start the trip' }).click()
   await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
   await job.getByRole('button', { name: 'I am there' }).click()
+  await takePhoto(job, /Photograph the handover/, /^At handover/)
+  await expect(job).toContainText('The customer pays ₦9,700')
   await expect(job.locator('canvas:visible')).toHaveCount(0)
   await p.reload()
-  await expect(p.locator('#pay')).toContainText('₦9,000')
-  await pay()
+  await expect(p.locator('#pay')).toContainText('₦9,700')
+  await p.getByRole('button', { name: /^Pay/ }).first().click()
+  await p.waitForURL(/:3002\//)
+  await p.getByRole('button', { name: 'Simulate successful payment' }).click()
+  await p.waitForURL(/:3000\/orders/)
   await expect(job.locator('canvas:visible').first()).toBeVisible({ timeout: 30_000 })
-  await expect(ticks.nth(1)).toHaveText(/The goods ₦9,000\s*Paid/)
 })
 
-test('a shop that brings it itself calls for the delivery fee before it leaves', async ({
-  open,
-}) => {
+test('a shop that brings it itself calls first, and is paid at the door', async ({ open }) => {
   const s = await shop({ items: [['Wall clock', 9_000]] })
   await q(`update public.vendors set delivery_by='shop', delivery_fee_kobo=70000 where id=$1`, [
     s.id,
@@ -318,7 +306,10 @@ test('a shop that brings it itself calls for the delivery fee before it leaves',
     open(buyer, { start: `/orders/${o.id}` }),
   ])
   const card = seller.getByRole('article', { name: `Order ${o.number}` })
-  await expect(card).toContainText('once the delivery fee is paid')
+  // the price and the place are there before the shop says yes, the number is not
+  await expect(card).toContainText('Delivery price ₦700')
+  await expect(card).toContainText('14 Sardauna Crescent')
+  await expect(card.getByRole('link', { name: /^Call / })).toHaveCount(0)
   await card.getByRole('button', { name: 'Accept' }).click()
   await card.getByRole('button', { name: 'It is packed' }).click()
   await card.getByRole('button', { name: /deliver/i }).click()
@@ -326,15 +317,46 @@ test('a shop that brings it itself calls for the delivery fee before it leaves',
 
   await seller.goto('/vendor/handover')
   const job = seller.locator(`#order-${o.id}`)
-  await expect(job).toContainText('Do not leave yet')
+  // the place and the number to call come first; the way there comes after a yes
+  await expect(job).toContainText('Hauwa Musa is expecting it here')
   await expect(job.getByRole('link', { name: /^Call Hauwa/ })).toBeVisible()
-
+  await expect(job.getByRole('region', { name: /way to the customer/ })).toHaveCount(0)
+  await job.getByRole('button', { name: 'Yes, they can receive it' }).click()
+  await expect(job).toContainText('Take it to Hauwa')
+  await expect(job.getByRole('region', { name: /way to the customer/ })).toBeAttached()
+  await expect(job).toContainText('to go, about')
+  await expect(job.getByRole('link', { name: 'Show me the way' })).toBeVisible()
+  await takePhoto(job, /Photograph the packed order/, /^As packed/)
+  await takePhoto(job, /Photograph the handover/, /^At handover/)
+  // and the customer has the shop on their own map
+  await p.goto(`/orders/${o.id}`)
+  await expect(p.locator('#tracking')).toContainText('The shop is bringing it')
+  await expect(p.getByRole('img', { name: /^At handover/ })).toBeVisible()
+  // but never the shop’s number
+  await expect(p.locator('#tracking').getByRole('link', { name: /^Call / })).toHaveCount(0)
   await p.reload()
   await p.getByRole('button', { name: /^Pay/ }).first().click()
   await p.waitForURL(/:3002\//)
   await p.getByRole('button', { name: 'Simulate successful payment' }).click()
   await p.waitForURL(/:3000\/orders/)
-  // the tick comes by itself, and with it the address
-  await expect(job).toContainText('Take it to Hauwa', { timeout: 30_000 })
-  await expect(job).not.toContainText('Do not leave yet')
+  await expect(job).toContainText('We have the customer’s ₦9,700', { timeout: 30_000 })
+})
+
+test('the customer cannot receive it: the rider says so, and the order stops at the shop', async ({
+  open,
+}) => {
+  const s = await shop({ items: [['Wall clock', 9_000]] })
+  const [buyer, carrier] = [await person('Hauwa Musa'), await rider()]
+  const o = await order(buyer, s, { door: true })
+  await q(`update public.orders set status='AWAITING_RIDER' where id=$1`, [o.id])
+  await asPerson(carrier.id, `select public.rider_go_active() r`)
+  await asPerson(carrier.id, `select public.rider_accept_order($1) r`, [o.id])
+  const bike = await open(carrier, { start: '/rider', at: KADUNA })
+  const job = bike.locator(`#order-${o.id}`)
+  await job.getByText('They cannot, or nobody picks').click()
+  await job.getByRole('button', { name: 'Cancel this delivery' }).click()
+  await expect(job).toHaveCount(0)
+  await expect.poll(() => statusOf(o.id)).toBe('CANCELLED')
+  const p = await open(buyer, { start: `/orders/${o.id}` })
+  await expect(p.getByTestId('declined')).toContainText('you could not receive it')
 })

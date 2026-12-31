@@ -624,11 +624,13 @@ describe('who may and may not complete a delivery', () => {
       'customer_qr_confirm', // the customer scans the rider's QR code (signed in, aal2, must be the customer)
       'customer_qr_open', // the customer opens their own code for the rider to scan; completes nothing
       'customer_request_return',
+      'delivery_contacts', // read-only: phone numbers while the parcel is on its way
       'get_shop', // read-only: how many orders a shop has finished
       'my_order_review',
       'open_support_case',
       'ops_handle_delivery_exception',
       'order_destination', // read-only: who may still see the address
+      'purge_location_data', // the clean-up: only reads which orders are over, to drop old photos
       'rider_delivery_complete', // service role only: the app compares the customer's signature first (see riders.test.ts)
       'rider_qr_open', // opens a ten-minute code for an ARRIVED delivery; completes nothing
       'rider_qr_scan', // the assigned rider scans the customer's code and the delivery is confirmed
@@ -676,6 +678,26 @@ describe('vendor counter handover by code', () => {
         ])
       ).rows[0].failed_attempts
       expect(left).toBe(0)
+    })
+  })
+})
+
+describe('the customer’s number and a rider', () => {
+  it('is given to a rider only once the job is accepted', async () => {
+    await isoTx(async (c) => {
+      const r = await mkRider(c)
+      const { order } = await deliveryOrder(c)
+      await c.query(
+        `update public.order_destinations set receiver_phone_cipher = 'sealed' where order_id = $1`,
+        [order],
+      )
+      const see = (fn: string) => callJson(c, rider(r.id), `select public.${fn}($1) r`, [order])
+      expect(await see('order_destination')).toBeNull()
+      expect(await see('delivery_contacts')).toBeNull()
+      const offers = await callJson(c, rider(r.id), `select public.list_delivery_offers() r`, [])
+      expect(JSON.stringify(offers)).not.toMatch(/phone/)
+      await accept(c, r.id, order)
+      expect((await see('order_destination'))?.receiver_phone_cipher).toBeTruthy()
     })
   })
 })

@@ -45,14 +45,14 @@ export async function AppShell({
         data-menu-scroll
         className={`on-dark sticky top-0 hidden h-dvh overflow-y-auto p-4 md:flex md:flex-col ${t.aside}`}
       >
-        <Logo tone="light" className="mb-4 mt-1 px-2" />
+        <Logo tone="light" className="mb-4 mt-1 self-start" />
         <p className={`mb-4 px-3 text-sm font-semibold ${t.label}`}>{name}</p>
         <SidebarNav items={items} theme={theme} />
       </aside>
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex items-center gap-2 border-b border-line bg-card px-4 py-2 sm:gap-3">
           <MobileDrawer items={items} theme={theme} name={name} />
-          <Logo className="md:hidden" />
+          <Logo height={30} className="md:hidden" />
           <span
             className={`inline-flex min-w-0 items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold ${t.chip}`}
             data-testid="area-chip"

@@ -1,4 +1,8 @@
 'use client'
+import { REVIEW_PHOTO, shrinkPhoto } from '@/lib/shrink-photo'
+import { Icon } from '@/components/ui/icons'
+import { buttonLook } from '@/components/ui/button'
+import { useState } from 'react'
 import { ActionForm } from '@/components/forms/action-form'
 import { StarInput } from '@/components/shop/star-input'
 import { Checkbox, Select, Textarea } from '@/components/ui/fields'
@@ -10,6 +14,39 @@ import {
   submitDataRequestAction,
 } from '@/server/modules/engagement/actions'
 
+function ReviewPhoto() {
+  const [photo, setPhoto] = useState('')
+  const [bad, setBad] = useState(false)
+  return (
+    <div>
+      <label className={buttonLook({ variant: 'secondary' })}>
+        <Icon name="camera" size={20} /> {photo ? 'Change the photo' : 'Add a photo'}
+        <input
+          type="file"
+          accept="image/*"
+          className="sr-only"
+          onChange={async (e) => {
+            const file = e.target.files?.[0]
+            if (!file) return
+            try {
+              setPhoto(await shrinkPhoto(file, REVIEW_PHOTO))
+              setBad(false)
+            } catch {
+              setBad(true)
+            }
+          }}
+        />
+      </label>
+      <input type="hidden" name="photo" value={photo} />
+      {photo && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt="The photo you chose" className="mt-2 max-h-40 rounded-xl" />
+      )}
+      {bad && <p className="mt-1 text-sm">That file is not a picture.</p>}
+    </div>
+  )
+}
+
 export function ReviewForm({ orderId, shop }: { orderId: string; shop: string }) {
   return (
     <ActionForm
@@ -19,6 +56,7 @@ export function ReviewForm({ orderId, shop }: { orderId: string; shop: string })
     >
       <input type="hidden" name="orderId" value={orderId} />
       <StarInput />
+      <ReviewPhoto />
       <Textarea
         label={`Tell others about ${shop} (you can leave this empty)`}
         name="comment"

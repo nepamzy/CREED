@@ -145,6 +145,11 @@ Work on a branch, open a draft pull request, and wait for both jobs on GitHub (`
 - **Paying.** An order up to `pay_on_delivery_max_kobo` is placed without money (`pay_on_delivery_enabled`). On a delivery the fee can be
   paid once the parcel has left the shop and the trip does not start without it (nor is the address told: `fee_owed`), the goods at the door; `app_private.due_now` says what, `order_paid` whether all of it is in. Never
   test "a payment succeeded" where you mean "the order is paid".
+- **Part first.** A shop with a physical address (`shop_premises`) may take 10 to 100% of the things before delivery, after the team has
+  been there and an administrator allows it; a new address has to be seen again. The customer chooses at checkout. Such an order is
+  `on_delivery` with `upfront_kobo`, stays `PENDING_PAYMENT` until that part is in, and the delivery fee is counted apart from it
+  (`app_private.fee_in`). Pay on delivery stays open at those shops too,
+  unless an administrator makes a shop payment first only (`upfront_only`).
 - **Handover.** Shop, rider and customer sign, and the signature must look like the saved one. Or one scans the other's code.
 - **Riders of a shop.** A code from the shop joins them, and that is the only way to sign up as a rider now. A shop without a rider
   delivers itself (`vendor_deliver_myself`) and hands over with the same signature or code.

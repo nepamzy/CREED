@@ -45,7 +45,7 @@ export default async function AdminOrders({
   searchParams: Promise<{ q?: string; show?: string; page?: string }>
 }) {
   const sp = await searchParams
-  const q = (sp.q ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 30)
+  const q = (sp.q ?? '').replace(/[^A-Za-z0-9 -]/g, '').slice(0, 30)
   const tab = TABS.find((t) => t.key === sp.show) ?? TABS[0]!
   const page = pageParam(sp.page)
   const [{ orders, hasMore }, areas] = await Promise.all([
@@ -53,6 +53,7 @@ export default async function AdminOrders({
       page,
       pageSize: 25,
       q,
+      wide: true,
       ...(tab.statuses ? { statuses: tab.statuses } : {}),
       ...(tab.finished === undefined ? {} : { finished: tab.finished }),
     }),
@@ -77,7 +78,7 @@ export default async function AdminOrders({
         action="/admin/orders"
         q={q}
         label="Find an order"
-        placeholder="CRD-001234"
+        placeholder="Order, report or shop"
         hidden={{ show }}
       />
       <DataTable
@@ -85,8 +86,8 @@ export default async function AdminOrders({
         rows={orders}
         rowKey={(o) => o.id}
         empty={
-          <EmptyState title={q ? 'No order with that number' : 'No orders here'} icon="receipt">
-            {q ? 'Type a part of the number, like 1234.' : undefined}
+          <EmptyState title={q ? 'No order found' : 'No orders here'} icon="receipt">
+            {q ? 'Type a part of an order or report number, or of a shop’s name.' : undefined}
           </EmptyState>
         }
         columns={[

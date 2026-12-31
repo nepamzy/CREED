@@ -5,6 +5,7 @@ import {
   ROUTE_POLICIES,
   decideAccess,
   experienceOf,
+  mayShop,
   homeFor,
   isPrivilegedRole,
   policyFor,
@@ -90,7 +91,9 @@ describe('route policy matrix (generated)', () => {
         const aalOk =
           !needs2 || principal.aal === 'aal2' || (!principal.hasVerifiedFactor && !staff)
         const exp = experienceOf(principal)
-        const homeOk = !p.requirement.customerOnly || exp === 'customer' || exp === 'admin'
+        const homeOk =
+          (!p.requirement.customerOnly || exp === 'customer' || exp === 'admin') &&
+          (!p.requirement.shopping || mayShop(principal))
         const expected = principal.authenticated && roleOk && aalOk && homeOk
         expect(d.allow, `${label} on ${p.prefix}`).toBe(expected)
       }
@@ -140,7 +143,7 @@ describe('policyFor', () => {
   it('prefers the longest prefix', () =>
     expect(policyFor('/admin/roles/x')?.prefix).toBe('/admin/roles'))
   it('public paths have no policy', () => {
-    for (const p of ['/', '/login', '/signup', '/design', '/offline'])
+    for (const p of ['/', '/login', '/join', '/signup', '/design', '/offline'])
       expect(policyFor(p)).toBeNull()
   })
 })
@@ -197,17 +200,19 @@ describe('one experience per person', () => {
     expect(experienceOf({ roles: ['customer', 'rider'] })).toBe('rider')
     expect(experienceOf({ roles: ['customer', 'platform_admin'] })).toBe('admin')
   })
-  it('sends a shop or a rider home from every shopping screen, never to the customer screens', () => {
-    const paths = [
-      '/orders',
-      '/orders/abc',
-      '/checkout',
-      '/apply',
-      '/rider-apply',
-      '/account/wishlist',
-      '/account/addresses',
-    ]
-    for (const path of paths) {
+  const buying = ['/orders', '/orders/abc', '/checkout', '/account/wishlist', '/account/addresses']
+  it('lets a shop buy, and sends a rider home from every shopping screen', () => {
+    for (const path of buying) {
+      for (const role of ['vendor_owner', 'vendor_staff'] as const)
+        expect(decideAccess(customerOnly(path), who(['customer', role], 'aal2')).allow).toBe(true)
+      expect(decideAccess(customerOnly(path), who(['customer', 'rider'], 'aal2'))).toEqual({
+        allow: false,
+        action: 'go-home',
+      })
+    }
+  })
+  it('sends a shop or a rider home from the application forms', () => {
+    for (const path of ['/apply', '/rider-apply']) {
       for (const role of ['vendor_owner', 'vendor_staff', 'rider'] as const) {
         expect(
           decideAccess(customerOnly(path), who(['customer', role], 'aal2')),

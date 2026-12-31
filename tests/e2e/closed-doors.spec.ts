@@ -139,7 +139,7 @@ test('programs that try the doors of other software find nothing', async ({ requ
     '/phpmyadmin/index.php',
     '/api/.env.local',
     // a photo has one address; a made-up one costs no work
-    '/_next/image?url=%2Ficon.svg&w=640&q=75',
+    '/_next/image?url=%2Fbrand%2Fcroc.png&w=640&q=75',
     '/api/products/00000000-0000-4000-8000-000000000000/image?w=9999',
   ]) {
     const r = await request.get(path, { maxRedirects: 0 })

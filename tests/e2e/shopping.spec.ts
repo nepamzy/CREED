@@ -12,13 +12,16 @@ import {
   statusOf,
   tag,
   test,
+  paysFirst,
+  q,
 } from './kit'
 
 test('a visitor fills a cart, opens an account at the checkout, pays, and the shop has the order', async ({
   open,
 }) => {
   const item = `Atamfa ${tag()}`
-  const s = await shop({ items: [[item, 62_000]] /* a very large order is paid first */ })
+  const s = await shop({ items: [[item, 62_000]] })
+  await paysFirst(s.id)
   await rider()
   const p = await open(null, { start: `/products?q=${encodeURIComponent(item)}` })
 
@@ -59,6 +62,8 @@ test('a visitor fills a cart, opens an account at the checkout, pays, and the sh
   await p.getByLabel('Landmark (optional)').fill('Behind the filling station')
   await p.getByRole('button', { name: 'Use this address' }).click()
   await expect(p.getByText('14 Sardauna Crescent').first()).toBeVisible()
+  // saved as Home, one tap from now on
+  await expect(p.getByRole('button', { name: 'Home', exact: true })).toBeVisible()
   await draw(p)
 
   // the sum on the button is the sum Paystack asks for
@@ -110,7 +115,7 @@ test('a promo code lowers the bill, and a wrong one says why it does not work', 
     Number(/₦([\d,.]+)/.exec(await pay.innerText())![1]!.replaceAll(',', ''))
   const full = await total()
   const box = p.getByLabel('Promo code')
-  const use = p.getByRole('button', { name: /^(Use|Apply)/ })
+  const use = p.getByRole('button', { name: /^(Use|Apply)(?! my location)/ })
   if (!(await box.isVisible())) await p.getByText('Promo code').first().click()
   await box.fill('NOSUCHCODE')
   await use.click()
@@ -137,6 +142,9 @@ test('collecting it yourself: the shop types the code on the customer’s phone 
   await expect.poll(() => statusOf(o.id)).toBe('PICKUP_AWAITING_HANDOVER')
 
   await p.reload()
+  // the shop on a map, and directions to it
+  await expect(p.getByRole('region', { name: /^Map showing/ })).toBeAttached()
+  await expect(p.getByRole('link', { name: 'Show me the way' })).toBeVisible()
   const code = (await p.getByLabel(/^Pickup code/).innerText()).replace(/\s/g, '')
   await seller.goto('/vendor/handover')
   const hand = seller.locator(`#order-${o.id}`)
@@ -188,4 +196,38 @@ test('at the checkout on a computer the bill stays on the screen, however many i
   const box = (await bill.boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(1250)
   await p.screenshot({ path: test.info().outputPath('checkout-desk.png') })
+})
+
+test('a payment that was not finished leaves the things where they can be had again', async ({
+  open,
+}) => {
+  const s = await shop()
+  const buyer = await person('Binta Lawal')
+  const o = await order(buyer, s, { how: 'pickup', unpaid: true })
+  const p = await open(buyer, { start: '/cart' })
+  const waiting = p.getByRole('region', { name: 'Waiting for payment' })
+  await expect(waiting.getByRole('link', { name: 'Pay now' })).toBeVisible()
+  await waiting.getByRole('button', { name: 'Put back in cart' }).click()
+  await p.getByRole('dialog').getByRole('button', { name: 'Put back' }).click()
+  await expect.poll(() => statusOf(o.id)).toBe('CANCELLED')
+  await expect(waiting).toHaveCount(0)
+  await expect(p.locator('main')).toContainText(s.items[0]!.name)
+})
+
+test('a shop’s account buys from another shop', async ({ open }) => {
+  const [mine, other] = [await shop(), await shop()]
+  const owner = mine.owner
+  // a shop made by the kit holds only the shop's role; a real one keeps the customer's too
+  await q(
+    `update public.role_assignments set status='active', revoked_at=null where user_id=$1 and role='customer'`,
+    [owner.id],
+  )
+  const p = await open(owner, { start: `/products/${other.items[0]!.id}` })
+  await p.getByRole('button', { name: /^Add to cart/ }).click()
+  await p.goto('/cart')
+  await expect(p.getByRole('main')).toContainText(other.items[0]!.name)
+  await p.goto('/checkout')
+  await expect(p).toHaveURL(/\/checkout/)
+  await p.goto('/orders')
+  await expect(p).toHaveURL(/\/orders/)
 })

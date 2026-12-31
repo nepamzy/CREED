@@ -1,6 +1,10 @@
+import { WhatsAppAlertsCard } from '@/components/vendor/whatsapp-alerts-card'
+import { whatsappAlertsOpen } from '@/server/modules/engagement/whatsapp-alerts'
+import { shopInvitedBy } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { ProductImage } from '@/components/shop/photo'
 import { ButtonLink } from '@/components/ui/button'
 import { Icon, type IconName } from '@/components/ui/icons'
@@ -193,6 +197,10 @@ export default async function ShopHomePage() {
   if (!vendor || !h)
     return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
   const todo = waiting(h.todo)
+  const [invitedBy, alertsOpen] = await Promise.all([
+    shopInvitedBy(vendor.id),
+    whatsappAlertsOpen(),
+  ])
   const steps = nextSteps(h).slice(0, 4)
   const live = h.shop.status === 'approved'
   return (
@@ -222,6 +230,7 @@ export default async function ShopHomePage() {
                 {stars(h.shop.rating_tenths ?? 0)} from {h.shop.rating_count}
               </Link>
             )}
+            {invitedBy && <span>Invited by {invitedBy}</span>}
             {h.shop.followers > 0 && (
               <span>{many(h.shop.followers, 'person follows', 'people follow')} you</span>
             )}
@@ -229,6 +238,9 @@ export default async function ShopHomePage() {
         </div>
         {live && <OpenSwitch paused={h.shop.paused} />}
       </header>
+
+      {/* a shop that is waiting has time to learn: the guide comes first. Afterwards it moves to the foot */}
+      {!live && <HowToVideo who="shop" className="mb-6" />}
 
       <TodayPanel
         days={h.by_day.map((d) => ({ ...d, label: lagosDay(d.day) }))}
@@ -261,6 +273,7 @@ export default async function ShopHomePage() {
         </Section>
         <Section title="Sell more" id="more">
           <Steps items={steps} />
+          <WhatsAppAlertsCard open={alertsOpen} />
         </Section>
       </div>
 
@@ -316,6 +329,8 @@ export default async function ShopHomePage() {
           </Section>
         )}
       </div>
+
+      {live && <HowToVideo who="shop" className="mt-8" />}
     </>
   )
 }

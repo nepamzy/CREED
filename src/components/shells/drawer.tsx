@@ -45,7 +45,7 @@ export function MobileDrawer({
         className={`on-dark m-0 h-dvh max-h-none w-[min(20rem,86vw)] max-w-none overflow-y-auto p-4 ${t.aside}`}
       >
         <div className="mb-4 flex items-center justify-between">
-          <Logo tone="light" className="px-2" />
+          <Logo tone="light" className="self-start" />
           <button
             type="button"
             onClick={() => setOpen(false)}

@@ -1,3 +1,5 @@
+import { HERE } from '@/lib/places'
+import { checkoutUpfront } from '@/server/modules/vendors-and-catalogue/premises'
 import { randomUUID } from 'node:crypto'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
@@ -41,11 +43,13 @@ export default async function CheckoutPage({
   if (!cart) return failed
   if (cart.empty) redirect('/cart')
   // the usual address first; if the visitor was looking at another area, an address there
+  // a place kept by "Use my location" is where they were then, so it is never chosen for them
+  const saved = addresses.filter((a) => a.label !== HERE)
   const address =
-    addresses.find((a) => a.is_default && a.area_active && (!area || a.area_id === area.id)) ??
-    addresses.find((a) => a.area_active && a.area_id === area?.id) ??
-    addresses.find((a) => a.is_default) ??
-    addresses[0]
+    saved.find((a) => a.is_default && a.area_active && (!area || a.area_id === area.id)) ??
+    saved.find((a) => a.area_active && a.area_id === area?.id) ??
+    saved.find((a) => a.is_default) ??
+    saved[0]
   const start: CheckoutChoices = {
     fulfilment: Object.fromEntries(cart.groups.map((g) => [g.vendor_id, 'delivery' as const])),
     address: address?.id ?? null,
@@ -55,12 +59,14 @@ export default async function CheckoutPage({
   }
   const bill = await checkoutPreview(start)
   if (!bill || bill.empty) return failed
+  const upfront = await checkoutUpfront(cart.groups.map((g) => g.vendor_id))
   return (
     <>
       <h1 className="mb-6 text-2xl font-bold sm:text-3xl">Checkout</h1>
       {/* The key is made for this visit: sending the form twice gives back the same orders, never two. */}
       <CheckoutForm
         initial={bill}
+        upfront={upfront}
         start={start}
         addresses={addresses}
         areas={areas}

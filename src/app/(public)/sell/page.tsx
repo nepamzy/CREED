@@ -1,3 +1,4 @@
+import { codeOwner } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import { ShopSignUpForm } from '@/components/auth/shop-sign-up-form'
 import { DoorBody, DoorFacts, DoorForm, DoorHero, DoorQuestions } from '@/components/shop/door-page'
@@ -11,7 +12,7 @@ import { experienceOf, homeFor } from '@/server/modules/identity-and-access/poli
 import { facts, listAreas, listCategories } from '@/server/modules/shop/queries'
 import { checkInvite } from '@/server/modules/vendor-invites/invites'
 
-type Props = { searchParams: Promise<{ invite?: string }> }
+type Props = { searchParams: Promise<{ code?: string; invite?: string }> }
 
 /** An invitation link lands here, so its preview in WhatsApp says that it is an invitation. */
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -32,7 +33,11 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 /** The shop's door: what selling on Creed is worth, and the form that opens a shop. */
 export default async function SellPage({ searchParams }: Props) {
-  const token = String((await searchParams).invite ?? '')
+  const asked = await searchParams
+  const token = String(asked.invite ?? '')
+  const code = String(asked.code ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 20)
   const [who, f, categories, areas, invite] = await Promise.all([
     loadPrincipal(),
     facts(),
@@ -40,6 +45,7 @@ export default async function SellPage({ searchParams }: Props) {
     listAreas(),
     token ? checkInvite(token) : null,
   ])
+  const invitedBy = code ? await codeOwner(code) : null
   const bps = f?.commission_bps ?? 500
   const cut = percent(bps)
   const role = who.authenticated ? experienceOf(who) : null
@@ -130,7 +136,13 @@ export default async function SellPage({ searchParams }: Props) {
                     : 'This account is used for other work on Creed. Open your shop with a different email.'}
               </p>
               <ButtonLink
-                href={role === 'customer' ? '/apply' : homeFor(role)}
+                href={
+                  role === 'customer'
+                    ? invitedBy
+                      ? `/apply?code=${code}`
+                      : '/apply'
+                    : homeFor(role)
+                }
                 size="lg"
                 className="mt-4"
               >
@@ -160,6 +172,8 @@ export default async function SellPage({ searchParams }: Props) {
                 </p>
               )}
               <ShopSignUpForm
+                code={code}
+                invitedBy={invitedBy}
                 categories={categories}
                 areas={areas}
                 invite={invite ? token : undefined}
@@ -185,7 +199,7 @@ export default async function SellPage({ searchParams }: Props) {
               a: (
                 <p>
                   Your shop delivers its own orders. Send your rider, or take them yourself. The
-                  customer pays your delivery fee with the order.
+                  customer pays your delivery fee with the order, when it reaches them.
                 </p>
               ),
             },
@@ -194,7 +208,7 @@ export default async function SellPage({ searchParams }: Props) {
               a: (
                 <p>
                   {f?.door
-                    ? `Orders up to ${formatNaira(f.door_max_kobo)} are placed without money: on a delivery the customer pays the fee when the rider has the parcel, and for the goods when they reach them. Larger orders are paid first.`
+                    ? 'When the order reaches them: the goods and the delivery together. A shop whose physical shop Creed has seen may take money first.'
                     : 'Orders are paid online before you prepare them.'}
                 </p>
               ),

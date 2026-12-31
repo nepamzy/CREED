@@ -35,6 +35,10 @@ self.addEventListener('push', (event) => {
     typeof data.url === 'string' && /^\/[A-Za-z0-9_/-]{0,120}$/.test(data.url)
       ? data.url
       : '/notifications'
+  // the colour of the tag, only from this list
+  const colour = ['order', 'money', 'problem', 'offer', 'other'].includes(data.tag)
+    ? data.tag
+    : null
   // Tell any open Creed window, so it can play the app sound (the page de-duplicates by id).
   const id = typeof data.id === 'string' && /^[0-9a-f-]{36}$/.test(data.id) ? data.id : null
   event.waitUntil(
@@ -44,7 +48,7 @@ self.addEventListener('push', (event) => {
         .then((list) => list.forEach((c) => c.postMessage({ type: 'creed-notification', id }))),
       self.registration.showNotification(title, {
         body: String(data.body || '').slice(0, 200),
-        icon: '/icons/icon-192.png',
+        icon: colour ? `/icons/tag-${colour}.png` : '/icons/icon-192.png',
         badge: '/icons/badge-96.png',
         // one pop-up per notification: a shared tag would swap the old pop-up for the new one without alerting
         tag: id ? 'n-' + id : url,

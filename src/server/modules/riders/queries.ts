@@ -44,6 +44,7 @@ export type Offer = {
   /** null: the shop pays its own rider */
   pay_kobo: number | null
   offered_at: string
+  size?: 'small' | 'medium' | 'large'
   pay_on_delivery: boolean
   pieces: number
   to_shop_m: number | null

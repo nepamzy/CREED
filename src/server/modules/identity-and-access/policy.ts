@@ -42,6 +42,10 @@ export const experienceOf = (who: Pick<Principal, 'roles'>): Experience => {
   return 'customer'
 }
 
+/** A shop account can buy like any customer. A rider account cannot. */
+export const mayShop = (who: Pick<Principal, 'roles'>) =>
+  who.roles.includes('customer') && experienceOf(who) !== 'rider'
+
 /** Where each experience starts, and where a wrong-area visit is sent back to. */
 export const homeFor = (e: Experience): string =>
   ({
@@ -73,8 +77,10 @@ export type AccessRequirement = {
   aal: Aal
   /** MFA enrollment/challenge pages themselves must be reachable at aal1. */
   mfaSetup?: boolean
-  /** Shopping screens: shops and riders are sent to their own area instead of seeing them. */
+  /** Screens for plain customers: shops and riders are sent to their own area instead of seeing them. */
   customerOnly?: boolean
+  /** Shopping screens: open to customers and to shops, which can buy too. A rider is sent to their own area. */
+  shopping?: boolean
 }
 
 export type Decision =
@@ -93,6 +99,7 @@ export function decideAccess(req: AccessRequirement, who: Principal): Decision {
   // Shopping screens belong to customers: a shop or a rider account goes back to its own area.
   if (req.customerOnly && experienceOf(who) !== 'customer' && experienceOf(who) !== 'admin')
     return { allow: false, action: 'go-home' }
+  if (req.shopping && !mayShop(who)) return { allow: false, action: 'go-home' }
   const needsAal2 = req.aal === 'aal2' || (!req.mfaSetup && staff)
   // The second step counts as satisfied when it was completed, or when it is optional for this person:
   // not staff and no authenticator set up.
@@ -138,6 +145,7 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
     requirement: { roles: ['platform_admin', 'support_agent', 'finance_admin'], aal: 'aal2' },
   },
   { prefix: '/admin/invites', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
+  { prefix: '/admin/creators', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   { prefix: '/admin/delivery-locations', requirement: { roles: ['platform_admin'], aal: 'aal2' } },
   {
     prefix: '/admin/rider-issues',
@@ -191,18 +199,18 @@ export const ROUTE_POLICIES: RoutePolicy[] = [
   },
   { prefix: '/vendor', requirement: { roles: ['vendor_owner', 'vendor_staff'], aal: 'aal2' } },
   { prefix: '/rider', requirement: { roles: ['rider'], aal: 'aal2' } },
-  { prefix: '/orders', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
+  { prefix: '/orders', requirement: { roles: ['customer'], aal: 'aal2', shopping: true } },
   // The cart is open to everyone (a visitor's cart lives in a cookie). Checkout, applications and everything that creates
   // orders need a signed-in customer.
-  { prefix: '/confirm', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
-  { prefix: '/checkout', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
+  { prefix: '/confirm', requirement: { roles: ['customer'], aal: 'aal2', shopping: true } },
+  { prefix: '/checkout', requirement: { roles: ['customer'], aal: 'aal2', shopping: true } },
   { prefix: '/apply', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/rider-apply', requirement: { roles: ['customer'], aal: 'aal2', customerOnly: true } },
   { prefix: '/account', requirement: { aal: 'aal2' } },
-  // Customer-only parts of the account: a shop or a rider has its own profile and settings instead.
-  ...['wishlist', 'addresses', 'rewards'].map((p) => ({
+  // The shopping parts of the account: for customers and shops.
+  ...['wishlist', 'addresses', 'rewards', 'code'].map((p) => ({
     prefix: `/account/${p}`,
-    requirement: { aal: 'aal2' as const, customerOnly: true },
+    requirement: { aal: 'aal2' as const, shopping: true },
   })),
   { prefix: '/notifications', requirement: { aal: 'aal2' } },
   { prefix: '/signature-setup', requirement: { aal: 'aal2' } },
@@ -230,6 +238,6 @@ export function safeNextPath(next: string | null | undefined): string {
   const url = new URL(next, HERE)
   const path = url.pathname + url.search + url.hash
   if (url.origin !== HERE || path.startsWith('//')) return '/'
-  if (/^\/(login|signup|staff-login|auth)(\/|$)/.test(url.pathname)) return '/'
+  if (/^\/(login|join|signup|staff-login|auth)(\/|$)/.test(url.pathname)) return '/'
   return path
 }

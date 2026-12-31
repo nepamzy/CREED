@@ -1,11 +1,34 @@
 'use client'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon, type IconName } from '@/components/ui/icons'
 import { distance } from '@/lib/shop-text'
 import { ahead, minutes, type Ahead, type TripTimes, type Ways } from '@/lib/way'
 
 type Point = { lat: number; lng: number }
 type Way = { made: number | null; vehicle: string | null; ways?: Ways | null }
+
+/** Where this phone is, if the person lets it say. `at` is for a timer that must not start again at every step. */
+export function useHere() {
+  const at = useRef<Point | null>(null)
+  const [here, setHere] = useState<Point | null>(null)
+  useEffect(() => {
+    if (!('geolocation' in navigator)) return
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        at.current = { lat: coords.latitude, lng: coords.longitude }
+        setHere(at.current)
+      },
+      () => undefined,
+      { enableHighAccuracy: true, maximumAge: 10_000 },
+    )
+    return () => navigator.geolocation.clearWatch(watch)
+  }, [])
+  return { here, at }
+}
+
+/** Sent with a map question, so that the road starts where the phone is. */
+export const hereHeader = (p: Point | null): Record<string, string> | undefined =>
+  p ? { 'x-at': `${p.lat},${p.lng}` } : undefined
 
 /** Reads a map from this site and remembers the road, which the server sends only once. */
 export function useTrip() {
@@ -15,9 +38,9 @@ export function useTrip() {
     /** False until the first answer of the server is here. */
     ready: way !== null,
     vehicle: way?.vehicle ?? null,
-    async read<T>(url: string): Promise<T> {
+    async read<T>(url: string, headers?: Record<string, string>): Promise<T> {
       const known = kept.current?.made ? `?way=${kept.current.made}` : ''
-      const r = await fetch(url + known, { cache: 'no-store' })
+      const r = await fetch(url + known, { cache: 'no-store', headers })
       if (!r.ok) throw new Error(String(r.status))
       const { way: next, ...rest } = (await r.json()) as T & { way?: Way | null }
       if (next) {

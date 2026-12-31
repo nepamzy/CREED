@@ -151,8 +151,8 @@ export default async function HomePage() {
             <section aria-labelledby="pop-h">
               <SectionHead
                 id="pop-h"
-                title={area ? `Popular in ${area.name}` : 'Popular in Kaduna'}
-                href="/products?sort=popular"
+                title={area ? `From shops in ${area.name}` : 'From shops in Kaduna'}
+                href="/products"
               />
               <ProductGrid items={feed.popular.slice(0, 10)} saved={saved} eager={2} />
             </section>

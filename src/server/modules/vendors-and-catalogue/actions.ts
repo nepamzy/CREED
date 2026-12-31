@@ -17,6 +17,8 @@ import {
 } from '@/server/modules/shared/action-helpers'
 import { listAreas, listCategories } from '@/server/modules/shop/queries'
 import { parseShopDetails } from './shop-details'
+import { codeIsFine, keepBroughtBy, UNKNOWN_CODE } from './shop-codes'
+import { keepPremises } from './shop-from-signup'
 
 // ---------------------------------------------------------------- vendor application (customer)
 export async function submitApplicationAction(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -29,6 +31,7 @@ export async function submitApplicationAction(_p: ActionState, fd: FormData): Pr
   if (!person.ok) return failed(person.error, person.field)
   if (fd.get('accept') !== 'on')
     return failed('Tick the box to agree to the shop agreement.', 'accept')
+  if (!(await codeIsFine(s.shop.referral))) return failed(UNKNOWN_CODE, 'referral')
   if (!(await rateLimit(`apply:${g.who.userId}`, 86400, 5)))
     return failed('Too many applications today. Please try again tomorrow.')
   if (g.who.userId) await saveProfileDetails(g.who.userId, person)
@@ -46,6 +49,8 @@ export async function submitApplicationAction(_p: ActionState, fd: FormData): Pr
     p_delivery_by: s.shop.deliveryBy,
   })
   if (error) return dbFailed(error, 'We could not open your shop. Please try again.')
+  await keepPremises(g.who.userId!, s.shop.premises)
+  await keepBroughtBy(g.who.userId!, s.shop.referral)
   notifyAdmin({ type: 'vendor_application', businessName: s.shop.businessName })
   notifyApplicationReceived(await signedInEmail(), 'vendor')
   redirect('/shop-applied')

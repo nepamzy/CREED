@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { cn } from '@/components/ui/cn'
+import { TAGS, tagFor, type Tag } from '@/lib/notification-tag'
 import { Icon, type IconName } from '@/components/ui/icons'
 import { markNotificationsReadAction } from '@/server/modules/engagement/actions'
 
@@ -14,6 +15,14 @@ const LOOK: Record<string, IconName> = {
   vendor: 'store',
   rider: 'bike',
   system: 'shield',
+}
+
+const TINT: Record<Tag, string> = {
+  order: 'bg-news-50 text-news-700',
+  money: 'bg-success-50 text-success-700',
+  problem: 'bg-danger-50 text-danger-700',
+  offer: 'bg-info-50 text-info-700',
+  other: 'bg-warning-50 text-warning-700',
 }
 
 /** One notification. Opening it also marks it as read. */
@@ -43,6 +52,7 @@ export function NotificationRow({
       }
       if (n.link) router.push(n.link)
     })
+  const tag = tagFor(n.kind, n.title)
   const Body = (
     <>
       <span
@@ -54,6 +64,11 @@ export function NotificationRow({
         <Icon name={LOOK[n.kind] ?? 'package'} size={22} />
       </span>
       <span className="min-w-0 flex-1">
+        <span
+          className={cn('mb-1 inline-block rounded-full px-2 text-sm font-semibold', TINT[tag])}
+        >
+          {TAGS[tag].word}
+        </span>
         <span className={cn('block', n.read ? 'font-semibold' : 'font-bold')}>
           {n.title}
           {!n.read && <span className="sr-only"> (new)</span>}

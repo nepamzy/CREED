@@ -1,10 +1,10 @@
 # Privacy policy
 
 Last updated: 23 December 2026
-Status: draft
+Status: final
 In short: We keep what we need to bring you your order, pay the shop and settle a problem. Shops and riders see only what their part needs. We do not sell your data.
 
-NOBS Agent [registration number, once the company is registered] runs Creed, decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page. [Name and contact of the data protection officer, if one is required.]
+NOBS Agent runs Creed, decides how your personal data is used and is the data controller under the Nigeria Data Protection Act 2023. Questions about your data: write to us through the contact page.
 
 ## 1. What we keep and why
 
@@ -25,6 +25,8 @@ NOBS Agent [registration number, once the company is registered] runs Creed, dec
 | Messages you send us                                                                                                                 | To answer                                                                       | Legitimate interest                   |
 
 **If you have a shop** we also keep the shop's name, place, opening hours, phone number, bank account (stored encrypted), sales and payments.
+
+**Photos of parcels.** The shop and whoever delivers may photograph a parcel as proof of what was packed and handed over. The customer, the shop, the rider on the delivery and our team can see them.
 
 **If you are a rider** we also keep your vehicle, plate number, area, bank account (stored encrypted), trips and payments, and your location while you are on duty with a delivery. The trail of your location is deleted after 24 hours.
 
@@ -52,21 +54,22 @@ We do not sell personal data and we do not show other companies' advertising.
 
 ## 4. Where it is kept
 
-Some of these companies keep data outside Nigeria. We use them only under contracts that protect your data as the Nigeria Data Protection Act requires. [Country or region of the database, and the legal ground for the transfer.]
+Some of these companies keep data outside Nigeria. We use them only under contracts that protect your data as the Nigeria Data Protection Act requires.
 
 ## 5. How long we keep it
 
 | What                              | How long                                                     |
 | --------------------------------- | ------------------------------------------------------------ |
 | Account details                   | As long as you have the account                              |
-| Orders, payments and receipts     | [six years], because the law on books and tax asks for it    |
+| Orders, payments and receipts     | six years , because the law on books and tax asks for it     |
+| Photos of a parcel                | 60 days, longer while a report about the order is open       |
 | A rider's location trail          | 24 hours                                                     |
 | Your shared location              | Until the delivery is over                                   |
 | Phones and computers you used     | Until you sign them out, at most 400 days after the last use |
 | Security records                  | 8 days. A case that had to be looked at: 180 days            |
 | Reports and returns               | As long as the order they belong to                          |
 | Messages in your list (the bell)  | 180 days                                                     |
-| Messages through the contact page | [two years]                                                  |
+| Messages through the contact page | two years                                                    |
 
 ## 6. How we protect it
 

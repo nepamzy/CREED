@@ -194,7 +194,11 @@ export default async function ShopPageView({ params, searchParams }: Props) {
           {shop.door && (
             <li className="flex items-center gap-2.5">
               <Icon name="pen" size={22} className="shrink-0 text-leaf-600" />
-              You can pay when it arrives
+              {page.payFirst === null
+                ? 'You can pay when it arrives'
+                : page.payFirst === 100
+                  ? 'Paid before delivery'
+                  : `${page.payFirst}% is paid before delivery`}
             </li>
           )}
         </ul>

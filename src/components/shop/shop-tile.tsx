@@ -79,32 +79,48 @@ export function Rating({
   )
 }
 
-/** One shop in a list: three things it sells, then who it is, whether it is open and what delivery costs. */
+/** One shop in a list: its banner, or else three things it sells, then who it is, whether it is open and what delivery costs. */
 export function ShopTile({ s }: { s: ShopCard }) {
   return (
     <article className="relative flex h-full flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-card">
-      <div className="grid h-28 grid-cols-3 gap-0.5 bg-brand-50 sm:h-32">
-        {s.photos.length > 0 ? (
-          s.photos.map((f) => (
-            <span
-              key={f.id}
-              className={cn(
-                'overflow-hidden',
-                s.photos.length === 1 && 'col-span-3',
-                s.photos.length === 2 && 'last:col-span-2',
-              )}
-            >
-              <ProductImage id={f.id} photo={f.photo} sizes="(min-width: 768px) 160px, 33vw" />
+      {s.banner ? (
+        // the shop's own picture, whole: the card takes its shape. Only a very tall one is stopped, and still shows all of itself
+        // eslint-disable-next-line @next/next/no-img-element -- the banner route already makes the right size and format
+        <img
+          src={`/api/vendors/${s.slug}/banner?v=${s.banner}&w=600`}
+          srcSet={[400, 600, 900]
+            .map((w) => `/api/vendors/${s.slug}/banner?v=${s.banner}&w=${w} ${w}w`)
+            .join(', ')}
+          sizes="(min-width: 1024px) 560px, (min-width: 640px) 50vw, 100vw"
+          alt=""
+          loading="lazy"
+          className="h-auto max-h-80 w-full bg-brand-50 object-contain"
+        />
+      ) : (
+        <div className="grid h-28 grid-cols-3 gap-0.5 bg-brand-50 sm:h-32">
+          {s.photos.length > 0 ? (
+            s.photos.map((f) => (
+              <span
+                key={f.id}
+                className={cn(
+                  'overflow-hidden',
+                  s.photos.length === 1 && 'col-span-3',
+                  s.photos.length === 2 && 'last:col-span-2',
+                )}
+              >
+                <ProductImage id={f.id} photo={f.photo} sizes="(min-width: 768px) 160px, 33vw" />
+              </span>
+            ))
+          ) : (
+            <span className="col-span-3 grid place-items-center text-brand-200">
+              <Icon name="store" size={40} strokeWidth={1.4} />
             </span>
-          ))
-        ) : (
-          <span className="col-span-3 grid place-items-center text-brand-200">
-            <Icon name="store" size={40} strokeWidth={1.4} />
-          </span>
-        )}
-      </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-1 gap-3 p-3.5">
-        <ShopInitial name={s.name} className="-mt-9 border-[3px] border-white" />
+        {/* the letter sits on the edge of the item photos, but never on a banner: nothing may cover it */}
+        <ShopInitial name={s.name} className={cn(!s.banner && '-mt-9 border-[3px] border-white')} />
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-bold">
             <Link

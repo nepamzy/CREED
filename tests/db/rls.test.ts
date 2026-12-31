@@ -37,7 +37,7 @@ describe('who_am_i()', () => {
           { id: a, aal: 'aal1' },
           async () => (await c.query('select public.who_am_i() as r')).rows[0].r,
         )
-      expect((await me()).roles.sort()).toEqual(['customer', 'rider'])
+      expect((await me()).roles).toEqual(['rider'])
       await c.query(
         `update public.role_assignments set status='revoked', revoked_at=now() where user_id=$1 and role='rider'`,
         [a],

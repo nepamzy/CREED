@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib'
 import { describe, expect, it } from 'vitest'
 import type { OrderItemRow, OrderRow } from './queries'
-import { buildReceiptPdf, plainLetters } from './receipt'
+import { buildReceiptPdf, paymentFor, plainLetters } from './receipt'
 
 const order = (o: Partial<OrderRow> = {}) =>
   ({
@@ -76,6 +76,27 @@ describe('receipt', () => {
       order: order({ fulfilment: 'pickup', status: 'PAID', delivery_fee_kobo: 0 }),
       items: [item({ options: [], quantity: 1 })],
       evidence: null,
+    })
+    expect(await pagesOf(pdf)).toBe(1)
+  })
+  it('names each payment of a delivery that was paid in two', async () => {
+    const o = order({ total_kobo: 70_000, delivery_fee_kobo: 50_000 })
+    expect(paymentFor(o, 50_000)).toBe('Delivery fee')
+    expect(paymentFor(o, 20_000)).toBe('Items')
+    expect(paymentFor(o, 70_000)).toBe('Whole order')
+    expect(paymentFor(o, 10_000)).toBe('Part of the order')
+    const payments = [50_000, 20_000].map((amount_kobo, n) => ({
+      reference: `CRG-${n}`,
+      at: '2026-12-22T08:12:00Z',
+      amount_kobo,
+      charge_kobo: 762,
+    }))
+    const pdf = await buildReceiptPdf({
+      order: o,
+      items: [item({ quantity: 1 })],
+      paidAt: payments[1]!.at,
+      payments,
+      evidence: { ...proof, method: 'qr' },
     })
     expect(await pagesOf(pdf)).toBe(1)
   })

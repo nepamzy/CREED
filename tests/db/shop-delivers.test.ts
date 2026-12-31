@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from 'vitest'
 import {
   AAL2,
   addToCart,
+  checkoutInput,
   createOrderAs,
   createUser,
   failure,
@@ -12,7 +13,15 @@ import {
   withTx,
   as,
 } from './helpers'
-import { callFails, callJson, mkRider, mkShop, orderStatus, vendorAct } from './rider-helpers'
+import {
+  callFails,
+  callJson,
+  mkRider,
+  mkShop,
+  orderStatus,
+  vendorAct,
+  readyToGo,
+} from './rider-helpers'
 import type { PoolClient } from 'pg'
 
 afterAll(async () => {
@@ -166,6 +175,7 @@ describe('a shop that takes the order itself', () => {
       expect((await callFails(c, AAL2(stranger.owner), go, [o.id])).code).toBe('42501')
       expect((await callFails(c, AAL2(o.cust), go, [o.id])).code).toBe('42501')
       await as(c, AAL2(s.owner), () => c.query(go, [o.id]))
+      await readyToGo(c, AAL2(s.owner), o.id)
       expect(await orderStatus(c, o.id)).toBe('PICKUP_AWAITING_HANDOVER')
 
       const code = 'ABC123'
@@ -179,6 +189,165 @@ describe('a shop that takes the order itself', () => {
       ])
       expect(done).toMatchObject({ ok: true })
       expect(await orderStatus(c, o.id)).toBe('COMPLETED')
+    })
+  })
+
+  it('shows the way to the customer to the shop that is bringing it, and to nobody else', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const map = (who: string) =>
+        callJson(c, AAL2(who), `select public.vendor_drop_map($1) r`, [o.id])
+      const kept = async () =>
+        (await c.query(`select public.trip_way($1, null, 'to_customer') r`, [o.id])).rows[0].r
+      expect(await map(s.owner)).toEqual({ active: false }) // not on the way yet
+      expect(await kept()).toBeNull()
+
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      expect(await map(s.owner)).toMatchObject({
+        active: true,
+        destination: { label: expect.any(String) },
+      })
+      expect(await map(o.cust)).toEqual({ active: false })
+      expect(await map((await shop(c, 0)).owner)).toEqual({ active: false })
+      expect(await kept()).toMatchObject({ order_id: o.id, vehicle: null })
+    })
+  })
+
+  it('lets the customer follow the shop and call it, only while it is on its way', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      await c.query(`update public.vendors set contact_phone='08030000001' where id=$1`, [s.vendor])
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const see = (who: string, fn: string) =>
+        callJson(c, AAL2(who), `select public.${fn}($1) r`, [o.id])
+      const say = (who: string) =>
+        as(c, AAL2(who), () => c.query(`select public.shop_position_save($1, 10.52, 7.44)`, [o.id]))
+      expect(await see(o.cust, 'delivery_contacts')).toBeNull()
+      expect(await see(o.cust, 'order_shop_tracking')).toBeNull()
+
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      await readyToGo(c, AAL2(s.owner), o.id)
+      await say(o.cust) // only the shop says where the shop is
+      expect(await see(o.cust, 'order_shop_tracking')).toMatchObject({ tracking: false })
+      await say(s.owner)
+      expect(await see(o.cust, 'order_shop_tracking')).toMatchObject({
+        tracking: true,
+        rider: { lat: 10.52, lng: 7.44 },
+      })
+      // the customer is never given the shop's number
+      expect(await see(o.cust, 'delivery_contacts')).toEqual({ rider: null })
+      const nosy = await createUser(c, 'nosy')
+      expect(await see(nosy, 'delivery_contacts')).toBeNull()
+      expect(await see(nosy, 'order_shop_tracking')).toBeNull()
+
+      await c.query(`update public.orders set status='COMPLETED' where id=$1`, [o.id])
+      expect(await see(o.cust, 'delivery_contacts')).toBeNull()
+      expect((await c.query(`select 1 from app_private.shop_on_way`)).rowCount).toBe(0)
+    })
+  })
+
+  it('keeps photos of the parcel, taken and seen only by the people of the order', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      await payOrder(c, AAL2(o.cust), o.id)
+      for (const step of ['accept', 'start_preparing', 'mark_ready'])
+        await vendorAct(c, AAL2(s.owner), o.id, step)
+      const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(600)])
+      const save = `select public.delivery_photo_save($1, $2, $3)`
+      const take = (who: string, stage: string) =>
+        as(c, AAL2(who), () => c.query(save, [o.id, stage, jpeg]))
+      const refused = (who: string, stage: string) =>
+        callFails(c, AAL2(who), save, [o.id, stage, jpeg])
+      const list = (who: string) =>
+        callJson(c, AAL2(who), `select public.delivery_photo_list($1) r`, [o.id])
+      const nosy = await createUser(c, 'nosy')
+
+      expect(await refused(o.cust, 'packed')).toMatchObject({ code: '42501' })
+      expect(await refused(s.owner, 'handover')).toMatchObject({ code: '42501' }) // not on its way yet
+      await take(s.owner, 'packed')
+      await as(c, AAL2(s.owner), () => c.query(`select public.vendor_deliver_myself($1)`, [o.id]))
+      await take(s.owner, 'pickup')
+      await take(s.owner, 'handover')
+      await callJson(c, AAL2(s.owner), `select public.delivery_call_yes($1) r`, [o.id])
+      expect((await list(o.cust)).taken).toHaveLength(3)
+      expect(await list(nosy)).toBeNull()
+      expect(
+        (
+          await as(c, AAL2(nosy), () =>
+            c.query(`select public.delivery_photo($1, 'packed') r`, [o.id]),
+          )
+        ).rows[0].r,
+      ).toBeNull()
+
+      await c.query(`update public.orders set status='COMPLETED' where id=$1`, [o.id])
+      expect(await refused(s.owner, 'handover')).toMatchObject({ code: '42501' }) // the moment has passed
+    })
+  })
+
+  it('offers a delivery only to a rider who can carry it', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const o = await order(c, s)
+      const may = async (vehicle: string) => {
+        const rider = await createUser(c, vehicle)
+        await c.query(
+          `insert into public.rider_profiles (user_id, status, full_name, contact_phone, vehicle_type) values ($1, 'approved', 'R', '08030000009', $2)`,
+          [rider, vehicle],
+        )
+        await c.query(
+          `insert into public.vendor_riders (vendor_id, rider_user_id, claimed_at, name, phone) values ($1, $2, now(), 'Rider', '08030000009')`,
+          [s.vendor, rider],
+        )
+        const r = await c.query(
+          `select app_private.rider_may_take($1, o) r from public.orders o where id = $2`,
+          [rider, o.id],
+        )
+        return r.rows[0].r as boolean
+      }
+      const size = (v: string) =>
+        c.query(`update public.products set carry_size = $2 where vendor_id = $1`, [s.vendor, v])
+      await c.query(`update public.orders set distance_m = 900 where id = $1`, [o.id])
+      expect([await may('on_foot'), await may('motorcycle')]).toEqual([true, true])
+      await size('medium')
+      expect([await may('on_foot'), await may('motorcycle')]).toEqual([false, true])
+      await size('large')
+      expect([await may('motorcycle'), await may('car')]).toEqual([false, true])
+    })
+  })
+
+  it('remembers whether the customer chose a saved place or where they are now', async () => {
+    await withTx(async (c) => {
+      const s = await shop(c, 0)
+      const follows = async (label: string) => {
+        const cust = await createUser(c, 'cust')
+        await addToCart(c, AAL2(cust), s.product, 1)
+        await setSetting(c, 'ordering_open', true)
+        const input = await checkoutInput(c, cust, 'delivery', s.point)
+        await c.query(`update public.customer_addresses set label = $2 where id = $1`, [
+          input.address,
+          label,
+        ])
+        const made = await as(c, AAL2(cust), () =>
+          c.query(`select public.create_orders($1::jsonb, $2, $3) r`, [
+            input.choices,
+            input.address,
+            `follow-${cust}`,
+          ]),
+        )
+        const id = made.rows[0].r.orders[0].id as string
+        const to = await callJson(c, AAL2(cust), `select public.order_destination($1) r`, [id])
+        return to.follow as boolean
+      }
+      expect(await follows('Home')).toBe(false)
+      expect(await follows('Where I am now')).toBe(true)
     })
   })
 })

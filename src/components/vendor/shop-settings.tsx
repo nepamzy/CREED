@@ -1,4 +1,7 @@
 'use client'
+import { PremisesFields } from '@/components/domain/premises-fields'
+import type { Premises } from '@/lib/upfront'
+import { savePremisesAction } from '@/server/modules/vendors-and-catalogue/premises-actions'
 import { startTransition, useActionState, useRef, useState } from 'react'
 import { AreaSelect } from '@/components/domain/area-select'
 import { CategoryPicker, type ShopCategory } from '@/components/domain/category-picker'
@@ -481,5 +484,18 @@ export function Team({ people }: { people: TeamMember[] }) {
         </ActionForm>
       </div>
     </div>
+  )
+}
+
+export function PremisesForm({ start }: { start: Premises | null }) {
+  const { state, pending, form } = useForm<ActionState>(savePremisesAction, {})
+  return (
+    <form {...form} noValidate className="space-y-5">
+      <FormNote error={state.field ? undefined : state.error} />
+      <PremisesFields state={state} start={start} />
+      <Button type="submit" disabled={pending}>
+        {pending ? 'Saving…' : 'Save'}
+      </Button>
+    </form>
   )
 }

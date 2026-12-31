@@ -36,6 +36,20 @@ export async function createVendorInvitesAction(
   return done(`${count} new ${count === 1 ? 'link is' : 'links are'} ready.`)
 }
 
+/** A link for a creator with a shop: the shop that uses it gets the creators' offer. */
+export async function createCreatorInviteAction(
+  _p: ActionState,
+  fd: FormData,
+): Promise<ActionState> {
+  const g = await gate({ roles: ['platform_admin'], aal: 'aal2' })
+  if ('state' in g) return g.state
+  const sb = await createSupabaseServerClient()
+  const { error } = await sb.rpc('admin_create_creator_invite', { p_label: text(fd, 'label', 60) })
+  if (error) return dbFailed(error, 'The link was not made.', { creator_name_needed: 'label' })
+  refresh()
+  return done('The creator’s link is ready.')
+}
+
 export async function revokeVendorInviteAction(
   _p: ActionState,
   fd: FormData,

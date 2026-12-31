@@ -1,9 +1,13 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
 import type { Metadata } from 'next'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { CustomerCall } from '@/components/domain/customer-call'
 import { FindByCode } from '@/components/domain/find-by-code'
 import { PayAtDoorNotice } from '@/components/domain/pay-at-door-notice'
 import { PickupHandoverCard } from '@/components/domain/pickup-handover-card'
 import { RiderPickupCard } from '@/components/domain/rider-pickup-card'
+import { directionsUrl } from '@/lib/directions'
+import { ShopDropMap } from '@/components/domain/shop-drop-map'
 import { ShopRiderMap } from '@/components/domain/shop-rider-map'
 import { Alert } from '@/components/ui/alert'
 import { ButtonLink } from '@/components/ui/button'
@@ -13,6 +17,7 @@ import { Icon } from '@/components/ui/icons'
 import { EmptyState } from '@/components/ui/states'
 import { showPhone } from '@/lib/phone'
 import { inOneLine } from '@/lib/place-words'
+import { deliverySteps } from '@/server/modules/orders-and-state-machine/delivery-steps'
 import { pageStamp } from '@/server/modules/engagement/queries'
 import {
   getDestination,
@@ -93,6 +98,7 @@ export default async function ShopHandover({
                   first={places[i] ?? null}
                   mapKey={process.env.ARCGIS_API_KEY ?? null}
                 />
+                <ParcelPhotos orderId={p.order_id} only={['packed']} />
                 <RiderPickupCard orderId={p.order_id} />
               </Card>
             ))}
@@ -106,9 +112,15 @@ export default async function ShopHandover({
             {customers.map((o) => (
               <Card key={o.id} id={`order-${o.id}`} className="scroll-mt-20 space-y-4">
                 <h3 className="nums text-lg font-bold">{o.order_number}</h3>
-                {o.fulfilment === 'delivery' && <TakeItThere orderId={o.id} />}
-                {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
-                <PickupHandoverCard orderId={o.id} />
+                {o.fulfilment === 'delivery' ? (
+                  <TakeItThere orderId={o.id} paysAtDoor={o.payment_timing === 'on_delivery'} />
+                ) : (
+                  <>
+                    {o.payment_timing === 'on_delivery' && <PayAtDoorNotice orderId={o.id} />}
+                    <ParcelPhotos orderId={o.id} />
+                    <PickupHandoverCard orderId={o.id} />
+                  </>
+                )}
               </Card>
             ))}
           </div>
@@ -124,30 +136,54 @@ export default async function ShopHandover({
   )
 }
 
-/** For a shop that brings it itself: call for the delivery fee first, and only then the address. */
-async function TakeItThere({ orderId }: { orderId: string }) {
-  const to = await getDestination(orderId)
+/** For a shop that brings it itself: call, then go, then photograph the parcel and hand it over. */
+async function TakeItThere({ orderId, paysAtDoor }: { orderId: string; paysAtDoor: boolean }) {
+  const [to, steps] = await Promise.all([getDestination(orderId), deliverySteps(orderId)])
   const who = to?.receiver_name ?? 'the customer'
+  const called = !!steps?.called
   return (
     <div className="space-y-3">
-      {to?.fee_due ? (
-        <Alert tone="warning" title="Do not leave yet">
-          Call {who} to pay the delivery fee. The address shows when the tick comes.
-        </Alert>
-      ) : (
-        <p>
-          <b>Take it to {who}, then finish it here.</b>
-          {to && (
-            <span className="block text-muted [overflow-wrap:anywhere]">
-              {[inOneLine(to.spot, to.street), to.landmark, to.area].filter(Boolean).join(', ')}
-            </span>
-          )}
-        </p>
-      )}
+      <p>
+        <b>{called ? `Take it to ${who}, then finish it here.` : `${who} is expecting it here.`}</b>
+        {to && (
+          <span className="block text-muted [overflow-wrap:anywhere]">
+            {[inOneLine(to.spot, to.street), to.landmark, to.area].filter(Boolean).join(', ')}
+          </span>
+        )}
+      </p>
       {to?.receiver_phone && (
         <ButtonLink href={`tel:${to.receiver_phone}`} variant="secondary">
           <Icon name="phone" size={20} /> Call {who}, {showPhone(to.receiver_phone)}
         </ButtonLink>
+      )}
+      {!called && <CustomerCall orderId={orderId} who={who} />}
+      {called && to && to.lat != null && (
+        <>
+          <ShopDropMap orderId={orderId} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+          <p className="text-sm text-muted">
+            Keep this page open on the way: {who} sees you coming.
+          </p>
+          <ButtonLink
+            href={directionsUrl({
+              lat: to.kind === 'area' ? null : to.lat,
+              lng: to.kind === 'area' ? null : to.lng,
+              words: [to.spot, to.street, to.landmark, to.area],
+            })}
+            target="_blank"
+            rel="noopener noreferrer"
+            variant="secondary"
+          >
+            <Icon name="map" size={20} /> Show me the way
+          </ButtonLink>
+        </>
+      )}
+      <ParcelPhotos orderId={orderId} only={called ? ['packed', 'handover'] : ['packed']} />
+      {called && paysAtDoor && <PayAtDoorNotice orderId={orderId} />}
+      {called && steps?.handover && <PickupHandoverCard orderId={orderId} />}
+      {called && !(steps.packed && steps.handover) && (
+        <p className="rounded-2xl bg-accent-50 px-4 py-3">
+          Photograph the parcel packed, and again at the door. The signature opens after that.
+        </p>
       )}
     </div>
   )

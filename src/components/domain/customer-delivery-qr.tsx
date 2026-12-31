@@ -41,7 +41,10 @@ export function CustomerDeliveryQr({ orderId }: { orderId: string }) {
           />
           <p className="mt-3">
             Or the rider types{' '}
-            <strong className="display text-2xl tracking-widest" data-testid="delivery-code">
+            <strong
+              className="display block break-all text-2xl tracking-widest"
+              data-testid="delivery-code"
+            >
               {qr.token}
             </strong>
           </p>

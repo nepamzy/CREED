@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { AutoRefresh } from '@/components/domain/auto-refresh'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { JobCard } from '@/components/rider/job-card'
 import { OfferCard } from '@/components/rider/offer-card'
 import { ShareLocation } from '@/components/rider/share-location'
@@ -219,6 +220,7 @@ export default async function RiderHome() {
           )}
         </>
       )}
+      {!carrying && <HowToVideo who="rider" className="mt-8" />}
     </>
   )
 }

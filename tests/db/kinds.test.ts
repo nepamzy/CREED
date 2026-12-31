@@ -461,6 +461,8 @@ describe('an item in many kinds', () => {
         null,
       )
       const id = await x.ids()
+      // what was not paid for is back in the cart: take it out before choosing anew
+      await c.query(`delete from public.cart_items`)
       await addToCart(c, AAL2(x.cust), x.item, 3, [id['Big']!])
       expect((await quoteAs(c, AAL2(x.cust))).lines[0]).toMatchObject({ line_total_kobo: 300_000 })
       await payOrder(c, AAL2(x.cust), await createOrderAs(c, AAL2(x.cust)))

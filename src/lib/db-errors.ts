@@ -17,6 +17,10 @@ const MESSAGES: Record<string, string> = {
     'Payouts are stopped at the moment. An administrator can start them again on the Guard page.',
   refunds_stopped:
     'Refunds are stopped at the moment. An administrator can start them again on the Guard page.',
+  shop_code_taken: 'Somebody already has that code. Choose another.',
+  shop_code_not_usable:
+    'Use 3 to 20 letters and figures. Not a phone number, and not Creed’s name.',
+  shop_code_in_use: 'A shop has already come with your code, so it stays as it is.',
   money_held:
     'Part of this money is held back. Look at why on the Guard page, or pay less than the free part.',
   bank_too_new:
@@ -39,8 +43,11 @@ const MESSAGES: Record<string, string> = {
   'invalid option group limits':
     'Check the option group: “At least” cannot be more than “At most”, and “At most” cannot be more than the number of choices.',
   invite_required: 'Opening a shop is by invitation right now. Ask Creed for your invitation link.',
+  featured_full: 'Six shops are featured already. Take one off first.',
   one_business_role:
-    'This account already runs a shop, so it cannot also be a rider. A rider needs a separate account.',
+    'An account holds one role: a rider account cannot also be a shop or a customer. Use a separate account.',
+  rider_has_orders:
+    'This account has an order that is not finished. Wait until it is, or use a separate account for riding.',
   'vendor is not active': 'This shop is not active.',
   invalid_quantity: 'Choose a quantity between 1 and the allowed maximum.',
   product_unavailable: 'That item is not available right now.',
@@ -51,6 +58,10 @@ const MESSAGES: Record<string, string> = {
   cart_empty: 'Your cart is empty.',
   invalid_fulfilment: 'Choose pickup or delivery.',
   order_not_payable: 'This order can no longer be paid.',
+  call_first: 'Call the customer first, and mark that they can receive it.',
+  already_called: 'The customer already said yes. If something went wrong, report the order.',
+  photo_packed_first: 'The shop has to photograph the packed parcel first.',
+  photo_handover_first: 'Photograph the parcel before you hand it over.',
   fee_not_paid:
     'The customer has not paid the delivery fee yet. Call them, then wait for the tick.',
   payment_due:
@@ -93,8 +104,9 @@ const MESSAGES: Record<string, string> = {
   code_not_found: 'That rider code is wrong or has run out of time. Ask your shop for a new one.',
   already_linked: 'This account is already linked to a shop.',
   refunds_not_available: 'If something is wrong with your order, report it instead.',
+  creator_name_needed: 'Write the creator’s name, 2 to 60 letters.',
   ordering_closed:
-    'Creed is not taking orders at the moment. Your cart is kept, so you can order as soon as we open again.',
+    'Shopping is not open yet. Your cart is kept, and you get an alert when it opens.',
   note_too_long: 'Keep the note to your rider under 120 characters.',
   invalid_cart: 'We could not read your cart. Remove an item and try again.',
   invalid_label: 'Give this address a short name, such as Home (2 to 40 letters).',
@@ -128,6 +140,11 @@ const MESSAGES: Record<string, string> = {
   invalid_phone: 'Enter a valid Nigerian phone number, for example 0803 123 4567.',
   invalid_image: 'That picture could not be used. Try another one.',
   invalid_kinds: 'Check the kinds: each one needs a name of its own and a price.',
+  premises_not_approved: 'Turn on payment before delivery for this shop first.',
+  premises_address: 'Enter the full address of your shop.',
+  premises_number: 'Enter the number of your shop.',
+  premises_percent: 'Enter a number from 10 to 100.',
+  invalid_pack: 'Say how many come in one as a whole number, like 12, or leave it empty.',
   invalid_slot: 'You can add four extra photos.',
   invalid_delivery_fee: 'Enter a delivery fee you can charge.',
   invalid_free_delivery: 'Check the amount for free delivery.',

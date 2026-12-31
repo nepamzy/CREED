@@ -10,6 +10,8 @@ export type PaymentView = {
   total_kobo: number
   fee_kobo: number
   fee_paid: boolean
+  /** the part the customer chose to pay before the shop gets the order */
+  upfront_kobo?: number | null
   can_pay_now: boolean
   /** Paystack's charge on top of the amount, shown before the customer is sent to pay. */
   charge_kobo?: number

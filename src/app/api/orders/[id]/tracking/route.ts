@@ -22,7 +22,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!(await rateLimit(`tracking:${me.userId}`, 60, 40)))
     return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: noStore })
   const sb = await createSupabaseServerClient()
-  const { data, error } = await sb.rpc('get_order_tracking', { p_order: id })
+  // a shop that brings it itself is followed like a rider
+  const own = await sb.rpc('order_shop_tracking', { p_order: id })
+  const { data, error } = own.data ? own : await sb.rpc('get_order_tracking', { p_order: id })
   if (error) return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStore })
   const t = data as {
     tracking: boolean

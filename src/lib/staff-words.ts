@@ -65,6 +65,9 @@ export const ACTIONS: Record<string, string> = {
   'guard.hold_lifted': 'Set held money free',
   'guard.incident_handled': 'Settled a warning of the guard',
   'guard.money_held': 'Held money back',
+  'shop_code.chosen': 'Chose a code for bringing shops',
+  'order.money_held': 'Held the payment for an order',
+  'order.money_freed': 'Freed the payment for an order',
   'guard.place_blocked': 'The guard blocked an internet address',
   'guard.rules_accepted': 'Said that a change of the rules was ours',
   'guard.started_again': 'Let an emergency brake go',
@@ -141,6 +144,9 @@ export const ACTIONS: Record<string, string> = {
   'order.reject': 'Shop declined an order',
   'order.rider_assigned': 'Shop chose a rider',
   'order.shop_delivering': 'Shop is delivering it itself',
+  'order.photo_taken': 'A photo of the parcel was taken',
+  'order.customer_can_receive': 'The customer said they can receive it',
+  'order.customer_not_ready': 'The customer could not receive it, so it was stopped',
   'order.start_preparing': 'Shop started packing',
   'order.viewed_by_staff': 'Looked at an order',
   'pickup.completed': 'Order collected at the shop',
@@ -187,6 +193,13 @@ export const ACTIONS: Record<string, string> = {
   'role.granted': 'Gave a role',
   'role.revoked': 'Took a role away',
   'setting.changed': 'Changed a setting',
+  'settings.changed': 'Changed a setting',
+  'vendor_invites.creator': 'Made a creator invitation',
+  'shop.payment_first_only': 'Made a shop payment first only',
+  'shop.pay_on_delivery_back': 'Gave a shop pay on delivery again',
+  'shop.premises_saved': 'Shop saved its physical address',
+  'shop.upfront_allowed': 'Allowed a shop to be paid before delivery',
+  'shop.upfront_stopped': 'Stopped a shop being paid before delivery',
   'vendor.auto_ready': 'Shop changed when orders are ready',
   'vendor.bank_changed': 'Shop changed its bank account',
   'vendor.bank_unlocked': 'Cleared a shop’s bank account',
@@ -211,6 +224,8 @@ export const ACTIONS: Record<string, string> = {
   'vendor.staff_joined': 'Somebody joined a shop’s team',
   'vendor.staff_removed': 'Shop removed a helper',
   'vendor.status_changed': 'Stopped or reopened a shop',
+  'vendor.featured': 'Featured a shop on the home page',
+  'vendor.unfeatured': 'Stopped featuring a shop',
   'vendor_application.approved': 'Approved a shop',
   'vendor_application.rejected': 'Declined a shop',
   'vendor_application.submitted': 'A shop wants to join',
@@ -291,6 +306,7 @@ export function stepWords(to: string, reason: string | null): { title: string; n
   const after = (start: string) => why.slice(start.length).trim() || undefined
   if (why.startsWith('vendor_rejected:'))
     return { title: 'The shop declined it', note: after('vendor_rejected:') }
+  if (why.startsWith('customer_not_ready:')) return { title: 'The customer could not receive it' }
   if (why.startsWith('staff_cancelled:'))
     return { title: 'Creed stopped it', note: after('staff_cancelled:') }
   if (why.startsWith('staff_confirmed:'))

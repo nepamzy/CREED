@@ -12,6 +12,7 @@ import {
   test,
   type Person,
   type Shop,
+  paysFirst,
 } from './kit'
 
 const intoCart = (who: Person, s: Shop) =>
@@ -81,7 +82,7 @@ test('a shop makes its own code; it lowers the bill until the shop stops it', as
     const box = c.getByLabel('Promo code')
     if (!(await box.isVisible())) await c.getByText('Promo code').first().click()
     await box.fill(code)
-    await c.getByRole('button', { name: /^(Use|Apply)/ }).click()
+    await c.getByRole('button', { name: /^(Use|Apply)(?! my location)/ }).click()
   }
   await type()
   await expect.poll(() => total(c)).toBeLessThan(full - 1400)
@@ -217,6 +218,7 @@ test('when Paystack turns Creed’s key away, the buyer can try again and the ow
   open,
 }) => {
   const s = await shop({ items: [['Generator', 90_000]] })
+  await paysFirst(s.id)
   const buyer = await person('Stranded Bello')
   await address(buyer)
   await intoCart(buyer, s)

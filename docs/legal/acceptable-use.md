@@ -1,7 +1,7 @@
 # Acceptable use and safety rules
 
 Last updated: 23 December 2026
-Status: draft
+Status: final
 In short: Be honest, be decent, and do not sell or carry anything that is dangerous or against the law.
 
 These rules are for everybody on Creed: customers, shops, riders and the Creed team.
@@ -23,7 +23,7 @@ These rules are for everybody on Creed: customers, shops, riders and the Creed t
 
 - Weapons, ammunition, explosives and fireworks
 - Drugs, and medicine that needs a prescription
-- Alcohol and tobacco, unless Creed has allowed it for the shop in writing [For the owner: decide this. Parts of Kaduna State have their own rules for alcohol.]
+- Alcohol and tobacco, unless Creed has allowed it for the shop in writing
 - Stolen, fake or copied goods
 - Food, drinks, cosmetics and medicine that are expired or not registered where the law asks for it
 - Live animals, except where Creed has allowed it for the shop

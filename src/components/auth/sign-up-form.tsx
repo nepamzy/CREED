@@ -22,7 +22,11 @@ export function SignUpForm({
 }) {
   const { state, pending, form } = useForm<FormState>(signUpAction, {})
   const [typing, setTyping] = useState(false)
-  if (state.ok && state.email) return <EmailCode email={state.email} next={next} />
+  // somebody who came to pay is asked for the address at the checkout; everybody else is asked for home now
+  const then = /^\/(cart|checkout)/.test(next)
+    ? next
+    : `/account/welcome?next=${encodeURIComponent(next)}`
+  if (state.ok && state.email) return <EmailCode email={state.email} next={then} />
   return (
     <form {...form} className="space-y-5" noValidate>
       <FormNote error={state.field ? undefined : state.error} />

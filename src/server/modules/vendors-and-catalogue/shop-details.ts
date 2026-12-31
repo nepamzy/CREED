@@ -1,3 +1,4 @@
+import { readPremises, type Premises } from '@/lib/upfront'
 import { contactIn, NO_CONTACTS, NOT_CREED, soundsLikeCreed } from '@/lib/contact-in-text'
 import type { Refused } from '@/server/modules/identity-and-access/signup-details'
 
@@ -14,6 +15,10 @@ export type ShopDetails = {
   main: string
   extras: string[]
   other: string | null
+  /** a shop with a door one can walk to, which may ask for money before delivery */
+  premises?: Premises | null
+  /** The code of the person who brought this shop, if it gave one. */
+  referral?: string | null
 }
 
 export const MAX_CATEGORIES = 9
@@ -60,9 +65,17 @@ export function parseShopDetails(
   const pickup = line(fd.get('pickup'), 200)
   if (pickup.length < 3) return no('pickup', 'Enter the address where orders are collected.')
   if (contactIn(pickup)) return no('pickup', NO_CONTACTS)
+  const where = readPremises(fd)
+  if ('error' in where) return no(where.field, where.error)
+  if (where.premises && contactIn(where.premises.address)) return no('shopAddress', NO_CONTACTS)
   return {
     ok: true,
     shop: {
+      premises: where.premises,
+      referral:
+        String(fd.get('referral') ?? '')
+          .trim()
+          .slice(0, 40) || null,
       businessName,
       description,
       pickup,

@@ -27,6 +27,7 @@ describe('every API route checks who is calling', () => {
     'src/app/api/vendors/[slug]/banner/route.ts', // banners of open shops
     'src/app/api/track/route.ts', // counts a visit: a kind, a short source and a device type
     'src/app/api/search/route.ts', // suggestions while typing, the same for everybody
+    'src/app/api/reviews/[id]/photo/route.ts', // the photo of a published review
   ]
   const jobs = read('src/server/jobs/auth.ts')
   const jobsChecked = /JOBS_SECRET/.test(jobs) && /timingSafeEqual/.test(jobs)
@@ -131,8 +132,10 @@ describe('every server action checks who is calling', () => {
     'typedSignatureEnabled', // answers yes or no
     'chooseAreaAction', // remembers an area in a cookie
     'areaSpotsAction', // the public list of known places in an area
+    'namePlaceForShopAction', // names a point in Kaduna for somebody signing up a shop, with limits
     'addToCartAction', // a visitor's cart lives in a cookie; signed in, the database checks
     'setQuantityAction',
+    'codeOwnerAction', // the shop sign-up names the owner of an invite code, with a limit
   ])
   const HELPERS: Record<string, [string, string]> = {
     myShop: ['src/server/modules/vendors-and-catalogue/my-shop.ts', 'gate('],

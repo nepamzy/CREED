@@ -1,3 +1,4 @@
+import { keepBroughtBy } from './shop-codes'
 import 'server-only'
 import { logger } from '@/lib/logger'
 import { createSupabaseServiceClient } from '@/lib/supabase/service'
@@ -49,9 +50,23 @@ export async function startShopFromSignup(user: AuthUser): Promise<'created' | '
       logger.warn('shop application from sign-up not saved', { code: made.error.code })
       return 'failed'
     }
+    await keepBroughtBy(user.id, shop.referral)
     notifyAdmin({ type: 'vendor_application', businessName: shop.businessName })
     notifyApplicationReceived(user.email, 'vendor')
   }
+  await keepPremises(user.id, shop.premises)
   await svc.auth.admin.updateUserById(user.id, { user_metadata: { shop: null } })
   return 'created'
+}
+
+/** The shop's physical address, when it gave one. A failure is not the end: the shop can save it again under My shop. */
+export async function keepPremises(owner: string, premises: ShopDetails['premises']) {
+  if (!premises) return
+  const { error } = await createSupabaseServiceClient().rpc('premises_keep', {
+    p_owner: owner,
+    p_address: premises.address,
+    p_number: premises.number,
+    p_percent: premises.percent,
+  })
+  if (error) logger.warn('shop address not saved with the application', { code: error.code })
 }

@@ -26,6 +26,7 @@ type Placed = {
   status: string
   total_kobo: number
   pay_on_delivery: boolean
+  upfront_kobo: number | null
   is_food: boolean
   paid: boolean
   fee_kobo: number
@@ -42,8 +43,8 @@ type Summary = {
 const stateOf = (o: Placed) =>
   o.paid
     ? 'Paid'
-    : o.pay_on_delivery && o.fee_kobo > 0 && o.fee_kobo < o.total_kobo
-      ? `Delivery fee ${formatNaira(o.fee_kobo)} when the rider has it, ${formatNaira(o.total_kobo - o.fee_kobo)} when it arrives`
+    : o.upfront_kobo && o.status !== 'PENDING_PAYMENT' && o.status !== 'CANCELLED'
+      ? `${formatNaira(o.upfront_kobo)} paid, ${formatNaira(o.total_kobo - o.upfront_kobo)} when it reaches you`
       : o.pay_on_delivery
         ? `Pay ${formatNaira(o.total_kobo + o.door_charge_kobo)} when ${o.fulfilment === 'delivery' ? 'it arrives' : 'you collect it'}`
         : o.status === 'PENDING_PAYMENT'
@@ -110,7 +111,10 @@ export default async function PlacedPage({
               s.pay_now_count === 1 ? 'To pay now' : `To pay now, for ${s.pay_now_count} orders`
             }
             lines={[
-              { label: 'Items and delivery', kobo: s.pay_now_items_kobo },
+              {
+                label: s.orders.some((o) => o.upfront_kobo) ? 'Due now' : 'Items and delivery',
+                kobo: s.pay_now_items_kobo,
+              },
               ...(s.pay_now_charge_kobo > 0
                 ? [
                     {

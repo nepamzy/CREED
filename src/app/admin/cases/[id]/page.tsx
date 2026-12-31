@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { Phone } from '@/components/admin/application-cards'
 import { Facts } from '@/components/admin/facts'
 import { MoneyBack } from '@/components/admin/money-back'
+import { ShopPayouts } from '@/components/admin/shop-payouts'
 import { CaseDecision, CloseCase, StartReview } from '@/components/admin/support-forms'
 import { StatementForm } from '@/components/domain/support-forms'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +18,7 @@ import { formatNaira } from '@/lib/money'
 import { ISSUE_WORDS, stepWords } from '@/lib/staff-words'
 import { lagosDateTime } from '@/lib/time'
 import { getStaffOrder } from '@/server/modules/admin/queries'
+import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
 import { getItemBalances, staffCaseBundle } from '@/server/modules/support/queries'
 import { readField } from '@/server/security/field-crypto'
 
@@ -33,9 +35,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const b = await staffCaseBundle((await params).id)
   if (!b) notFound()
   const c = b.case
-  const [more, balances] = await Promise.all([
+  const [more, balances, me] = await Promise.all([
     getStaffOrder(b.order.id),
     getItemBalances(b.order.id),
+    loadPrincipal(),
   ])
   const open = ['open', 'under_review'].includes(c.status)
   const canPay = more?.money != null && more.money.left_kobo > 0 && c.status !== 'closed'
@@ -151,6 +154,13 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
           )}
         </div>
         <div className="space-y-6">
+          {more && me.roles.includes('platform_admin') && (
+            <ShopPayouts
+              vendorId={more.shop.id}
+              shop={b.order.vendor}
+              orderNumber={b.order.number}
+            />
+          )}
           <Card>
             <h2 className="mb-3 text-lg font-bold">The order</h2>
             <Facts

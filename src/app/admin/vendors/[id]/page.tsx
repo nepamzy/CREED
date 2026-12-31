@@ -1,3 +1,10 @@
+import { shopInvitedBy } from '@/server/modules/vendors-and-catalogue/shop-codes'
+import { shopPremises } from '@/server/modules/vendors-and-catalogue/premises'
+import {
+  decidePremisesAction,
+  payFirstOnlyAction,
+} from '@/server/modules/vendors-and-catalogue/premises-actions'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import type { Metadata } from 'next'
 import Link from '@/components/ui/link'
 import { notFound } from 'next/navigation'
@@ -28,10 +35,12 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
   const [s, me] = await Promise.all([getShopDetail((await params).id), loadPrincipal()])
   if (!s) notFound()
   const admin = me.roles.includes('platform_admin')
+  const premises = await shopPremises(s.id)
   const waiting =
     admin && s.status === 'pending'
       ? (await listApplications('pending'))?.shops.find((a) => a.vendor_id === s.id)
       : undefined
+  const invitedBy = await shopInvitedBy(s.id)
   const rate = s.commission_bps ?? s.usual_commission_bps
   return (
     <>
@@ -39,7 +48,11 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
       <PageHeader
         breadcrumbs={[{ label: 'Shops', href: '/admin/vendors' }, { label: s.name }]}
         title={s.name}
-        subtitle={withArea(s.place, s.area) ?? undefined}
+        subtitle={
+          [withArea(s.place, s.area), invitedBy && `Invited by ${invitedBy}`]
+            .filter(Boolean)
+            .join('. ') || undefined
+        }
         actions={
           <>
             <Badge
@@ -259,6 +272,61 @@ export default async function ShopPage({ params }: { params: Promise<{ id: strin
               ]}
             />
           </Card>
+          {premises && (
+            <Card>
+              <h2 className="mb-3 text-lg font-bold">Payment before delivery</h2>
+              <Facts
+                rows={[
+                  ['Address', premises.address],
+                  ['Shop number', premises.shop_number],
+                  ['Needs first', `${premises.percent}%`],
+                  ['Pay on delivery', premises.only ? 'Not offered' : 'Offered'],
+                  [
+                    'Now',
+                    premises.approved_at
+                      ? `On since ${lagosDate(premises.approved_at)}`
+                      : 'Off until somebody has seen the shop',
+                  ],
+                ]}
+              />
+              {admin && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {premises.approved_at && (
+                    <ConfirmAction
+                      action={payFirstOnlyAction}
+                      fields={{ vendorId: s.id, only: premises.only ? '0' : '1' }}
+                      label={premises.only ? 'Offer pay on delivery again' : 'Payment first only'}
+                      title={
+                        premises.only ? 'Offer pay on delivery again?' : 'Take payment first only?'
+                      }
+                      description={
+                        premises.only
+                          ? 'Customers can choose to pay everything on delivery again.'
+                          : `New orders from this shop must pay ${premises.percent}% before delivery. Other shops are not changed.`
+                      }
+                      confirmLabel={premises.only ? 'Offer it again' : 'Payment first only'}
+                    />
+                  )}
+                  <ConfirmAction
+                    action={decidePremisesAction}
+                    fields={{ vendorId: s.id, allow: premises.approved_at ? '0' : '1' }}
+                    label={premises.approved_at ? 'Turn it off' : 'We saw the shop: turn it on'}
+                    title={
+                      premises.approved_at
+                        ? 'Stop payment before delivery?'
+                        : 'Allow payment before delivery?'
+                    }
+                    description={
+                      premises.approved_at
+                        ? 'New orders from this shop are paid on delivery again.'
+                        : 'Only after somebody from Creed has been to this address and the shop is there.'
+                    }
+                    confirmLabel={premises.approved_at ? 'Turn it off' : 'Turn it on'}
+                  />
+                </div>
+              )}
+            </Card>
+          )}
           <Card>
             <h2 className="mb-3 text-lg font-bold">What was changed</h2>
             <Changes rows={s.changes} />

@@ -1,7 +1,7 @@
 # Payments, delivery fee and payouts
 
 Last updated: 24 December 2026
-Status: draft
+Status: final
 In short: You pay once, through Paystack. The money is shared between the shop, the shop's rider and Creed.
 
 ## 1. What you pay
@@ -19,7 +19,7 @@ You pay the total. There is no other fee for customers.
 
 2.1 You pay on Paystack's page with the ways it offers there. Creed never sees your card number.
 
-2.2 Unless the order is very large, you place it without paying. On a delivery you pay the delivery fee in the app when the rider has your order, which must be paid before the order leaves, and for your things when they reach you, before they are handed over. When you collect, you pay at the shop, in the app. The checkout says when an order must be paid first. Riders do not take cash.
+2.2 Unless the shop is allowed to take money first, you place the order without paying. Before setting off, the person bringing it calls you to ask whether you can receive it; if you cannot, or do not answer, the order is cancelled. You pay once in the app, for your things and the delivery, when they reach you and before they are handed over. When you collect, you pay at the shop, in the app. The checkout says when money must be paid first. Riders do not take cash.
 
 ## 3. Delivery
 
@@ -51,4 +51,4 @@ The reports, returns and cancelled orders policy says when money goes back. If m
 
 7.1 Every paid order has a receipt you can download.
 
-7.2 Shops and riders look after their own taxes. [For the accountant: whether VAT is due on the commission, and how it is shown.]
+7.2 Shops and riders look after their own taxes.

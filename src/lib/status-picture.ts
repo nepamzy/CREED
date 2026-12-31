@@ -1,4 +1,3 @@
-import { WORD_BOX, WORD_C, WORD_REED } from '@/components/ui/logo-shape'
 import { formatNaira } from '@/lib/money'
 
 /** Draws a picture for a WhatsApp Status, in the browser: the shop's things written on a torn receipt, with a code to scan. */
@@ -119,9 +118,10 @@ export async function drawStatus(
   canvas.height = H
   const g = canvas.getContext('2d')
   if (!g) return
-  const [photos, qr] = await Promise.all([
+  const [photos, qr, logo] = await Promise.all([
     Promise.all(items.map((i) => (i.photo ? load(i.photo) : null))),
     load(shop.qr),
+    load('/brand/logo.png'),
     document.fonts.load('800 60px Unbounded', '₦Aa'),
     document.fonts.load('600 40px Archivo', '₦Aa'),
   ])
@@ -228,16 +228,13 @@ export async function drawStatus(
     ty += 44
   }
 
-  // Creed
-  const [, , bw, bh] = WORD_BOX.split(' ').map(Number) as [number, number, number, number]
-  const s = 300 / bw
-  g.save()
-  g.translate((W - 300) / 2, 1770)
-  g.scale(s, s)
-  g.fillStyle = '#fff'
-  g.fill(new Path2D(WORD_C))
-  g.fill(new Path2D(WORD_REED))
-  g.restore()
-  g.fillStyle = CUKE
-  g.fillRect((W - 300) / 2, 1770 + bh * s + 22, 300, 6)
+  // Creed, on a white card
+  if (logo) {
+    const lw = 340
+    const lh = (lw * logo.height) / logo.width
+    g.fillStyle = '#fff'
+    box(g, (W - lw) / 2 - 24, 1730, lw + 48, lh + 20, 28)
+    g.fill()
+    g.drawImage(logo, (W - lw) / 2, 1740, lw, lh)
+  }
 }

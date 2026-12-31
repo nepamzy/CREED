@@ -1,3 +1,4 @@
+import { shopPremises } from '@/server/modules/vendors-and-catalogue/premises'
 import type { Metadata } from 'next'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
@@ -13,6 +14,7 @@ import {
   DeliveryForm,
   HoursForm,
   PlaceForm,
+  PremisesForm,
   Team,
 } from '@/components/vendor/shop-settings'
 import { AUTO_READY_CHOICES } from '@/lib/auto-ready'
@@ -49,11 +51,12 @@ function hoursInWords(days: Record<number, { from: string; to: string }[]>): str
 export default async function MyShop() {
   const vendor = await getMyVendor()
   if (!vendor) return <ErrorState title="We could not load your shop" />
-  const [{ shop, hours, banner }, areas, categories, team] = await Promise.all([
+  const [{ shop, hours, banner }, areas, categories, team, premises] = await Promise.all([
     shopSettings(vendor.id),
     listAreas(),
     listCategories(),
     shopTeam(vendor.id),
+    shopPremises(vendor.id),
   ])
   if (!shop)
     return <ErrorState title="We could not load your shop">Reload the page in a moment.</ErrorState>
@@ -121,6 +124,30 @@ export default async function MyShop() {
             }
           >
             <PlaceForm shop={shop} areas={areas} mapKey={process.env.ARCGIS_API_KEY ?? null} />
+          </SettingRow>
+          <SettingRow
+            id="premises"
+            icon="shield"
+            title="Payment before delivery"
+            value={
+              !premises
+                ? 'Off. Only for shops with a physical address'
+                : premises.approved_at
+                  ? premises.only
+                    ? `On. Every customer pays ${premises.percent}% first`
+                    : `On, at least ${premises.percent}% first`
+                  : 'Waiting for Creed to visit your shop'
+            }
+          >
+            <PremisesForm
+              start={
+                premises && {
+                  address: premises.address,
+                  number: premises.shop_number,
+                  percent: premises.percent,
+                }
+              }
+            />
           </SettingRow>
           <SettingRow
             id="delivery"

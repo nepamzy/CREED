@@ -224,6 +224,8 @@ describe('store credit', () => {
       expect(await balance(c, cust)).toBe(0)
       await callJson(c, AAL2(cust), `select public.cancel_unpaid_order($1) r`, [id])
       expect(await balance(c, cust)).toBe(30000)
+      // what was not paid for is back in the cart: take it out before choosing anew
+      await c.query(`delete from public.cart_items`)
 
       // there is always something left to pay, so the payment page has a payment
       await callJson(c, AAL2(admin), GIVE, [cust, 500000, 'A big thank you'])

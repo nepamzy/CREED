@@ -1,4 +1,7 @@
 'use client'
+import { payChargeKobo } from '@/lib/pay-charge'
+import { upfrontKobo } from '@/lib/upfront'
+import type { Upfront } from '@/server/modules/vendors-and-catalogue/premises'
 import { inOneLine } from '@/lib/place-words'
 import Link from '@/components/ui/link'
 import { useActionState, useRef, useState, type ReactNode } from 'react'
@@ -24,10 +27,12 @@ import type {
   CheckoutGroup,
   Fulfilment,
 } from '@/server/modules/cart-and-checkout/types'
+import { HERE } from '@/lib/places'
 import type { Address } from '@/server/modules/customer/addresses'
 import { pieces } from '@/lib/amount'
 import type { Area } from '@/server/modules/shop/types'
 import { AddressForm } from './address-form'
+import { UseMyLocation } from './use-my-location'
 import { Bill } from './bill'
 import { ProductImage } from './photo'
 
@@ -100,6 +105,7 @@ function AddressText({ a }: { a: Address }) {
 }
 
 export function CheckoutForm({
+  upfront = {},
   initial,
   start,
   addresses: first,
@@ -112,6 +118,8 @@ export function CheckoutForm({
   mapKey,
 }: {
   initial: Checkout
+  /** shops that may be paid before delivery, and the least they need */
+  upfront?: Record<string, Upfront>
   start: CheckoutChoices
   addresses: Address[]
   areas: Area[]
@@ -170,10 +178,41 @@ export function CheckoutForm({
   const needsAddress = wantsDelivery && !chosen
   const doorPossible = bill.door_enabled && bill.groups.some((g) => g.door_allowed)
   const doorOn = choices.payAtDoor && doorPossible // no choice to make: whatever can wait, waits
-  const someNow = bill.groups.some((g) => g.pay_timing === 'now')
+  const [inPart, setInPart] = useState(false)
+  // only what would wait for delivery can be partly paid first
+  const partly = doorOn
+    ? bill.groups
+        .filter((g) => g.pay_timing === 'door' && upfront[g.vendor_id])
+        .map((g) => ({
+          ...g,
+          only: upfront[g.vendor_id]!.only,
+          now: upfrontKobo(
+            g.total_kobo,
+            g.fulfilment === 'delivery' ? g.delivery_fee_kobo : 0,
+            upfront[g.vendor_id]!.percent,
+          ),
+        }))
+    : []
+  // shops that take no other way are paid their part whatever is chosen
+  const must = partly.filter((g) => g.only)
+  const may = partly.filter((g) => !g.only)
+  const due = inPart ? partly : must
+  const firstOn = due.length > 0
+  const words = (groups: typeof partly) =>
+    groups
+      .map(
+        (g) =>
+          `${g.vendor_name}: ${formatNaira(g.now)} now, ${formatNaira(g.total_kobo - g.now)} later`,
+      )
+      .join('. ')
   const blocked = bill.problems.length > 0
   const total = grandTotal(bill)
-  const payNow = bill.pay_now_total_kobo > 0
+  // what leaves the customer now: the orders paid in full, and the first parts
+  const nowKobo =
+    bill.groups.filter((g) => g.pay_timing === 'now').reduce((n, g) => n + g.total_kobo, 0) +
+    due.reduce((n, g) => n + g.now, 0)
+  const nowTotal = firstOn ? nowKobo + payChargeKobo(nowKobo) : bill.pay_now_total_kobo
+  const payNow = nowTotal > 0
   const unsigned = needsSignature && !signed
   const why = closed
     ? 'Orders are paused for now'
@@ -188,6 +227,41 @@ export function CheckoutForm({
       <div className="space-y-7">
         {wantsDelivery && (
           <Block title="Deliver to">
+            <div className="mb-3 flex flex-wrap gap-2">
+              {addresses
+                .filter((a) => a.label !== HERE)
+                .slice(0, 4)
+                .map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => pickAddress(a.id)}
+                    aria-pressed={a.id === choices.address}
+                    className={cn(
+                      'touch-target rounded-full px-4 font-semibold',
+                      a.id === choices.address
+                        ? 'bg-brand-700 text-white'
+                        : 'bg-card inset-ring-[1.5px] inset-ring-line-strong/60 hover:bg-surface',
+                    )}
+                  >
+                    {a.label}
+                  </button>
+                ))}
+              <UseMyLocation
+                areas={areas}
+                addresses={addresses}
+                chosen={chosen?.label === HERE}
+                onSaved={(id, all) => {
+                  setAddresses(all)
+                  pickAddress(id)
+                }}
+              />
+              {addresses.length > 0 && (
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSheet('new')}>
+                  <Icon name="plus" size={18} /> Add more
+                </Button>
+              )}
+            </div>
             {chosen ? (
               <div className="flex items-start gap-3.5 rounded-[1.1rem] bg-surface px-4 py-4">
                 <Icon name="pin" size={24} className="mt-0.5 shrink-0 text-brand-700" />
@@ -408,29 +482,59 @@ export function CheckoutForm({
           <Block title="How do you want to pay?">
             {/* what can wait, waits: the server is told so, there is nothing to choose */}
             {doorOn && <input type="hidden" name="payment" value="door" form="checkout" />}
-            {doorOn ? (
+            {inPart && may.length > 0 && (
+              <input type="hidden" name="upfront" value="on" form="checkout" />
+            )}
+            {must.length > 0 && (
+              <p className="mb-3 rounded-[1.1rem] bg-warning-50 px-4 py-3.5 font-semibold text-warning-700">
+                Payment before delivery is required. {words(must)}.
+              </p>
+            )}
+            {may.length > 0 && (
+              <fieldset className="mb-3 space-y-2">
+                <legend className="sr-only">When do you want to pay?</legend>
+                {[false, true].map((now) => (
+                  <label
+                    key={String(now)}
+                    className="flex min-h-11 cursor-pointer gap-3 rounded-[1.1rem] border border-line px-4 py-3 has-checked:border-brand-600 has-checked:bg-brand-50"
+                  >
+                    <input
+                      type="radio"
+                      name="when"
+                      checked={inPart === now}
+                      onChange={() => setInPart(now)}
+                      className="mt-1 size-5 shrink-0 accent-brand-600"
+                    />
+                    <span>
+                      <b className="block">
+                        {!now
+                          ? 'Pay on delivery'
+                          : may.every((g) => upfront[g.vendor_id]!.percent === 100)
+                            ? 'Pay before delivery'
+                            : 'Pay part before delivery'}
+                      </b>
+                      <span className="block text-muted">
+                        {now ? words(may) : 'Nothing to pay these shops now.'}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {firstOn ? null : doorOn ? (
               <div className="flex gap-3 rounded-[1.1rem] bg-surface px-4 py-3.5">
                 <Icon name="card" size={24} className="mt-0.5 shrink-0 text-leaf-600" />
                 <div>
                   <b>Nothing to pay now.</b>
                   {wantsDelivery ? (
                     <p className="text-muted">
-                      You pay the delivery fee when the rider has your order, and for your things
-                      when they reach you. The rider leaves once the fee is paid. Both in the app,
-                      by card, bank transfer or USSD.
+                      You pay once, for your things and the delivery, when they reach you: in the
+                      app, by card, bank transfer or USSD. Whoever brings it calls you first, so
+                      keep your phone near you.
                     </p>
                   ) : (
                     <p className="text-muted">
                       You pay in the app when you collect it, by card, bank transfer or USSD.
-                    </p>
-                  )}
-                  {someNow && (
-                    <p className="mt-2 font-semibold">
-                      {bill.groups
-                        .filter((g) => g.pay_timing === 'now')
-                        .map((g) => g.vendor_name)
-                        .join(' and ')}{' '}
-                      must be paid now, because very large orders are paid first.
                     </p>
                   )}
                 </div>
@@ -605,7 +709,7 @@ export function CheckoutForm({
                   (payNow && bill.door_items_kobo === 0
                     ? `Order and pay ${formatNaira(total)}`
                     : payNow
-                      ? `Order and pay ${formatNaira(bill.pay_now_total_kobo)} now`
+                      ? `Order and pay ${formatNaira(nowTotal)} now`
                       : `Place order, ${formatNaira(total)}`))}
             </Button>
           </div>

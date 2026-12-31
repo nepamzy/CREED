@@ -53,7 +53,7 @@ export default async function Poster({ params }: { params: Promise<{ slug: strin
           </div>
         </div>
         <footer className="flex items-center justify-between gap-4 border-t-4 border-ink px-[8%] py-[3.5%] text-left">
-          <Wordmark height={34} />
+          <Wordmark full height={72} />
           <p className="text-right font-semibold [overflow-wrap:anywhere] print:text-[5mm]">
             {url.replace(/^https?:\/\//, '')}
           </p>

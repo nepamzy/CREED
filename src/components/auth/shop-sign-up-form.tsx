@@ -1,4 +1,5 @@
 'use client'
+import { ReferralField } from '@/components/domain/referral-field'
 import Link from '@/components/ui/link'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { SHOP_FIELDS, ShopFields, type ShopCategory } from '@/components/domain/shop-fields'
@@ -10,17 +11,22 @@ import type { Area } from '@/server/modules/shop/types'
 import { parseShopDetails } from '@/server/modules/vendors-and-catalogue/shop-details'
 import { AccountFields, AgeAndTerms, LegalLink } from './account-fields'
 import { EmailCode } from './email-code'
+import { ReportWarning } from '@/components/shop/report-warning'
 
 /** The shop's door: first the shop, then the person behind it. One form, shown in two halves. */
 export function ShopSignUpForm({
   categories,
   areas,
   invite,
+  code,
+  invitedBy,
   commission,
 }: {
   categories: ShopCategory[]
   areas: Area[]
   invite?: string
+  code?: string
+  invitedBy?: string | null
   /** For example "5%". */
   commission: string
 }) {
@@ -78,6 +84,7 @@ export function ShopSignUpForm({
       </h3>
       <div className={half === 'shop' ? 'space-y-6' : 'hidden'}>
         <ShopFields state={wrong} categories={categories} areas={areas} />
+        <ReferralField start={code} invitedBy={invitedBy} />
         <Button type="button" size="lg" onClick={goOn} className="w-full">
           Continue
         </Button>
@@ -88,6 +95,7 @@ export function ShopSignUpForm({
           state={wrong}
           phoneHint="So Creed and your customers’ riders can reach you about an order."
         />
+        <ReportWarning />
         <AgeAndTerms state={wrong}>
           the <LegalLink href="/legal/vendor-agreement">shop agreement</LegalLink>. Creed keeps{' '}
           {commission} of what I sell

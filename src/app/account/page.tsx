@@ -8,7 +8,7 @@ import { formatNaira } from '@/lib/money'
 import { myProfile, myRewards } from '@/server/modules/customer/queries'
 import { signOutAction } from '@/server/modules/identity-and-access/actions'
 import { loadPrincipal } from '@/server/modules/identity-and-access/guard'
-import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { experienceOf, mayShop } from '@/server/modules/identity-and-access/policy'
 import { answerTeamInviteAction } from '@/server/modules/vendors-and-catalogue/team-actions'
 import { myTeamInvites } from '@/server/modules/vendors-and-catalogue/team-invites'
 
@@ -69,7 +69,10 @@ export default async function AccountPage() {
   const [who, profile] = await Promise.all([loadPrincipal(), myProfile()])
   const experience = experienceOf(who)
   const customer = experience === 'customer'
-  const [rewards, asked] = customer ? await Promise.all([myRewards(), myTeamInvites()]) : [null, []]
+  // a shop buys too, so it gets the shopping rows under its own
+  const buys = experience === 'vendor' && mayShop(who)
+  const [rewards, asked] =
+    customer || buys ? await Promise.all([myRewards(), myTeamInvites()]) : [null, []]
   const you: LinkRow[] = [
     { href: '/account/profile', icon: 'user', title: 'Name, phone and birthday' },
     {
@@ -116,6 +119,12 @@ export default async function AccountPage() {
       value: rewards && rewards.balance_kobo > 0 ? formatNaira(rewards.balance_kobo) : undefined,
     },
     { href: '/cases', icon: 'help', title: 'Problems you reported' },
+    {
+      href: '/account/code',
+      icon: 'store',
+      title: 'Your code for shops',
+      text: 'See the shops you brought to Creed',
+    },
   ]
   const name = profile.displayName ?? 'Add your name'
   return (
@@ -137,7 +146,7 @@ export default async function AccountPage() {
           <h2 className="text-lg font-bold">{i.shop} asks you to help in the shop</h2>
           <p className="mt-1">
             You would see its orders and items and hand parcels over. This account then works for
-            the shop, so you could no longer buy with it.
+            the shop, and you can still buy with it.
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <ActionButton
@@ -168,6 +177,7 @@ export default async function AccountPage() {
         title={customer ? 'Your shopping' : WORK[experience as keyof typeof WORK]?.title}
         rows={customer ? shopping : (WORK[experience as keyof typeof WORK]?.rows ?? [])}
       />
+      {buys && <LinkList title="Your shopping" rows={shopping} />}
       <LinkList title="You" rows={you} />
       <form action={signOutAction}>
         <Button type="submit" variant="secondary" size="lg" className="w-full">

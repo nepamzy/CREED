@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { enforceRoutePolicy, signedInEmail } from '@/server/modules/identity-and-access/guard'
-import { experienceOf } from '@/server/modules/identity-and-access/policy'
+import { experienceOf, mayShop } from '@/server/modules/identity-and-access/policy'
 import { getMyVendor } from '@/server/modules/vendors-and-catalogue/vendor-queries'
 import { AppShell } from './app-shell'
 import { ADMIN_NAV, RIDER_NAV, VENDOR_NAV } from './nav-config'
@@ -20,7 +20,9 @@ export async function CustomerLayout({
 }) {
   const me = await enforceRoutePolicy(prefix)
   const experience = experienceOf(me)
-  if (experience === 'customer')
+  // a shop that is buying is in the shop front, like anybody who buys
+  const buying = ['/orders', '/checkout', '/confirm'].includes(prefix) && mayShop(me)
+  if (experience === 'customer' || (experience === 'vendor' && buying))
     return (
       <StoreShell>
         <Wrap className="py-5 lg:py-8">{children}</Wrap>

@@ -5,6 +5,7 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { CopyButton } from '@/components/ui/copy-button'
 import { Input } from '@/components/ui/fields'
 import {
+  createCreatorInviteAction,
   createVendorInvitesAction,
   revokeVendorInviteAction,
 } from '@/server/modules/vendor-invites/actions'
@@ -38,13 +39,36 @@ export function InviteForm() {
   )
 }
 
+export function CreatorInviteForm() {
+  return (
+    <ActionForm action={createCreatorInviteAction} submitLabel="Make a creator link">
+      <Input label="Creator’s name" name="label" required maxLength={60} />
+    </ActionForm>
+  )
+}
+
 /** One link that still works: send it, copy it or stop it. */
-export function InviteLine({ id, label, url }: { id: string; label: string | null; url: string }) {
-  const words = `Hello${label ? ` ${label}` : ''}! You are invited to open your shop on Creed, where Kaduna shops online. This link is only for you: ${url}`
+export function InviteLine({
+  id,
+  label,
+  url,
+  creator,
+}: {
+  id: string
+  label: string | null
+  url: string
+  creator?: boolean
+}) {
+  const hello = `Hello${label ? ` ${label}` : ''}! You are invited to open your shop on Creed, where Kaduna shops online.`
+  const offer = creator
+    ? ' As one of our creators you pay no Creed fee on your sales for 3 months and your shop is among the top shops for 1 month, both from the day shopping opens. Please do not talk about Creed until we confirm the launch date.'
+    : ''
+  const words = `${hello}${offer} This link is only for you: ${url}`
   return (
     <li className="space-y-3 border-line px-4 py-4 not-first:border-t sm:px-5">
       <div>
         <p className="font-bold">{label ?? 'Link without a name'}</p>
+        {creator && <p className="text-sm font-semibold">Creator link, with the offer</p>}
         <p className="truncate text-sm text-muted">{url}</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

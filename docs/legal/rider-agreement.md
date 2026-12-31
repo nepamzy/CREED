@@ -1,10 +1,10 @@
 # Rider agreement
 
 Last updated: 24 December 2026
-Status: draft
+Status: final
 In short: You ride for a shop. You and the shop agree your work and your pay. Creed gives you the app.
 
-This is an agreement between NOBS Agent [registration number, once the company is registered] ("Creed") and you, the rider.
+This is an agreement between NOBS Agent ("Creed") and you, the rider.
 
 ## 1. Who can ride
 
@@ -20,7 +20,7 @@ This is an agreement between NOBS Agent [registration number, once the company i
 
 2.1 You choose with your shop when you work. Creed does not promise a number of trips.
 
-2.2 Creed does not employ you. Fuel, repairs, data and insurance are a matter for you and the shop. [For the lawyer: check this against the labour law and the rules of Kaduna State for dispatch riders.]
+2.2 Creed does not employ you. Fuel, repairs, data and insurance are a matter for you and the shop.
 
 ## 3. What you earn
 
@@ -52,7 +52,7 @@ While you are on duty with a delivery, the app sends your location so that the c
 
 6.1 In an accident, look after people first and call the emergency number 112. Tell us as soon as you can.
 
-6.2 If an order is lost or damaged because you were careless, we may take its value, up to [amount in naira], out of what you earn. We hear your side first.
+6.2 If an order is lost or damaged because you were careless, we may take its value out of what you earn. We hear your side first.
 
 ## 7. Customers and shops
 

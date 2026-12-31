@@ -18,6 +18,7 @@ import {
   tag,
   test,
   type Shop,
+  takePhoto,
 } from './kit'
 
 /** What an owner does on the first day: fill in the shop, put an item on the shelf, pick a rider, hand things over. */
@@ -254,6 +255,10 @@ test('a shop picks one of its own riders, and hands the parcel over with a code'
   await counter.getByRole('button', { name: 'Show the code' }).click()
   const code = await counter.getByTestId('pickup-code').innerText()
   const job = bike.locator(`#order-${o.id}`)
+  await job.getByRole('button', { name: 'Yes, they can receive it' }).click()
+  await takePhoto(counter, /Photograph the packed order/, /^As packed/)
+  // the rider's screen shows the shop's photo by itself, and with it the way to collect
+  await expect(job.getByTestId('pickup-scan')).toBeVisible({ timeout: 40_000 })
   await job.getByText('Type the code instead').click()
   await job.getByLabel('Code on the shop’s phone').fill('0123456789')
   await job.getByRole('button', { name: 'I have the parcel' }).click()
@@ -275,6 +280,7 @@ test('a shop picks one of its own riders, and hands the parcel over with a code'
   await camera.getByRole('button', { name: 'Start the trip' }).click()
   await expect.poll(() => statusOf(o.id)).toBe('EN_ROUTE')
   await camera.getByRole('button', { name: 'I am there' }).click()
+  await takePhoto(camera.locator(`#order-${o.id}`), /Photograph the handover/, /^At handover/)
   const p = await open(buyer, { start: `/orders/${o.id}` })
   await p.getByRole('tab', { name: 'Scan a code' }).click()
   await p.getByRole('button', { name: 'Show my code' }).click()

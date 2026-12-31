@@ -1,3 +1,5 @@
+import { ParcelPhotos } from '@/components/domain/parcel-photos'
+import { DeliveryCalls } from '@/components/domain/delivery-calls'
 import Link from '@/components/ui/link'
 import { inOneLine } from '@/lib/place-words'
 import { ProductImage } from '@/components/shop/photo'
@@ -14,6 +16,8 @@ import { vehicleLabel } from '@/server/modules/riders/rider-details'
 import type { ShopOrder } from '@/server/modules/vendors-and-catalogue/shop-desk'
 import { ChooseRider } from './choose-rider'
 import { DeclineOrder, DeliverMyself, StepButton } from './order-steps'
+
+const ON_THE_WAY = ['PICKED_UP_BY_RIDER', 'EN_ROUTE', 'ARRIVAL_DETECTED']
 
 const Row = ({ label, kobo, off }: { label: string; kobo: number; off?: boolean }) => (
   <div className="flex justify-between gap-4">
@@ -117,13 +121,19 @@ export function OrderCard({
                 )}
               </span>
             </li>
+            {o.fulfilment === 'delivery' && o.delivery_by === 'shop' && (
+              <li className="flex gap-2.5">
+                <Icon name="coins" size={20} className="mt-0.5 shrink-0 text-muted" />
+                <span className="font-bold">
+                  Delivery price {o.delivery_fee_kobo ? formatNaira(o.delivery_fee_kobo) : 'free'}
+                </span>
+              </li>
+            )}
             {to && (
               <li className="flex gap-2.5">
                 <Icon name="pin" size={20} className="mt-0.5 shrink-0 text-muted" />
                 <span className="min-w-0 [overflow-wrap:anywhere]">
-                  {to.fee_due
-                    ? 'The address shows once the delivery fee is paid.'
-                    : inOneLine(to.street, to.landmark, to.spot)}
+                  {inOneLine(to.street, to.landmark, to.spot)}
                   {to.receiver_phone && (
                     <a
                       href={`tel:${to.receiver_phone}`}
@@ -133,6 +143,16 @@ export function OrderCard({
                     </a>
                   )}
                 </span>
+              </li>
+            )}
+            {ON_THE_WAY.includes(o.status) && (
+              <li>
+                <DeliveryCalls orderId={o.id} />
+              </li>
+            )}
+            {!['PAID', 'PICKUP_AWAITING_HANDOVER'].includes(o.status) && (
+              <li>
+                <ParcelPhotos orderId={o.id} only={['packed']} />
               </li>
             )}
             {o.note && (

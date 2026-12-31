@@ -55,7 +55,7 @@ export async function addToCartAction(input: {
   if (!line.option_ids.every((o) => uuid.safeParse(o).success))
     return no('Choose again and try once more.')
   const owner = await cartOwner()
-  if (!owner) return no('Shops, riders and staff cannot buy. Use a customer account.')
+  if (!owner) return no('This account cannot buy. Use a customer account.')
   if (input.boost) noteBoostTap(String(input.boost))
 
   if (owner === 'customer') {
@@ -173,6 +173,7 @@ export async function placeOrdersAction(_p: CheckoutState, fd: FormData): Promis
     p_address: uuid.safeParse(address).success ? address : null,
     p_key: key,
     p_pod: fd.get('payment') === 'door',
+    p_upfront: fd.get('upfront') === 'on',
     p_note: text(fd, 'note', 120) || null,
     p_promo: text(fd, 'promo', 30) || null,
     p_credit: fd.get('credit') === 'on',

@@ -445,14 +445,17 @@ const scribble = await sharp(
 )
   .png()
   .toBuffer()
+// before anything moves: the rider has called the customer, and the shop has photographed the parcel
+await as(people.rider, `select public.delivery_call_yes($1)`, [riding.id])
+const parcel = await sharp(
+  Buffer.from(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="440"><rect width="600" height="440" fill="#d9cfc4"/><rect x="170" y="130" width="260" height="200" fill="#b8854a"/><path d="M300 130v200" stroke="#e8d3ad" stroke-width="28"/></svg>',
+  ),
+)
+  .jpeg()
+  .toBuffer()
+await as(riding.owner, `select public.delivery_photo_save($1, 'packed', $2)`, [riding.id, parcel])
 await q(`select public.vendor_rider_pickup_signed($1, $2, $3)`, [riding.owner, riding.id, scribble])
-// the trip starts only after the delivery fee, so this customer has paid it
-const fee = (await as(buyers[8], `select public.payment_prepare($1) as t`, [riding.id])).t
-await q(`select public.payment_apply_event($1, 'charge.success', $2, $3, 'NGN', '{}')`, [
-  `demo-${randomUUID()}`,
-  fee.reference,
-  fee.amount_kobo,
-])
 await as(
   people.rider,
   `select public.rider_start_route((select id from public.delivery_assignments where order_id = $1))`,

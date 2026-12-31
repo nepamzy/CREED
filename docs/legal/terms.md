@@ -1,10 +1,10 @@
 # Customer terms and conditions
 
 Last updated: 23 December 2026
-Status: draft
+Status: final
 In short: Creed runs the marketplace, the shops sell. You see the whole price first, you sign when it arrives, and your money goes back if a shop cannot fill your order.
 
-These terms are an agreement between you and NOBS Agent [registration number, once the company is registered, and its address in Kaduna] ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
+These terms are an agreement between you and NOBS Agent ("Creed", "we", "us"). You accept them when you make an account or place an order. You can reach us through the contact page of the app.
 
 ## 1. What Creed is
 
@@ -42,7 +42,7 @@ These terms are an agreement between you and NOBS Agent [registration number, on
 
 ## 5. Paying
 
-5.1 You pay online through Paystack. Unless the order is very large, you pay when it reaches you: on a delivery, the delivery fee once the rider has your order and before they set off, and the rest when it is with you. The checkout shows when an order must be paid first.
+5.1 You pay online through Paystack. Unless the shop is allowed to take money first, you pay when the order reaches you: the goods and the delivery together. Whoever brings it calls you first, and may cancel the order if you cannot receive it. The checkout shows when money must be paid first.
 
 5.2 If you pay at the door, you pay in the app before the rider hands the order over. Riders do not take cash. If you often order this way and do not pay, we may switch it off for you.
 
@@ -66,7 +66,7 @@ These terms are an agreement between you and NOBS Agent [registration number, on
 
 7.1 Report it from the order page before midnight on the day you got the order. The reports, returns and cancelled orders policy says what happens next.
 
-7.2 [For the lawyer: check the same-day report rule against the Federal Competition and Consumer Protection Act 2018.] Nothing in these terms takes away a right that the law gives you and that cannot be given up.
+7.2 Nothing in these terms takes away a right that the law gives you and that cannot be given up.
 
 ## 8. Reviews
 
@@ -84,7 +84,7 @@ The acceptable use and safety rules are part of these terms.
 
 10.2 The shop is responsible for what it sells: that it is what the page says, that it is safe and that it may be sold.
 
-10.3 As far as the law allows, we are not responsible for losses that we could not foresee, or for events nobody can control. [For the lawyer: a limit in naira, if wanted.]
+10.3 As far as the law allows, we are not responsible for losses that we could not foresee, or for events nobody can control.
 
 ## 11. Pausing or closing an account
 

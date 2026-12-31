@@ -1,4 +1,5 @@
 'use client'
+import type { Packs } from '@/lib/packs'
 import { useState } from 'react'
 import { photoUrl } from '@/components/shop/photo'
 import { FormNote } from '@/components/forms/form-note'
@@ -83,6 +84,8 @@ const Remove = ({ label, onClick }: { label: string; onClick: () => void }) => (
 /** Everything about one item. A name, a price and a photo are enough; the rest is there for shops that want it. */
 export function ItemForm({
   item,
+  packs,
+  size,
   categories,
   sections,
   commissionBps,
@@ -90,6 +93,10 @@ export function ItemForm({
   mainCategory,
 }: {
   item?: ShopItem
+  /** what it takes to carry one, as saved */
+  size?: string | null
+  /** how many come in one, as saved */
+  packs?: Packs
   categories: ItemCategory[]
   /** headings the shop already uses */
   sections: string[]
@@ -209,6 +216,7 @@ export function ItemForm({
           commissionBps={commissionBps}
           price={price}
           stock={stock.now}
+          packs={packs?.sizes}
           error={at('kinds')}
         />
         <Switch
@@ -225,6 +233,22 @@ export function ItemForm({
           autoCapitalize="none"
           defaultValue={item?.unit ?? ''}
           placeholder="yard, mudu, kg, pack"
+        />
+        <Select label="How big is one?" name="size" defaultValue={size ?? 'small'}>
+          <option value="small">Small: fits in a hand bag</option>
+          <option value="medium">Medium: fits a bike box</option>
+          <option value="large">Large: needs a car</option>
+        </Select>
+        <Input
+          label="How many in one (optional)"
+          hint={many ? 'You can also say it for each size above.' : 'Like 12 pieces in one pack.'}
+          name="packItem"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={5}
+          defaultValue={packs?.item ?? ''}
+          placeholder="12"
+          error={at('pack')}
         />
         <datalist id="units">
           {UNITS.map((u) => (

@@ -1,3 +1,4 @@
+import type { OrderHoldState } from '@/components/admin/order-hold'
 import 'server-only'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
@@ -213,6 +214,8 @@ export type ShopList = {
 export const listShops = (q: string, status: string | null, n: number) =>
   rpc<ShopList>('admin_shops', { p_q: q || null, p_status: status, ...page(n) })
 
+export const featuredShops = () => rpc<string[]>('admin_featured_shops', {})
+
 export type BankWords = { bank_name: string; last4: string; name: string; own_account?: boolean }
 export type Change = {
   action: string
@@ -413,6 +416,9 @@ export type StaffOrder = {
 }
 export const getStaffOrder = (id: string) =>
   isId(id) ? rpc<StaffOrder>('admin_order', { p_order: id }) : null
+
+export const getOrderHold = async (id: string) =>
+  isId(id) ? rpc<OrderHoldState>('admin_order_hold', { p_order: id }) : null
 
 // ------------------------------------------------------------------ money that goes out
 /** Why not all of it can be paid now. */

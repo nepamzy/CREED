@@ -492,12 +492,12 @@ describe('create_orders', () => {
         (await c.query(`select unit_price_kobo u from public.order_items where order_id=$1`, [id]))
           .rows[0].u,
       ).toBe('300000')
-      // there is no way to pass a price: choices, address, key, pay at the door, note, promo code, use credit
+      // there is no way to pass a price: choices, address, key, pay at the door, note, promo code, use credit, pay part first
       const sig = await c.query(
-        `select pg_get_function_identity_arguments('public.create_orders(jsonb,uuid,text,boolean,text,text,boolean)'::regprocedure) a`,
+        `select pg_get_function_identity_arguments('public.create_orders(jsonb,uuid,text,boolean,text,text,boolean,boolean)'::regprocedure) a`,
       )
       expect(sig.rows[0].a).toBe(
-        'p_choices jsonb, p_address uuid, p_key text, p_pod boolean, p_note text, p_promo text, p_credit boolean',
+        'p_choices jsonb, p_address uuid, p_key text, p_pod boolean, p_note text, p_promo text, p_credit boolean, p_upfront boolean',
       )
     })
   })
@@ -1035,6 +1035,32 @@ describe('configuration', () => {
           )
         ).message,
       ).toMatch(/forbidden/)
+    })
+  })
+})
+
+describe('an order that is never paid', () => {
+  it('gives its things back to the cart, and a paid one does not', async () => {
+    await withTx(async (c) => {
+      const { p, cust } = await shop(c)
+      const inCart = async () =>
+        (
+          await c.query(
+            `select coalesce(sum(ci.quantity),0)::int n from public.cart_items ci join public.carts k on k.id=ci.cart_id where k.user_id=$1`,
+            [cust],
+          )
+        ).rows[0].n as number
+      await addToCart(c, AAL2(cust), p, 2)
+      const first = await createOrderAs(c, AAL2(cust), 'pickup')
+      expect(await inCart()).toBe(0)
+      await as(c, AAL2(cust), () => c.query(`select public.cancel_unpaid_order($1)`, [first]))
+      expect(await inCart()).toBe(2)
+
+      const second = await createOrderAs(c, AAL2(cust), 'pickup')
+      await c.query(`update public.orders set status='PAID' where id=$1`, [second])
+      expect(await inCart()).toBe(0)
+      const held = await c.query(`select 1 from app_private.cart_held`)
+      expect(held.rowCount).toBe(0)
     })
   })
 })

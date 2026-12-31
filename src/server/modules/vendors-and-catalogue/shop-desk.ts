@@ -1,3 +1,4 @@
+import type { Packs } from '@/lib/packs'
 import 'server-only'
 import { cache } from 'react'
 import { z } from 'zod'
@@ -173,6 +174,11 @@ export type ShopItem = {
 }
 export const shopItem = async (id: string): Promise<ShopItem | null> =>
   z.uuid().safeParse(id).success ? ask('shop_item', { p_product: id }) : null
+export const shopItemPacks = async (id: string): Promise<Packs | null> =>
+  z.uuid().safeParse(id).success ? ask('product_packs', { p_product: id }) : null
+
+export const shopItemSize = async (id: string): Promise<string | null> =>
+  z.uuid().safeParse(id).success ? ask('product_size', { p_product: id }) : null
 
 export type TeamMember = {
   user_id: string

@@ -7,7 +7,7 @@ import sharp from 'sharp'
 
 const HEADLINE = 'Everything Kaduna sells, signed for at your door.'
 const OUT = 'public/brand/share.jpg'
-const TYPES = { woff2: 'font/woff2', svg: 'image/svg+xml' }
+const TYPES = { woff2: 'font/woff2', png: 'image/png' }
 const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Unbounded;src:url(/fonts/unbounded-latin.woff2);font-weight:500 900}
 @font-face{font-family:Unbounded;src:url(/fonts/unbounded-ng.woff2);font-weight:500 900;unicode-range:U+20A6}
@@ -15,7 +15,7 @@ const html = `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Archivo;src:url(/fonts/archivo-ng.woff2);font-weight:400 800;unicode-range:U+20A6}
 *{box-sizing:border-box;margin:0}
 body{width:1200px;height:630px;overflow:hidden;background:#B5124E;color:#fff;font-family:Archivo;position:relative}
-.word{position:absolute;left:72px;top:64px;height:62px}
+.word{position:absolute;left:72px;top:50px;height:190px;background:#fff;border-radius:26px;padding:14px 22px}
 h1{position:absolute;left:72px;bottom:66px;width:640px;font:800 62px/1.09 Unbounded;letter-spacing:-.045em}
 .bill{position:absolute;right:76px;top:58px;width:400px;color:#2A0F1C;transform:rotate(4deg);filter:drop-shadow(0 26px 34px rgb(42 15 28/.4))}
 .paper{background:#fff;border-radius:22px 22px 0 0;padding:32px 38px 58px;--z:20px;
@@ -28,7 +28,7 @@ h1{position:absolute;left:72px;bottom:66px;width:640px;font:800 62px/1.09 Unboun
 svg.sig{display:block;width:250px;margin-top:16px;color:#B5124E}
 .at{border-top:1.5px solid #947b88;padding-top:8px;font-size:18px;color:#6a5460}
 </style>
-<img class="word" src="/brand/creed-word-light.svg">
+<img class="word" src="/brand/logo.png">
 <h1>${HEADLINE}</h1>
 <div class="bill"><div class="paper"><p class="t">Your order</p>
 <p class="l">Atamfa, 6 yards<b>₦15,500</b></p><p class="l">Zobo, 1 litre<b>₦2,000</b></p><p class="l">Delivery to Barnawa<b>₦900</b></p><p class="l">Payment charge<b>₦381.73</b></p>

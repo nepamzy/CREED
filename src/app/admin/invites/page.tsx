@@ -1,5 +1,10 @@
 import type { Metadata } from 'next'
-import { InviteForm, InviteLine, UnusedLinks } from '@/components/admin/invite-forms'
+import {
+  CreatorInviteForm,
+  InviteForm,
+  InviteLine,
+  UnusedLinks,
+} from '@/components/admin/invite-forms'
 import { Card, PageHeader } from '@/components/ui/card'
 import { Section } from '@/components/ui/section'
 import { EmptyState } from '@/components/ui/states'
@@ -14,6 +19,8 @@ export default async function Invites() {
   const sb = await createSupabaseServerClient()
   const { data } = await sb.rpc('admin_list_vendor_invites')
   const rows = (data as InviteRow[] | null) ?? []
+  const { data: deals } = await sb.rpc('admin_creator_invites')
+  const creators = new Set((deals as string[] | null) ?? [])
   const url = (token: string) => `${siteUrl()}/join/${token}`
   const open = rows.filter((r) => !r.used_at && !r.revoked_at)
   const past = rows.filter((r) => r.used_at || r.revoked_at)
@@ -33,7 +40,13 @@ export default async function Invites() {
             <div className="space-y-4">
               <ul className="overflow-hidden rounded-[1.35rem] border border-line bg-card">
                 {open.map((r) => (
-                  <InviteLine key={r.id} id={r.id} label={r.label} url={url(r.token)} />
+                  <InviteLine
+                    key={r.id}
+                    id={r.id}
+                    label={r.label}
+                    url={url(r.token)}
+                    creator={creators.has(r.id)}
+                  />
                 ))}
               </ul>
               {open.length > 1 && (
@@ -49,6 +62,13 @@ export default async function Invites() {
         <Section id="new" title="Make new links" className="lg:order-2">
           <Card>
             <InviteForm />
+          </Card>
+          <h3 className="mt-6 mb-2 text-lg font-bold">For a creator</h3>
+          <p className="mb-3 text-sm text-muted">
+            No Creed fee for 3 months and a month among the top shops, from the day shopping opens.
+          </p>
+          <Card>
+            <CreatorInviteForm />
           </Card>
         </Section>
       </div>

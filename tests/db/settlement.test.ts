@@ -353,3 +353,51 @@ describe('who can read settlement data, and what they see', () => {
     })
   })
 })
+
+describe('a reported order is not paid out', () => {
+  it('holds that order’s money, and only that, until the report is closed', () =>
+    withTx(async (c) => {
+      const [bad, good] = [await openOrder(c), await openOrder(c)]
+      await complete(c, bad.order)
+      await complete(c, good.order)
+      const held = async (vendor: string) =>
+        (await c.query(`select app_private.money_held($1, null, 1000000) as k`, [vendor])).rows[0]
+          .k as string | null
+      expect(await held(bad.vendor)).toBeNull()
+      await c.query(
+        `insert into public.support_cases (order_id, reporter_id, case_type, description, prior_order_status)
+         select id, customer_id, 'damaged', 'It came broken in two places.', status from public.orders where id=$1`,
+        [bad.order],
+      )
+      expect(await held(bad.vendor)).toBe('286500')
+      expect(await held(good.vendor)).toBe(good.vendor === bad.vendor ? '286500' : null)
+      await c.query(
+        `update public.support_cases set status='closed', closed_at=now() where order_id=$1`,
+        [bad.order],
+      )
+      expect(await held(bad.vendor)).toBeNull()
+    }))
+})
+
+describe('one order’s money can be held by hand', () => {
+  it('is for the money team only, holds that order, and lets it go again', () =>
+    withTx(async (c) => {
+      const o = await openOrder(c)
+      await complete(c, o.order)
+      const boss = await staff(c, 'platform_admin')
+      const stranger = await createUser(c)
+      const held = async () =>
+        (await c.query(`select app_private.money_held($1, null, 1000000) as k`, [o.vendor])).rows[0]
+          .k as string | null
+      await as(c, AAL2(stranger), async () => {
+        const no = await failure(c, `select public.admin_hold_order($1, 'mine')`, [o.order])
+        expect(no?.code).toBe('42501')
+      })
+      await as(c, AAL2(boss), () =>
+        c.query(`select public.admin_hold_order($1, 'The customer called about it')`, [o.order]),
+      )
+      expect(await held()).toBe('286500')
+      await as(c, AAL2(boss), () => c.query(`select public.admin_free_order($1)`, [o.order]))
+      expect(await held()).toBeNull()
+    }))
+})

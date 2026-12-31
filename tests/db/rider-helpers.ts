@@ -191,8 +191,23 @@ export const postFix = (
     f.accuracy ?? 10,
   ]) as Promise<{ accepted: boolean; reason?: string; arrivals_detected?: number }>
 
+/** The photos a parcel needs before it may move on. Put straight in: what is under test elsewhere is not the camera. */
+export const photos = (c: PoolClient, order: string, ...stages: ('packed' | 'handover')[]) =>
+  c.query(
+    `insert into app_private.delivery_photos (order_id, stage, jpeg, taken_by)
+     select $1, s, decode('ffd8ffe000104a464946' || repeat('00', 600), 'hex'), gen_random_uuid() from unnest($2::text[]) s on conflict do nothing`,
+    [order, stages],
+  )
+
+/** The person bringing it has called, the customer can receive it, and both photos are there. */
+export async function readyToGo(c: PoolClient, who: Principal, order: string) {
+  await callJson(c, who, `select public.delivery_call_yes($1) r`, [order])
+  await photos(c, order, 'packed', 'handover')
+}
+
 /** The shop shows a code and the rider scans it: from here on the rider carries the parcel. */
 export async function collect(c: PoolClient, owner: string, rid: string, order: string) {
+  await readyToGo(c, rider(rid), order)
   const { token } = await callJson(
     c,
     AAL2(owner),

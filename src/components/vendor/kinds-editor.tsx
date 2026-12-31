@@ -302,6 +302,27 @@ function Row({
   )
 }
 
+/** How many pieces come in one of this size. It is saved by the size's name. */
+function PackBox({ option, saved }: { option: KindOption; saved?: number }) {
+  return (
+    <label className="block min-w-0">
+      <input type="hidden" name={`packName.${option.key}`} value={option.name} />
+      <span className="mb-1 block truncate text-sm font-semibold">
+        How many in one {option.name || 'of these'}
+      </span>
+      <input
+        name={`pack.${option.key}`}
+        defaultValue={saved ?? ''}
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={5}
+        placeholder="Like 12"
+        className={cn(control, small, 'nums')}
+      />
+    </label>
+  )
+}
+
 /** One size: its name, its price, how many there are, and its own photo when it looks different. */
 function SizeCard({
   s,
@@ -312,6 +333,7 @@ function SizeCard({
   first,
   typed,
   change,
+  pack,
 }: {
   s: KindsState
   set: Dispatch<SetStateAction<KindsState>>
@@ -322,6 +344,7 @@ function SizeCard({
   /** the price typed for the item before there were sizes */
   typed: string
   change: (to: (g: KindGroup) => KindGroup) => void
+  pack?: number
 }) {
   const what = group.name.trim() || 'Name'
   const c = cellOf(s, o)
@@ -420,6 +443,9 @@ function SizeCard({
           </div>
         </div>
       )}
+      <div className="mt-3">
+        <PackBox option={o} saved={pack} />
+      </div>
     </li>
   )
 }
@@ -435,6 +461,7 @@ export function KindsEditor({
   price,
   stock,
   error,
+  packs,
 }: {
   s: KindsState
   set: Dispatch<SetStateAction<KindsState>>
@@ -443,6 +470,8 @@ export function KindsEditor({
   price: string
   stock: string
   error?: string
+  /** saved pack counts, by the id of the size */
+  packs?: Record<string, number>
 }) {
   const [first, second] = s.groups
   const change = (key: number, to: (g: KindGroup) => KindGroup) =>
@@ -519,6 +548,7 @@ export function KindsEditor({
                 place={kept.includes(o) ? kept.indexOf(o) : MAX_CHOICES + i}
                 first={i === 0}
                 typed={price}
+                pack={o.id ? packs?.[o.id] : undefined}
                 change={(to) => change(first.key, to)}
               />
             ))}
@@ -601,6 +631,11 @@ export function KindsEditor({
                   </div>
                 </div>
               )}
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 rounded-[1.35rem] border border-line p-4 sm:grid-cols-3">
+                {second.options.map((b) => (
+                  <PackBox key={b.key} option={b} saved={b.id ? packs?.[b.id] : undefined} />
+                ))}
+              </div>
               <ul className="overflow-hidden rounded-[1.35rem] border border-line">
                 {first.options.map((a, place) => (
                   <li key={a.key} className="border-line p-4 not-first:border-t">

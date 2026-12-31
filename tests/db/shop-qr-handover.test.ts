@@ -8,6 +8,7 @@ import {
   mkRider,
   orderStatus,
   rider,
+  readyToGo,
 } from './rider-helpers'
 
 afterAll(async () => {
@@ -32,6 +33,7 @@ describe('shop shows a one-time code, the assigned rider scans it', () => {
       const r = await mkRider(c)
       const other = await mkRider(c)
       await accept(c, r.id, o.order)
+      await readyToGo(c, rider(r.id), o.order)
       expect(await orderStatus(c, o.order)).toBe('RIDER_ASSIGNED')
       const t = await issue(c, o.owner, o.order)
       expect(t.token).toMatch(/^[0-9A-F]{10}$/)

@@ -1,5 +1,6 @@
 'use server'
 
+import { jpegFrom } from '@/server/modules/vendors-and-catalogue/my-shop'
 import { refresh, revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { logger } from '@/lib/logger'
@@ -81,9 +82,17 @@ export async function createReviewAction(_p: ActionState, fd: FormData): Promise
     p_comment: text(fd, 'comment', 500) || null,
   })
   if (error) return dbFailed(error, 'Your review could not be saved.')
+  const photo = jpegFrom(fd.get('photo'), 250_000)
+  const lost = photo
+    ? (await sb.rpc('add_review_photo', { p_order: order, p_jpeg: photo })).error
+    : null
   forgetNowAndThen(PAGES_TAG)
   revalidatePath(`/orders/${order}`)
-  return done('Thank you. Your review is published and cannot be edited.')
+  return done(
+    lost
+      ? 'Your review is published, but the photo could not be saved.'
+      : 'Thank you. Your review is published and cannot be edited.',
+  )
 }
 
 export async function reportReviewAction(_p: ActionState, fd: FormData): Promise<ActionState> {

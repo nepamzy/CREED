@@ -1,6 +1,8 @@
+import { codeOwner } from '@/server/modules/vendors-and-catalogue/shop-codes'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { ApplicationForm } from '@/components/domain/application-form'
+import { HowToVideo } from '@/components/domain/how-to-video'
 import { Badge } from '@/components/ui/badge'
 import { ButtonLink } from '@/components/ui/button'
 import { PageHeader } from '@/components/ui/card'
@@ -14,7 +16,15 @@ import { startShopFromSignup } from '@/server/modules/vendors-and-catalogue/shop
 export const metadata: Metadata = { title: 'Open your shop' }
 
 /** For someone with an account who wants to sell. A new person does the same on /sell, together with opening the account. */
-export default async function ApplyPage() {
+export default async function ApplyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ code?: string }>
+}) {
+  const code = String((await searchParams).code ?? '')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 20)
+  const invitedBy = code ? await codeOwner(code) : null
   const sb = await createSupabaseServerClient()
   const { data: auth } = await sb.auth.getUser()
   const me = auth.user
@@ -57,13 +67,16 @@ export default async function ApplyPage() {
         </ul>
       )}
       {pending ? (
-        <div className="rounded-[1.4rem] bg-cuke-100 px-6 py-6">
-          <p className="text-lg font-bold">{pending.business_name} is waiting for our check.</p>
-          <p className="mt-1">You can add your items, prices and opening hours already.</p>
-          <ButtonLink href="/vendor" size="lg" className="mt-4">
-            Set up my shop
-          </ButtonLink>
-        </div>
+        <>
+          <div className="rounded-[1.4rem] bg-cuke-100 px-6 py-6">
+            <p className="text-lg font-bold">{pending.business_name} is waiting for our check.</p>
+            <p className="mt-1">You can add your items, prices and opening hours already.</p>
+            <ButtonLink href="/vendor" size="lg" className="mt-4">
+              Set up my shop
+            </ButtonLink>
+          </div>
+          <HowToVideo who="shop" className="mt-6" />
+        </>
       ) : (
         <ApplicationForm
           categories={categories}
@@ -71,6 +84,8 @@ export default async function ApplyPage() {
           commission={percent(f?.commission_bps ?? 500)}
           person={person ?? { fullName: '', phone: '' }}
           start={draft ?? undefined}
+          code={code}
+          invitedBy={invitedBy}
         />
       )}
     </div>

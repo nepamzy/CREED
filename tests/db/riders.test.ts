@@ -25,6 +25,7 @@ import {
   orderStatus,
   rider,
   vendorAct,
+  readyToGo,
 } from './rider-helpers'
 
 afterAll(async () => {
@@ -423,6 +424,7 @@ describe('delivery offers', () => {
         'pickup',
         'pickup_area',
         'pieces',
+        'size',
         'to_shop_m',
         'vendor_name',
       ])
@@ -548,6 +550,7 @@ describe('the parcel goes from the shop to the rider', () => {
     const o = await deliveryOrder(c)
     const r = await mkRider(c)
     const a = await accept(c, r.id, o.order)
+    await readyToGo(c, rider(r.id), o.order)
     return { ...o, r, a }
   }
   const issue = (c: C, owner: string, order: string) =>
@@ -594,6 +597,7 @@ describe('the parcel goes from the shop to the rider', () => {
       const x = await assigned(c)
       const second = await deliveryOrder(c)
       await accept(c, x.r.id, second.order)
+      await readyToGo(c, rider(x.r.id), second.order)
       const y = await assigned(c)
       const [tx, ty] = [await issue(c, x.owner, x.order), await issue(c, y.owner, y.order)]
       expect(await scan(c, x.r.id, ty.token)).toEqual({ ok: false, reason: 'wrong_code' })
@@ -661,6 +665,8 @@ describe('the parcel goes from the shop to the rider', () => {
       expect((await scan(c, x.r.id, t.token)).ok).toBe(false)
       const r2 = await mkRider(c)
       await accept(c, r2.id, x.order)
+      // the rider who takes over calls the customer too
+      await readyToGo(c, rider(r2.id), x.order)
       expect((await scan(c, r2.id, t.token)).reason).toBe('wrong_code')
       const t2 = await issue(c, x.owner, x.order)
       expect((await scan(c, x.r.id, t2.token)).ok).toBe(false)

@@ -77,8 +77,29 @@ export async function holdMoneyAction(_p: ActionState, fd: FormData): Promise<Ac
   return ask(
     'guard_hold',
     { p_vendor: vendor || null, p_rider: rider || null, p_reason: text(fd, 'reason', 300) },
-    'Held back. Nothing can be paid to them until the money is set free on the Guard page.',
+    'Held back. Nothing can be paid to them until somebody sets the money free.',
   )
+}
+
+/** One order's money stays with Creed until somebody frees it, whatever else the shop is paid. */
+export async function holdOrderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(MONEY)
+  if ('state' in g) return g.state
+  const order = text(fd, 'orderId', 40)
+  if (!isId(order)) return failed('That order was not found.')
+  return ask(
+    'admin_hold_order',
+    { p_order: order, p_reason: text(fd, 'reason', 300) },
+    'Held. The shop will not be paid for this order.',
+  )
+}
+
+export async function freeOrderAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  const g = await gate(MONEY)
+  if ('state' in g) return g.state
+  const order = text(fd, 'orderId', 40)
+  if (!isId(order)) return failed('That order was not found.')
+  return ask('admin_free_order', { p_order: order }, 'Freed. The shop can be paid for this order.')
 }
 
 const STOPS = ['accounts', 'payouts', 'refunds']
