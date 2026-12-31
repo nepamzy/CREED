@@ -1,4 +1,4 @@
-import { expect, one, person, staff, tag, test } from './kit'
+import { expect, one, person, shop, staff, tag, test } from './kit'
 
 test('somebody chooses a code, and it is theirs', async ({ open }) => {
   const ada = await person('Ada Obi')
@@ -53,4 +53,11 @@ test('a shop that comes by a creator’s link has nothing to type', async ({ ope
   const p = await open(null, { start: `/sell?code=${code}` })
   await expect(p.getByRole('main')).toContainText('Invited by Ada')
   await expect(p.locator('input[name="referral"]')).toHaveValue(code)
+})
+
+test('a shop sees that WhatsApp alerts are coming soon', async ({ open }) => {
+  const s = await shop()
+  const p = await open(s.owner, { start: '/vendor' })
+  await expect(p.getByRole('main')).toContainText('Order alerts on your WhatsApp')
+  await expect(p.getByRole('main')).toContainText('Coming soon')
 })

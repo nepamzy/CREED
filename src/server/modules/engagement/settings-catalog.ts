@@ -29,6 +29,12 @@ export const SETTING_INFO: Record<string, SettingInfo> = {
     help: 'While it is closed people can look around and fill a cart, but nobody can order. Administrators can still place an order to test.',
     kind: { type: 'switch', on: 'Open', off: 'Closed' },
   },
+  whatsapp_alerts_open: {
+    group: 'open',
+    title: 'WhatsApp order alerts for shops',
+    help: 'Off: shops see “Coming soon”. On: they can ask to join. No money is taken in Creed yet.',
+    kind: { type: 'switch', on: 'Taking names', off: 'Coming soon' },
+  },
   vendor_invite_only: {
     group: 'open',
     title: 'Who can open a shop',
