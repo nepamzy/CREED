@@ -681,3 +681,23 @@ describe('vendor counter handover by code', () => {
     })
   })
 })
+
+describe('the customer’s number and a rider', () => {
+  it('is given to a rider only once the job is accepted', async () => {
+    await isoTx(async (c) => {
+      const r = await mkRider(c)
+      const { order } = await deliveryOrder(c)
+      await c.query(
+        `update public.order_destinations set receiver_phone_cipher = 'sealed' where order_id = $1`,
+        [order],
+      )
+      const see = (fn: string) => callJson(c, rider(r.id), `select public.${fn}($1) r`, [order])
+      expect(await see('order_destination')).toBeNull()
+      expect(await see('delivery_contacts')).toBeNull()
+      const offers = await callJson(c, rider(r.id), `select public.list_delivery_offers() r`, [])
+      expect(JSON.stringify(offers)).not.toMatch(/phone/)
+      await accept(c, r.id, order)
+      expect((await see('order_destination'))?.receiver_phone_cipher).toBeTruthy()
+    })
+  })
+})

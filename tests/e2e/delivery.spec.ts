@@ -306,6 +306,10 @@ test('a shop that brings it itself calls first, and is paid at the door', async 
     open(buyer, { start: `/orders/${o.id}` }),
   ])
   const card = seller.getByRole('article', { name: `Order ${o.number}` })
+  // the price and the place are there before the shop says yes, the number is not
+  await expect(card).toContainText('Delivery price ₦700')
+  await expect(card).toContainText('14 Sardauna Crescent')
+  await expect(card.getByRole('link', { name: /^Call / })).toHaveCount(0)
   await card.getByRole('button', { name: 'Accept' }).click()
   await card.getByRole('button', { name: 'It is packed' }).click()
   await card.getByRole('button', { name: /deliver/i }).click()

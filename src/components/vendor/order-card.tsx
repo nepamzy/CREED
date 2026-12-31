@@ -121,6 +121,14 @@ export function OrderCard({
                 )}
               </span>
             </li>
+            {o.fulfilment === 'delivery' && o.delivery_by === 'shop' && (
+              <li className="flex gap-2.5">
+                <Icon name="coins" size={20} className="mt-0.5 shrink-0 text-muted" />
+                <span className="font-bold">
+                  Delivery price {o.delivery_fee_kobo ? formatNaira(o.delivery_fee_kobo) : 'free'}
+                </span>
+              </li>
+            )}
             {to && (
               <li className="flex gap-2.5">
                 <Icon name="pin" size={20} className="mt-0.5 shrink-0 text-muted" />
